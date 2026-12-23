@@ -1,0 +1,61 @@
+{
+  "name": "ivory-personal",
+  "private": true,
+  "version": "0.3.0",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thepelops/ivory-personal.git"
+  },
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/generate-theme-tokens.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/generate-theme-tokens.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 4180 --open /personal.html",
+    "test": "playwright test personal- --project=chromium --project=webkit",
+    "test:unit": "node --test tests/payment-*.test.ts",
+    "check": "node scripts/check-personal-environment.mjs",
+    "lint": "oxlint",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:build:linux": "tauri build --bundles rpm,appimage",
+    "desktop:build:rpm": "tauri build --bundles rpm",
+    "desktop:build:windows": "tauri build --bundles nsis",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build --apk --target aarch64 --target armv7",
+    "release:manifest": "node scripts/prepare-github-release.mjs",
+    "dev:personal": "npm run dev",
+    "build:personal": "npm run build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/plugin-dialog": "2.8.4",
+    "@tauri-apps/plugin-fs": "2.7.1",
+    "@tauri-apps/plugin-notification": "^2.8.1",
+    "canvas-confetti": "^1.9.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.51.0",
+    "pdfjs-dist": "^6.4.299",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwind-merge": "^3.7.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@tauri-apps/cli": "2.12.4",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "autoprefixer": "^10.6.1",
+    "oxlint": "^1.81.0",
+    "postcss": "^8.5.28",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0"
+  }
+}

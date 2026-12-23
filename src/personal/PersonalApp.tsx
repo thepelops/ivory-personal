@@ -1,0 +1,2387 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, Focus, FolderOpen, Headphones, Home, Menu, Minimize2, Minus, Network, PenTool, Plus, Save, Search, Settings, SlidersHorizontal, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
+import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
+import { DEFAULT_PAYMENT_PREFERENCES, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
+import { ensureFont } from '../utils/fonts';
+import { defaultSettings } from '../utils/storage';
+import { lockNote, unlockNote } from '../utils/lockNote';
+import { hashPassword } from '../utils/crypto';
+import { soundEngine } from '../utils/soundEngine';
+import { focusAudio } from '../utils/focusAudio';
+import { recordFocusAudioMinutes } from '../utils/studyStats';
+import { computeMonthlyBurden, findLatestCyclePaymentEntry, formatMinor, getHomeAlertPlans, getPlanUrgency, recordPlanPayment, rollbackPlanPayment, todayIso } from '../utils/paymentCore';
+import { DEFAULT_FX_RATES, loadFxRates, refreshFxRatesIfNeeded, saveFxRates } from '../utils/fxRates';
+import { checkAppUpdate, getAutoCheckUpdates, isTauriRuntime, type UpdateCheckResult } from '../utils/appUpdater';
+import { checkAndSendPaymentNotifications, loadPaymentPreferences, requestPaymentNotificationPermission, savePaymentPreferences, sendTestPaymentNotification } from '../utils/paymentNotifications';
+import { parseIvoryAssistantExport } from '../utils/importIvoryAssistant';
+import { makePage, updatePages } from '../components/Notebook/notebookModel';
+import { HomePaymentsStrip } from '../components/Payments/HomePaymentsStrip';
+import { WorkspaceEngine } from './workspace/engine';
+import { chooseDirectory, hasAndroidBridge, isNative, saveAndroidBackup } from './workspace/directory';
+import { readPreference, writePreference } from './workspace/local';
+import { decode, readManifest, type Payload } from './workspace/model';
+import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
+import {
+  computeWorkspaceFingerprint,
+  mergeIncomingNotes,
+  mergeIncomingPaymentEntries,
+  mergeIncomingPaymentPlans,
+  parseIncomingLanWirePayload,
+  serializeLanWirePayload,
+  verifyIncomingLogoAsset,
+  type LanLogoAssetData,
+  type LanPeer,
+  type LocalLanInfo,
+} from './workspace/lanSync';
+import { AUTO_SNAPSHOT_INTERVAL_MS, MAX_NOTE_SNAPSHOTS, optimizeWorkspaceNotes } from './workspace/compact';
+import { flushEditor, useWorkspace } from './useWorkspace';
+import { PersonalDialog } from './PersonalDialogs';
+import { FOLDER_COLORS, getFolderColor, IVORY_DRAG_ITEM_MIME } from './folderColors';
+import { FolderPicker } from './FolderPicker';
+import { FolderView } from './FolderView';
+import { ItemActionMenu } from './ItemActionMenu';
+import { SidebarFolderMenu } from './SidebarFolderMenu';
+import { IvoryLogo } from '../components/IvoryLogo';
+import { CreateLinkPairDialog, LinksDialog } from './LinksDialog';
+import { SettingsModal, type SettingsTab } from './SettingsModal';
+
+const NoteEditor = lazy(() => import('../components/Editor/NoteEditor').then(m => ({ default: m.NoteEditor })));
+const NoteInspector = lazy(() => import('../components/Editor/NoteInspector').then(m => ({ default: m.NoteInspector })));
+const TasksKanban = lazy(() => import('../components/Kanban/TasksKanban').then(m => ({ default: m.TasksKanban })));
+const CommandPalette = lazy(() => import('../components/CommandPalette').then(m => ({ default: m.CommandPalette })));
+const LockModal = lazy(() => import('../components/Modals/LockModal').then(m => ({ default: m.LockModal })));
+const LanSyncModal = lazy(() => import('../components/Modals/LanSyncModal').then(m => ({ default: m.LanSyncModal })));
+const FocusSounds = lazy(() => import('../components/FocusSounds').then(m => ({ default: m.FocusSounds })));
+const NotebookLibrary = lazy(() => import('../components/Notebook/NotebookLibrary').then(m => ({ default: m.NotebookLibrary })));
+const NotebookReader = lazy(() => import('../components/Notebook/NotebookReader').then(m => ({ default: m.NotebookReader })));
+const MindNetworkView = lazy(() => import('../components/Graph/MindNetworkView').then(m => ({ default: m.MindNetworkView })));
+const PdfLibrary = lazy(() => import('../components/Pdf/PdfLibrary').then(m => ({ default: m.PdfLibrary })));
+const PdfStudyWorkspace = lazy(() => import('../components/Pdf/PdfStudyWorkspace').then(m => ({ default: m.PdfStudyWorkspace })));
+const ProfileView = lazy(() => import('../components/ProfileView').then(m => ({ default: m.ProfileView })));
+const PaymentsView = lazy(() => import('../components/Payments/PaymentsView').then(m => ({ default: m.PaymentsView })));
+const navigationGroups = [
+  {
+    id: 'general',
+    label: 'Genel',
+    items: [
+      { id: 'home', label: 'Başlangıç', Icon: Home },
+      { id: 'profile', label: 'Profil', Icon: User },
+    ],
+  },
+  {
+    id: 'workspace',
+    label: 'Çalışma Alanı',
+    items: [
+      { id: 'notes', label: 'Notlar', Icon: FileText },
+      { id: 'notebooks', label: 'Defterler', Icon: BookOpen },
+      { id: 'canvas', label: 'Tuvaller', Icon: PenTool },
+      { id: 'pdfs', label: "PDF'ler", Icon: FileUp },
+      { id: 'graph', label: 'Bağlantılar', Icon: Network },
+    ],
+  },
+  {
+    id: 'planning',
+    label: 'Takip & Planlama',
+    items: [
+      { id: 'kanban', label: 'Görevler', Icon: CheckSquare },
+      { id: 'payments', label: 'Ödemeler', Icon: CreditCard },
+    ],
+  },
+] as const;
+
+const SHORT_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' });
+const SHORT_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const HOME_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function getHomeGreeting(date: Date): string {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'Günaydın';
+  if (hour >= 12 && hour < 18) return 'İyi çalışmalar';
+  if (hour >= 18 && hour < 23) return 'İyi akşamlar';
+  return 'İyi geceler';
+}
+
+function formatRelativeDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return `Bugün ${SHORT_TIME_FMT.format(date)}`;
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Dün';
+  return SHORT_DATE_FMT.format(date);
+}
+
+function formatBytesCompact(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function describeConflictTitle(payload: Payload): string {
+  switch (payload.kind) {
+    case 'note':
+      return payload.value.title || 'Başlıksız not';
+    case 'folder':
+      return payload.value.name;
+    case 'payment-plan':
+      return `${payload.value.name} (${formatMinor(payload.value.amountMinor, payload.value.currency)})`;
+    case 'payment-entry':
+      return `${payload.value.planName} (${formatMinor(payload.value.amountMinor, payload.value.currency)})`;
+  }
+}
+
+function describeConflictPreview(payload: Payload): string {
+  switch (payload.kind) {
+    case 'note':
+      if (payload.value.isLocked) return 'Kilitli içerik';
+      return payload.value.content || `${payload.value.mode === 'canvas' || payload.value.kind === 'notebook' ? `Tuval / defter içeriği (${payload.value.canvasElements?.length || 0} öğe${payload.value.localPdfs?.length ? `, ${payload.value.localPdfs.length} PDF` : ''})` : 'Tuval / defter içeriği'}`;
+    case 'folder':
+      return payload.value.name;
+    case 'payment-plan':
+      return `${payload.value.name} · ${formatMinor(payload.value.amountMinor, payload.value.currency)} · Sonraki ödeme: ${payload.value.nextDueDate}`;
+    case 'payment-entry':
+      return `${payload.value.planName} · ${formatMinor(payload.value.amountMinor, payload.value.currency)} · Ödeme tarihi: ${payload.value.paidAt}`;
+  }
+}
+
+function parseRateInput(raw: string): number | null {
+  const normalized = raw.trim().replace(',', '.');
+  if (!normalized) return null;
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num <= 0 || num > 100_000) return null;
+  return num;
+}
+function makeNote(mode: Note['mode'] = 'document', title = '', font: Note['font'] = 'mono'): Note {
+  const now = Date.now();
+  return { id: crypto.randomUUID(), title, content: '', mode, font, tags: [], isFavorite: false, isPinned: false, isLocked: false, createdAt: now, updatedAt: now, ...(mode === 'canvas' ? { canvasElements: [], canvasPaper: 'dots', canvasBackgroundColor: '#121212', canvasRuleColor: '#343434' } : {}) };
+}
+async function downloadBackup(data: unknown) {
+  const date = new Date();
+  const name = `Ivory_${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.json`;
+  const text = JSON.stringify(data);
+  if (hasAndroidBridge()) {
+    await saveAndroidBackup(name, text);
+    return;
+  }
+  if (isNative()) {
+    const { save } = await import('@tauri-apps/plugin-dialog'); const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+    const path = await save({ defaultPath: name, filters: [{ name: 'Ivory yedeği', extensions: ['json'] }] });
+    if (path) await writeTextFile(path, text);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function PersonalApp() {
+  const ws = useWorkspace();
+  const [today] = useState(() => new Date());
+  const [view, setView] = useState<AppViewType>('home');
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [bookId, setBookId] = useState<string | null>(null);
+  const [activePdfId, setActivePdfId] = useState<string | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [mobileEditor, setMobileEditor] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [inspector, setInspector] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [optimizeSummary, setOptimizeSummary] = useState('');
+  const [linksModalNoteId, setLinksModalNoteId] = useState<string | null>(null);
+  const [linkPairModal, setLinkPairModal] = useState<{ open: boolean; sourceId: string | null }>({ open: false, sourceId: null });
+  const [graphFocusId, setGraphFocusId] = useState<string | null>(null);
+  const [pdfTopbarLeft, setPdfTopbarLeft] = useState<HTMLDivElement | null>(null);
+  const [pdfTopbarRight, setPdfTopbarRight] = useState<HTMLDivElement | null>(null);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [lanSyncOpen, setLanSyncOpen] = useState(false);
+  const [permanentIds, setPermanentIds] = useState<string[] | null>(null);
+  const [selectedTrashIds, setSelectedTrashIds] = useState<string[]>([]);
+  const [workspaceName, setWorkspaceName] = useState('Kişisel alan');
+  const [settings, setSettings] = useState<AppSettings>({ ...defaultSettings, theme: 'noir', themeMode: 'dark', showMascot: false, defaultFont: 'mono', uiSoundsEnabled: false });
+  const [busy, setBusy] = useState(false);
+  const [navigating, setNavigating] = useState(false);
+  const [report, setReport] = useState('');
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !getAutoCheckUpdates()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      checkAppUpdate()
+        .then(res => {
+          if (!cancelled && res.updateAvailable) {
+            setAvailableUpdate(res);
+          }
+        })
+        .catch(() => {
+          /* ignore offline startup errors silently */
+        });
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const [conflictId, setConflictId] = useState<string | null>(null);
+  const [folderModal, setFolderModal] = useState<{ mode: 'create' | 'edit'; folder?: Folder } | null>(null);
+  const [folderDraftName, setFolderDraftName] = useState('');
+  const [folderDraftColor, setFolderDraftColor] = useState('');
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<Folder | null>(null);
+  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
+  const [createPrompt, setCreatePrompt] = useState<{ mode: 'document' | 'canvas'; title: string; folderId: string | null } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
+  const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string; title: string; paper: NonNullable<Note['notebookPaper']> } | null>(null);
+  const [folderPdfFiles, setFolderPdfFiles] = useState<{ files: File[]; folderId: string } | null>(null);
+  const folderPdfInputRef = useRef<HTMLInputElement>(null);
+  const [unlocked, setUnlocked] = useState(new Map<string, { password: string; note: Note; revisionId: string }>());
+  const [isDesktopWindow, setIsDesktopWindow] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [lanPeers, setLanPeers] = useState<LanPeer[]>([]);
+  const [localLanInfo, setLocalLanInfo] = useState<LocalLanInfo>({ ip: null, port: null, active: false });
+  const [lanAutoSync, setLanAutoSync] = useState(() => {
+    try {
+      return localStorage.getItem('ivory_lan_auto_sync') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleLanAutoSync = useCallback((value: boolean) => {
+    setLanAutoSync(value);
+    try {
+      localStorage.setItem('ivory_lan_auto_sync', value ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+  const [lanSyncNotice, setLanSyncNotice] = useState('');
+  const [fxRates, setFxRates] = useState<FxRatesCache>(DEFAULT_FX_RATES);
+  const [paymentPrefs, setPaymentPrefs] = useState<PaymentPreferences>(DEFAULT_PAYMENT_PREFERENCES);
+  const [paymentPrefsLoaded, setPaymentPrefsLoaded] = useState(false);
+  const [fxRefreshing, setFxRefreshing] = useState(false);
+  const [manualFxDraft, setManualFxDraft] = useState<{ USD: string; EUR: string; GBP: string }>(() => ({
+    USD: String(DEFAULT_FX_RATES.ratesToTry.USD),
+    EUR: String(DEFAULT_FX_RATES.ratesToTry.EUR),
+    GBP: String(DEFAULT_FX_RATES.ratesToTry.GBP),
+  }));
+  const [openCreatePaymentSignal, setOpenCreatePaymentSignal] = useState(0);
+  const [paymentUndo, setPaymentUndo] = useState<{ planName: string; previousPlan: PaymentPlan; entryId: string } | null>(null);
+  const [currentTodayIso, setCurrentTodayIso] = useState(() => todayIso(today));
+  const paymentUndoTimerRef = useRef<number | null>(null);
+  const importInput = useRef<HTMLInputElement>(null), restoreInput = useRef<HTMLInputElement>(null), assistantImportInput = useRef<HTMLInputElement>(null);
+  const backAction = useRef<() => void>(() => undefined);
+  const latestNotesRef = useRef<Note[]>([]);
+  const latestPaymentPlansRef = useRef<PaymentPlan[]>([]);
+  const latestPaymentEntriesRef = useRef<PaymentEntry[]>([]);
+  const pendingPatchesRef = useRef(new Map<string, { seq: number; note: Note }>());
+  const patchSeqRef = useRef(0);
+  const latestStatesRef = useRef(ws.states);
+  const wsSaveRef = useRef(ws.save);
+  const wsSavePaymentPlanRef = useRef(ws.savePaymentPlan);
+  const wsSavePaymentEntryRef = useRef(ws.savePaymentEntry);
+  const wsReadLogoBase64Ref = useRef(ws.readLogoAssetBase64);
+  const wsStoreVerifiedLogoRef = useRef(ws.storeVerifiedLogoAsset);
+  const wsDrainRef = useRef(ws.drain);
+  const wsSyncRef = useRef(ws.sync);
+  const saveNoteRef = useRef<(rawNote: Note) => Promise<void>>(async () => undefined);
+  const lanAutoSyncRef = useRef(lanAutoSync);
+  const lanSyncOpenRef = useRef(lanSyncOpen);
+  const syncedPeerFingerprintsRef = useRef(new Map<string, string>());
+  const lanSyncBusyRef = useRef(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('window');
+  const [windowPrefs, setWindowPrefs] = useState<{ startMaximized: boolean; alwaysOnTop: boolean }>({ startMaximized: false, alwaysOnTop: false });
+  const [autoSaveMinutes, setAutoSaveMinutes] = useState<number>(5);
+  const [saveToastState, setSaveToastState] = useState<'hidden' | 'saving' | 'saved' | 'error'>('hidden');
+  const hadActiveSaveRef = useRef(false);
+  const manualSaveRequestedRef = useRef(false);
+  const saveToastTimerRef = useRef<number | null>(null);
+  const lastTitlebarDownRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const titlebarDragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    titlebarDragCleanupRef.current?.();
+    titlebarDragCleanupRef.current = null;
+  }, []);
+  const lastLocalLanInfoRef = useRef<string>('');
+  const lastLanPeersKeyRef = useRef<string>('');
+  const setError = ws.setError;
+  const protect = useCallback((job: Promise<unknown>) => { void job.catch(e => setError(e.message || String(e))); }, [setError]);
+  latestNotesRef.current = pendingPatchesRef.current.size > 0
+    ? ws.notes.map(n => pendingPatchesRef.current.get(n.id)?.note ?? n)
+    : ws.notes;
+  latestPaymentPlansRef.current = ws.paymentPlans;
+  latestPaymentEntriesRef.current = ws.paymentEntries;
+  latestStatesRef.current = ws.states;
+  wsSaveRef.current = ws.save;
+  wsSavePaymentPlanRef.current = ws.savePaymentPlan;
+  wsSavePaymentEntryRef.current = ws.savePaymentEntry;
+  wsReadLogoBase64Ref.current = ws.readLogoAssetBase64;
+  wsStoreVerifiedLogoRef.current = ws.storeVerifiedLogoAsset;
+  wsDrainRef.current = ws.drain;
+  wsSyncRef.current = ws.sync;
+  lanAutoSyncRef.current = lanAutoSync;
+  lanSyncOpenRef.current = lanSyncOpen;
+
+  const getDeletedTimestamps = useCallback(() => {
+    const deleted = new Map<string, number>();
+    for (const [id, state] of latestStatesRef.current) {
+      const head = state.heads[0];
+      if (head?.deleted) {
+        deleted.set(id, head.timestamp);
+      }
+    }
+    return deleted;
+  }, []);
+
+  const getLanDeviceId = useCallback(() => {
+    let deviceId = localStorage.getItem('ivory_lan_device_id');
+    if (!deviceId) {
+      deviceId = crypto.randomUUID();
+      localStorage.setItem('ivory_lan_device_id', deviceId);
+    }
+    return deviceId;
+  }, []);
+
+  const buildLanWirePayload = useCallback(async (): Promise<string> => {
+    const plans = latestPaymentPlansRef.current;
+    const logoAssets: Record<string, LanLogoAssetData> = {};
+    for (const plan of plans) {
+      if (!plan.logoAssetPath || !plan.logoMime || logoAssets[plan.logoAssetPath]) continue;
+      try {
+        const b64 = await wsReadLogoBase64Ref.current(plan.logoAssetPath);
+        // Only include small favicon icons (<= ~256 KB binary).
+        if (b64 && b64.length <= 350_000) {
+          logoAssets[plan.logoAssetPath] = { mime: plan.logoMime, data: b64 };
+        }
+      } catch {
+        // Ignore missing/unreadable logo asset during sync.
+      }
+    }
+    return serializeLanWirePayload(
+      latestNotesRef.current,
+      plans,
+      latestPaymentEntriesRef.current,
+      logoAssets,
+    );
+  }, []);
+
+  const applyIncomingLanWire = useCallback(async (rawJson: string): Promise<{
+    added: number;
+    updated: number;
+    addedPlans: number;
+    updatedPlans: number;
+    addedEntries: number;
+    updatedEntries: number;
+  }> => {
+    const parsed = parseIncomingLanWirePayload(rawJson);
+    const deleted = getDeletedTimestamps();
+
+    for (const [assetPath, asset] of Object.entries(parsed.logoAssets)) {
+      const verifiedBytes = await verifyIncomingLogoAsset(assetPath, asset.data);
+      if (verifiedBytes) {
+        await wsStoreVerifiedLogoRef.current(assetPath, verifiedBytes);
+      }
+    }
+
+    const noteRes = mergeIncomingNotes(parsed.notes, latestNotesRef.current, deleted);
+    const planRes = mergeIncomingPaymentPlans(parsed.paymentPlans, latestPaymentPlansRef.current, deleted);
+    const entryRes = mergeIncomingPaymentEntries(parsed.paymentEntries, latestPaymentEntriesRef.current, deleted);
+
+    for (const n of noteRes.changedNotes) {
+      await wsSaveRef.current(n);
+    }
+    for (const p of planRes.changedPlans) {
+      await wsSavePaymentPlanRef.current(p);
+    }
+    for (const e of entryRes.changedEntries) {
+      await wsSavePaymentEntryRef.current(e);
+    }
+
+    return {
+      added: noteRes.addedCount,
+      updated: noteRes.updatedCount,
+      addedPlans: planRes.addedCount,
+      updatedPlans: planRes.updatedCount,
+      addedEntries: entryRes.addedCount,
+      updatedEntries: entryRes.updatedCount,
+    };
+  }, [getDeletedTimestamps]);
+
+  const syncWithPeer = useCallback(async (peer: LanPeer): Promise<{ added: number; updated: number }> => {
+    if (!isNative() || lanSyncBusyRef.current) return { added: 0, updated: 0 };
+    lanSyncBusyRef.current = true;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+      const myWireJson = await buildLanWirePayload();
+      const rawJson = await invoke<string>('fetch_lan_peer_notes', {
+        ip: peer.ip,
+        port: peer.port,
+        myNotesJson: myWireJson,
+        selfDeviceId: getLanDeviceId(),
+        authToken,
+      });
+      const res = await applyIncomingLanWire(rawJson);
+      const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
+      if (totalChanges > 0) {
+        const parts: string[] = [];
+        if (res.added + res.updated > 0) parts.push(`${res.added} yeni / ${res.updated} güncel not`);
+        if (res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries > 0) {
+          parts.push(`${res.addedPlans + res.addedEntries} yeni / ${res.updatedPlans + res.updatedEntries} güncel ödeme`);
+        }
+        setLanSyncNotice(`${peer.deviceName}: ${parts.join(', ')} eşitlendi.`);
+      }
+      syncedPeerFingerprintsRef.current.set(peer.deviceId, peer.fingerprint);
+      return { added: res.added, updated: res.updated };
+    } finally {
+      lanSyncBusyRef.current = false;
+    }
+  }, [buildLanWirePayload, applyIncomingLanWire, getLanDeviceId]);
+
+  const handleRescanPeers = useCallback(async () => {
+    if (!isNative()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('trigger_lan_rescan');
+    const [rawPeers, info] = await Promise.all([
+      invoke<[string, string, string, number, string][]>('list_lan_peers'),
+      invoke<LocalLanInfo>('get_local_lan_info').catch(() => ({ ip: null, port: null, active: false })),
+    ]);
+    setLocalLanInfo(info);
+    setLanPeers(rawPeers.map(([id, name, ip, port, fp]) => ({
+      deviceId: id,
+      deviceName: name,
+      ip,
+      port,
+      fingerprint: fp,
+    })));
+  }, []);
+
+  const handleConnectManualIp = useCallback(async (address: string): Promise<{ added: number; updated: number }> => {
+    if (!isNative() || lanSyncBusyRef.current) return { added: 0, updated: 0 };
+    lanSyncBusyRef.current = true;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+      const myWireJson = await buildLanWirePayload();
+      const rawJson = await invoke<string>('fetch_lan_direct', {
+        address,
+        myNotesJson: myWireJson,
+        selfDeviceId: getLanDeviceId(),
+        authToken,
+      });
+      const res = await applyIncomingLanWire(rawJson);
+      const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
+      if (totalChanges > 0) {
+        const parts: string[] = [];
+        if (res.added + res.updated > 0) parts.push(`${res.added} yeni / ${res.updated} güncel not`);
+        if (res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries > 0) {
+          parts.push(`${res.addedPlans + res.addedEntries} yeni / ${res.updatedPlans + res.updatedEntries} güncel ödeme`);
+        }
+        setLanSyncNotice(`${address}: ${parts.join(', ')} eşitlendi.`);
+      }
+      return { added: res.added, updated: res.updated };
+    } finally {
+      lanSyncBusyRef.current = false;
+    }
+  }, [buildLanWirePayload, applyIncomingLanWire, getLanDeviceId]);
+
+  useEffect(() => {
+    if (!isNative() || !ws.engine || (!lanAutoSync && !lanSyncOpen)) {
+      setLanPeers([]);
+      setLocalLanInfo({ ip: null, port: null, active: false });
+      return;
+    }
+    let disposed = false;
+    let unlistenPush: (() => void) | undefined;
+    const deviceId = getLanDeviceId();
+    const deviceName = /Mobi|Android/i.test(navigator.userAgent) ? 'Ivory Android' : 'Ivory Masaüstü';
+    const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+
+    void import('@tauri-apps/api/event').then(async ({ listen }) => {
+      const unlisten = await listen<string>('lan-notes-received', async event => {
+        if (disposed || (!lanAutoSyncRef.current && !lanSyncOpenRef.current)) return;
+        try {
+          const res = await applyIncomingLanWire(event.payload);
+          const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
+          if (totalChanges > 0) {
+            const parts: string[] = [];
+            if (res.added + res.updated > 0) parts.push(`${res.added} yeni / ${res.updated} güncel not`);
+            if (res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries > 0) {
+              parts.push(`${res.addedPlans + res.addedEntries} yeni / ${res.updatedPlans + res.updatedEntries} güncel ödeme`);
+            }
+            setLanSyncNotice(`Diğer cihazdan ${parts.join(', ')} alındı.`);
+          }
+        } catch {
+          // Ignore malformed push payload
+        }
+      });
+      if (disposed) unlisten();
+      else unlistenPush = unlisten;
+    }).catch(() => undefined);
+
+    const pollLanState = async () => {
+      if (disposed) return;
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const [rawPeers, info] = await Promise.all([
+          invoke<[string, string, string, number, string][]>('list_lan_peers'),
+          invoke<LocalLanInfo>('get_local_lan_info').catch(() => ({ ip: null, port: null, active: false })),
+        ]);
+        if (disposed) return;
+        const infoKey = `${info.active ? 1 : 0}|${info.ip || ''}|${info.port ?? ''}`;
+        if (infoKey !== lastLocalLanInfoRef.current) {
+          lastLocalLanInfoRef.current = infoKey;
+          setLocalLanInfo(info);
+        }
+        const peers: LanPeer[] = rawPeers.map(([id, name, ip, port, fp]) => ({
+          deviceId: id,
+          deviceName: name,
+          ip,
+          port,
+          fingerprint: fp,
+        }));
+        const peersKey = peers.map(p => `${p.deviceId}|${p.deviceName}|${p.ip}|${p.port}|${p.fingerprint}`).join(';');
+        if (peersKey !== lastLanPeersKeyRef.current) {
+          lastLanPeersKeyRef.current = peersKey;
+          setLanPeers(peers);
+        }
+
+        if (lanAutoSyncRef.current) {
+          for (const peer of peers) {
+            if (disposed) break;
+            const lastFp = syncedPeerFingerprintsRef.current.get(peer.deviceId);
+            if (lastFp !== peer.fingerprint) {
+              await syncWithPeer(peer).catch(() => undefined);
+            }
+          }
+        }
+      } catch {
+        // Ignore transient discovery errors
+      }
+    };
+
+    void buildLanWirePayload().then(initialWireJson => {
+      if (disposed) return;
+      return import('@tauri-apps/api/core').then(({ invoke }) =>
+        invoke('start_lan_presence', {
+          deviceId,
+          deviceName,
+          notesJson: initialWireJson,
+          fingerprint: computeWorkspaceFingerprint(
+            latestNotesRef.current,
+            latestPaymentPlansRef.current,
+            latestPaymentEntriesRef.current,
+          ),
+          authToken,
+        })
+      );
+    }).then(() => {
+      if (!disposed) void pollLanState();
+    }).catch(err => setError((err as Error).message || 'Yerel ağ keşfi başlatılamadı.'));
+
+    const timer = window.setInterval(() => { void pollLanState(); }, 2500);
+
+    return () => {
+      disposed = true;
+      unlistenPush?.();
+      window.clearInterval(timer);
+      void import('@tauri-apps/api/core').then(({ invoke }) => invoke('stop_lan_presence')).catch(() => undefined);
+    };
+  }, [ws.engine, lanAutoSync, lanSyncOpen, syncWithPeer, buildLanWirePayload, applyIncomingLanWire, getLanDeviceId, setError]);
+
+  useEffect(() => {
+    if (!isNative() || !ws.engine || (!lanAutoSync && !lanSyncOpen)) return;
+    const timer = window.setTimeout(() => {
+      void buildLanWirePayload().then(wireJson =>
+        import('@tauri-apps/api/core').then(({ invoke }) =>
+          invoke('update_lan_presence_notes', {
+            notesJson: wireJson,
+            fingerprint: computeWorkspaceFingerprint(
+              latestNotesRef.current,
+              latestPaymentPlansRef.current,
+              latestPaymentEntriesRef.current,
+            ),
+          })
+        )
+      ).catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [ws.engine, ws.notes, ws.paymentPlans, ws.paymentEntries, lanAutoSync, lanSyncOpen, buildLanWirePayload]);
+  useEffect(() => { soundEngine.setUiSoundsEnabled(false); }, []);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const snap = focusAudio.getSnapshot();
+      if (snap.ambientPlaying && !snap.interrupted) {
+        recordFocusAudioMinutes(1);
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    protect(readPreference<AppSettings>('sound-settings').then(value => {
+      if (value) {
+        setSettings(s => ({ ...s, ...value }));
+        soundEngine.setUiSoundsEnabled(value.uiSoundsEnabled === true);
+      }
+    }));
+  }, [protect]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([loadPaymentPreferences(), loadFxRates()]).then(([prefs, rates]) => {
+      if (!active) return;
+      setPaymentPrefs(prefs);
+      setFxRates(rates);
+      setManualFxDraft({
+        USD: String(rates.ratesToTry.USD),
+        EUR: String(rates.ratesToTry.EUR),
+        GBP: String(rates.ratesToTry.GBP),
+      });
+      setPaymentPrefsLoaded(true);
+      if (prefs.autoFetchFxRates) {
+        void refreshFxRatesIfNeeded(false).then(next => {
+          if (!active) return;
+          setFxRates(next);
+          setManualFxDraft({
+            USD: String(next.ratesToTry.USD),
+            EUR: String(next.ratesToTry.EUR),
+            GBP: String(next.ratesToTry.GBP),
+          });
+        }).catch(() => undefined);
+      }
+    }).catch(() => {
+      if (active) setPaymentPrefsLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!paymentPrefsLoaded || !paymentPrefs.notificationsEnabled) return;
+    // Desktop app is only open while actively used; keep automatic OS payment notifications mobile-only.
+    const isMobileDevice = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    if (!isMobileDevice) return;
+    const runCheck = () => {
+      const nowIso = todayIso();
+      setCurrentTodayIso(prev => (prev === nowIso ? prev : nowIso));
+      void checkAndSendPaymentNotifications(ws.paymentPlans, paymentPrefs, nowIso).catch(() => undefined);
+    };
+    runCheck();
+    const id = window.setInterval(runCheck, 30 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [paymentPrefsLoaded, paymentPrefs, ws.paymentPlans]);
+  useEffect(() => () => {
+    if (paymentUndoTimerRef.current !== null) window.clearTimeout(paymentUndoTimerRef.current);
+  }, []);
+  const triggerManualSave = useCallback(() => {
+    manualSaveRequestedRef.current = true;
+    hadActiveSaveRef.current = true;
+    if (saveToastTimerRef.current !== null) {
+      window.clearTimeout(saveToastTimerRef.current);
+      saveToastTimerRef.current = null;
+    }
+    setSaveToastState('saving');
+    protect(
+      wsDrainRef.current()
+        .then(() => wsSyncRef.current())
+        .then(() => {
+          if (manualSaveRequestedRef.current) {
+            manualSaveRequestedRef.current = false;
+            hadActiveSaveRef.current = false;
+            setSaveToastState('saved');
+            saveToastTimerRef.current = window.setTimeout(() => {
+              setSaveToastState('hidden');
+              saveToastTimerRef.current = null;
+            }, 2000);
+          }
+        })
+        .catch(() => {
+          manualSaveRequestedRef.current = false;
+          setSaveToastState('error');
+        })
+    );
+  }, [protect]);
+  useEffect(() => {
+    const isError = ws.status === 'Kayıt başarısız' || ws.hasFailedDraft;
+    if (saveToastTimerRef.current !== null) {
+      window.clearTimeout(saveToastTimerRef.current);
+      saveToastTimerRef.current = null;
+    }
+    if (isError) {
+      hadActiveSaveRef.current = true;
+      manualSaveRequestedRef.current = false;
+      setSaveToastState('error');
+      return;
+    }
+    if (manualSaveRequestedRef.current) {
+      if (ws.isSaving) {
+        hadActiveSaveRef.current = true;
+        setSaveToastState('saving');
+      } else if (ws.status === 'Cihaza kaydedildi') {
+        manualSaveRequestedRef.current = false;
+        hadActiveSaveRef.current = false;
+        setSaveToastState('saved');
+        saveToastTimerRef.current = window.setTimeout(() => {
+          setSaveToastState('hidden');
+          saveToastTimerRef.current = null;
+        }, 2000);
+      }
+      return;
+    }
+    // Recover cleanly when a previous error resolves
+    if (hadActiveSaveRef.current && ws.status === 'Cihaza kaydedildi' && !ws.isSaving) {
+      hadActiveSaveRef.current = false;
+      setSaveToastState('saved');
+      saveToastTimerRef.current = window.setTimeout(() => {
+        setSaveToastState('hidden');
+        saveToastTimerRef.current = null;
+      }, 2000);
+    }
+  }, [ws.status, ws.isSaving, ws.hasFailedDraft]);
+  useEffect(() => () => {
+    if (saveToastTimerRef.current !== null) window.clearTimeout(saveToastTimerRef.current);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void readPreference<{ startMaximized?: boolean; alwaysOnTop?: boolean }>('window-prefs').then(val => {
+      if (!active || !val) return;
+      const next = {
+        startMaximized: Boolean(val.startMaximized),
+        alwaysOnTop: Boolean(val.alwaysOnTop),
+      };
+      setWindowPrefs(next);
+      if (isNative() && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+          const win = getCurrentWindow();
+          if (next.alwaysOnTop) await win.setAlwaysOnTop(true).catch(() => undefined);
+          if (next.startMaximized && !(await win.isMaximized())) await win.maximize().catch(() => undefined);
+        }).catch(() => undefined);
+      }
+    }).catch(() => undefined);
+    void readPreference<number>('autosave-minutes').then(val => {
+      if (!active || typeof val !== 'number' || !Number.isFinite(val)) return;
+      setAutoSaveMinutes(Math.min(15, Math.max(2, Math.round(val))));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const updateWindowPrefs = useCallback((patch: Partial<{ startMaximized: boolean; alwaysOnTop: boolean }>) => {
+    setWindowPrefs(prev => {
+      const next = { ...prev, ...patch };
+      void writePreference('window-prefs', next).catch(() => undefined);
+      if (isNative() && !/Android|iPhone|iPad/i.test(navigator.userAgent) && typeof patch.alwaysOnTop === 'boolean') {
+        void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
+          getCurrentWindow().setAlwaysOnTop(next.alwaysOnTop)
+        ).catch(() => undefined);
+      }
+      return next;
+    });
+  }, []);
+  const updateAutoSaveMinutes = useCallback((minutes: number) => {
+    const clamped = Math.min(15, Math.max(2, Math.round(minutes)));
+    setAutoSaveMinutes(clamped);
+    void writePreference('autosave-minutes', clamped).catch(() => undefined);
+    window.dispatchEvent(new CustomEvent('ivory:autosave-interval-changed', { detail: { minutes: clamped } }));
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.personalTheme = 'monochrome';
+    if (isNative()) {
+      void import('@tauri-apps/api/core').then(({ invoke }) => invoke('sync_window_theme', { borderColor: '#3d3d3d', bgColor: '#121212' })).catch(() => undefined);
+    }
+  }, []);
+  useEffect(() => {
+    ensureFont(settings.defaultFont);
+  }, [settings.defaultFont]);
+  useEffect(() => {
+    if (!isNative() || /Android|iPhone|iPad/i.test(navigator.userAgent)) return;
+    let disposed = false;
+    let unlistenResize: (() => void) | undefined;
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      const win = getCurrentWindow();
+      const max = await win.isMaximized();
+      if (!disposed) {
+        setIsDesktopWindow(true);
+        setIsMaximized(max);
+      }
+      const unlisten = await win.onResized(async () => {
+        const nextMax = await win.isMaximized();
+        if (!disposed) setIsMaximized(nextMax);
+      });
+      if (disposed) unlisten();
+      else unlistenResize = unlisten;
+    }).catch(() => undefined);
+    return () => { disposed = true; unlistenResize?.(); };
+  }, []);
+  const minimizeWindow = () => {
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().minimize()).catch(() => undefined);
+  };
+  const toggleMaximizeWindow = () => {
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      const win = getCurrentWindow();
+      await win.toggleMaximize();
+      setIsMaximized(await win.isMaximized());
+    }).catch(() => undefined);
+  };
+  const closeWindow = () => {
+    void ws.drain().catch(() => undefined).finally(() => {
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().close()).catch(() => undefined);
+    });
+  };
+  const startResize = (direction: 'East' | 'North' | 'NorthEast' | 'NorthWest' | 'South' | 'SouthEast' | 'SouthWest' | 'West') => {
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().startResizeDragging(direction)).catch(() => undefined);
+  };
+  backAction.current = () => {
+    if (lanSyncOpen) { setLanSyncOpen(false); return; }
+    if (lockOpen) { setLockOpen(false); return; }
+    if (settingsOpen) { setSettingsOpen(false); return; }
+    if (palette) { setPalette(false); return; }
+    if (conflictId) { setConflictId(null); return; }
+    if (permanentIds) { setPermanentIds(null); return; }
+    if (linkPairModal.open) { setLinkPairModal({ open: false, sourceId: null }); return; }
+    if (linksModalNoteId) { setLinksModalNoteId(null); return; }
+    if (folderPdfFiles) { setFolderPdfFiles(null); return; }
+    if (folderNotebookPrompt) { setFolderNotebookPrompt(null); return; }
+    if (renameTarget) { setRenameTarget(null); return; }
+    if (createPrompt) { setCreatePrompt(null); return; }
+    if (deleteFolderTarget) { setDeleteFolderTarget(null); return; }
+    if (folderModal) { setFolderModal(null); return; }
+    if (navOpen) { setNavOpen(false); return; }
+    if (inspector) { setInspector(false); return; }
+    if (focused) { setFocused(false); return; }
+    if (activePdfId) { protect(ws.drain().then(() => setActivePdfId(null))); return; }
+    if (bookId) { protect(ws.drain().then(() => setBookId(null))); return; }
+    if (view === 'canvas' && activeId) { protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); })); return; }
+    if (mobileEditor) { protect(ws.drain().then(() => setMobileEditor(false))); return; }
+    if (view !== 'home') { protect(selectView('home')); return; }
+    void import('@tauri-apps/api/app').then(({ exit }) => exit(0)).catch(e => setError((e as Error).message));
+  };
+  useEffect(() => {
+    if (!isNative()) return;
+    let disposed = false;
+    let unregister: (() => void) | undefined;
+    void import('@tauri-apps/api/app').then(async ({ onBackButtonPress }) => {
+      const listener = await onBackButtonPress(() => backAction.current());
+      if (disposed) await listener.unregister();
+      else unregister = () => { void listener.unregister(); };
+    }).catch(e => setError((e as Error).message));
+    return () => { disposed = true; unregister?.(); };
+  }, [setError]);
+  useEffect(() => {
+    // Decrypted content belongs to the exact revision which was unlocked.
+    // Incoming changes require a fresh unlock rather than silently rebasing stale text.
+    // eslint-disable-next-line react/set-state-in-effect -- Reconcile decrypted sessions with revisions read from the external durable store.
+    setUnlocked(current => {
+      const next = new Map([...current].filter(([id, open]) => {
+        const state = ws.states.get(id);
+        return state && !state.conflicted && state.heads[0]?.revisionId === open.revisionId;
+      }));
+      return next.size === current.size ? current : next;
+    });
+  }, [ws.states]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(open => !open); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); triggerManualSave(); }
+      if (e.key === 'Escape') { setNavOpen(false); setFocused(false); }
+    };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [triggerManualSave]);
+  const run = async (job: () => Promise<unknown>) => { setBusy(true); try { await job(); } catch (e) { ws.setError((e as Error).message); } finally { setBusy(false); } };
+  const allNotes = useMemo(() => ws.notes.map(note => unlocked.get(note.id)?.note || note), [ws.notes, unlocked]);
+  const regular = useMemo(() => allNotes.filter(n => !n.kind || n.kind === 'note'), [allNotes]);
+  const active = useMemo(() => allNotes.find(n => n.id === activeId), [allNotes, activeId]);
+  useEffect(() => {
+    if (active?.font) ensureFont(active.font);
+  }, [active?.font]);
+  const currentBook = useMemo(() => allNotes.find(n => n.id === bookId && n.kind === 'notebook' && !n.isTrashed), [allNotes, bookId]);
+  const pdfNotes = useMemo(() => allNotes.filter(n => n.kind === 'pdf' && !n.isTrashed), [allNotes]);
+  const currentPdf = useMemo(() => pdfNotes.find(n => n.id === activePdfId), [pdfNotes, activePdfId]);
+  const live = useMemo(() => allNotes.filter(n => !n.isTrashed && n.kind !== 'notebook-page'), [allNotes]);
+  const { docCount, canvasCount } = useMemo(() => {
+    let docs = 0;
+    let canvases = 0;
+    for (const n of regular) {
+      if (n.isTrashed) continue;
+      if (n.mode === 'canvas') canvases++;
+      else docs++;
+    }
+    return { docCount: docs, canvasCount: canvases };
+  }, [regular]);
+  const trashedCount = useMemo(
+    () => allNotes.reduce((count, n) => count + (n.isTrashed && n.kind !== 'notebook-page' ? 1 : 0), 0),
+    [allNotes],
+  );
+  const folderMap = useMemo(() => new Map(ws.folders.map(f => [f.id, f])), [ws.folders]);
+  const activeFolder = useMemo(() => (folderId ? folderMap.get(folderId) || null : null), [folderMap, folderId]);
+  const folderItems = useMemo(
+    () => (folderId ? live.filter(n => n.folderId === folderId) : []),
+    [live, folderId],
+  );
+  const filtered = useMemo(() => {
+    const normalizedQuery = query.toLocaleLowerCase('tr');
+    return regular
+      .filter(n => !n.isTrashed && (view === 'canvas' ? n.mode === 'canvas' : n.mode !== 'canvas') && (!folderId || n.folderId === folderId) && (!normalizedQuery || `${n.title} ${n.isLocked ? '' : n.content} ${n.tags.join(' ')}`.toLocaleLowerCase('tr').includes(normalizedQuery)))
+      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
+  }, [regular, view, folderId, query]);
+  const conflicts = useMemo(() => [...ws.states].filter(([, s]) => s.conflicted), [ws.states]);
+  const homeAlertPlans = useMemo(() => getHomeAlertPlans(ws.paymentPlans, currentTodayIso), [ws.paymentPlans, currentTodayIso]);
+  const hasUrgentPaymentAlert = useMemo(
+    () => homeAlertPlans.some(p => {
+      const u = getPlanUrgency(p, currentTodayIso);
+      return u === 'overdue' || u === 'critical';
+    }),
+    [homeAlertPlans, currentTodayIso],
+  );
+  const activePaymentPlansCount = useMemo(
+    () => ws.paymentPlans.filter(p => p.status === 'active').length,
+    [ws.paymentPlans],
+  );
+  const monthlyBurdenMinor = useMemo(
+    () => computeMonthlyBurden(ws.paymentPlans, paymentPrefs.defaultCurrency, fxRates),
+    [ws.paymentPlans, paymentPrefs.defaultCurrency, fxRates],
+  );
+  const updatePaymentPrefs = useCallback((next: PaymentPreferences) => {
+    setPaymentPrefs(next);
+    protect(savePaymentPreferences(next));
+  }, [protect]);
+  const handleRefreshFxRates = useCallback(async (force = true): Promise<FxRatesCache> => {
+    setFxRefreshing(true);
+    try {
+      const next = await refreshFxRatesIfNeeded(force);
+      setFxRates(next);
+      setManualFxDraft({
+        USD: String(next.ratesToTry.USD),
+        EUR: String(next.ratesToTry.EUR),
+        GBP: String(next.ratesToTry.GBP),
+      });
+      return next;
+    } finally {
+      setFxRefreshing(false);
+    }
+  }, []);
+  const handleSaveManualFxRates = useCallback(() => {
+    const usd = parseRateInput(manualFxDraft.USD);
+    const eur = parseRateInput(manualFxDraft.EUR);
+    const gbp = parseRateInput(manualFxDraft.GBP);
+    if (!usd || !eur || !gbp) {
+      setError('Lütfen USD, EUR ve GBP için geçerli pozitif kur değerleri girin.');
+      return;
+    }
+    const next: FxRatesCache = {
+      base: 'TRY',
+      ratesToTry: { TRY: 1, USD: usd, EUR: eur, GBP: gbp },
+      updatedAt: Date.now(),
+      source: 'manual',
+    };
+    setFxRates(next);
+    setManualFxDraft({ USD: String(usd), EUR: String(eur), GBP: String(gbp) });
+    protect(saveFxRates(next).then(() => setReport('Manuel döviz kurları kaydedildi.')));
+  }, [manualFxDraft, protect, setError]);
+  const handleRollbackPlanPayment = useCallback(async (plan: PaymentPlan, entry: PaymentEntry) => {
+    const remainingEntries = latestPaymentEntriesRef.current.filter(e => e.id !== entry.id);
+    const restoredPlan = rollbackPlanPayment(plan, entry, remainingEntries);
+    if (paymentUndo?.entryId === entry.id) {
+      if (paymentUndoTimerRef.current !== null) {
+        window.clearTimeout(paymentUndoTimerRef.current);
+        paymentUndoTimerRef.current = null;
+      }
+      setPaymentUndo(null);
+    }
+    await ws.removePaymentEntryPermanently(entry.id);
+    await ws.savePaymentPlan(restoredPlan);
+  }, [paymentUndo, ws]);
+  const handleQuickMarkPaid = useCallback(async (plan: PaymentPlan) => {
+    const existingEntry = findLatestCyclePaymentEntry(plan, latestPaymentEntriesRef.current, todayIso());
+    if (existingEntry) {
+      await handleRollbackPlanPayment(plan, existingEntry);
+      return;
+    }
+    const { updatedPlan, entry } = recordPlanPayment(plan, { paidAt: todayIso() });
+    await ws.savePaymentEntry(entry);
+    await ws.savePaymentPlan(updatedPlan);
+    if (paymentUndoTimerRef.current !== null) {
+      window.clearTimeout(paymentUndoTimerRef.current);
+      paymentUndoTimerRef.current = null;
+    }
+    setPaymentUndo({ planName: plan.name, previousPlan: plan, entryId: entry.id });
+    paymentUndoTimerRef.current = window.setTimeout(() => {
+      setPaymentUndo(null);
+      paymentUndoTimerRef.current = null;
+    }, 5000);
+  }, [handleRollbackPlanPayment, ws]);
+  const handleUndoPayment = useCallback(() => {
+    if (!paymentUndo) return;
+    const undo = paymentUndo;
+    if (paymentUndoTimerRef.current !== null) {
+      window.clearTimeout(paymentUndoTimerRef.current);
+      paymentUndoTimerRef.current = null;
+    }
+    setPaymentUndo(null);
+    protect(
+      ws.removePaymentEntryPermanently(undo.entryId)
+        .then(() => ws.savePaymentPlan(undo.previousPlan))
+    );
+  }, [paymentUndo, protect, ws]);
+  const handleImportAssistantFile = useCallback(async (file: File) => {
+    const text = await file.text();
+    const parsed = parseIvoryAssistantExport(text);
+    const deleted = getDeletedTimestamps();
+    const existingPlans = new Map(latestPaymentPlansRef.current.map(p => [p.id, p]));
+    const existingEntries = new Map(latestPaymentEntriesRef.current.map(e => [e.id, e]));
+    let addedPlans = 0;
+    let updatedPlans = 0;
+    let skippedPlans = parsed.skippedSubscriptions;
+    for (const plan of parsed.plans) {
+      const existing = existingPlans.get(plan.id);
+      const deletedAt = deleted.get(plan.id);
+      if (!existing && deletedAt !== undefined && plan.updatedAt <= deletedAt) {
+        skippedPlans++;
+        continue;
+      }
+      if (existing) {
+        if (plan.updatedAt > existing.updatedAt) {
+          await ws.savePaymentPlan(plan);
+          updatedPlans++;
+        } else {
+          skippedPlans++;
+        }
+      } else {
+        await ws.savePaymentPlan(plan);
+        addedPlans++;
+      }
+    }
+    let addedEntries = 0;
+    let updatedEntries = 0;
+    let skippedEntries = parsed.skippedPayments;
+    for (const entry of parsed.entries) {
+      const existing = existingEntries.get(entry.id);
+      const deletedAt = deleted.get(entry.id);
+      if (!existing && deletedAt !== undefined && entry.updatedAt <= deletedAt) {
+        skippedEntries++;
+        continue;
+      }
+      if (existing) {
+        if (entry.updatedAt > existing.updatedAt) {
+          await ws.savePaymentEntry(entry);
+          updatedEntries++;
+        } else {
+          skippedEntries++;
+        }
+      } else {
+        await ws.savePaymentEntry(entry);
+        addedEntries++;
+      }
+    }
+    const skippedTotal = skippedPlans + skippedEntries;
+    const summaryParts = [
+      `${addedPlans} abonelik eklendi${updatedPlans ? `, ${updatedPlans} güncellendi` : ''}`,
+      `${addedEntries} ödeme eklendi${updatedEntries ? `, ${updatedEntries} güncellendi` : ''}`,
+    ];
+    if (skippedTotal > 0) summaryParts.push(`${skippedTotal} kayıt atlandı`);
+    const warningSuffix = parsed.warnings.length > 0 ? ` Uyarılar: ${parsed.warnings.slice(0, 3).join('; ')}` : '';
+    setReport(`Ivory Assistant aktarımı tamamlandı: ${summaryParts.join(', ')}.${warningSuffix}`);
+  }, [getDeletedTimestamps, ws]);
+  const selectView = async (next: AppViewType) => { await ws.drain(); setView(next); setActiveId(null); setMobileEditor(false); setBookId(null); setActivePdfId(null); setNavOpen(false); setFolderId(null); setQuery(''); };
+  const select = async (id: string) => {
+    await ws.drain(); const note = allNotes.find(n => n.id === id); if (!note) return;
+    if (note.kind === 'notebook') { setBookId(id); setView('notebooks'); }
+    else if (note.kind === 'pdf') { setActivePdfId(id); setView('pdfs'); }
+    else { setActiveId(id); setView(note.mode === 'canvas' ? 'canvas' : 'notes'); setMobileEditor(true); }
+    setNavOpen(false);
+  };
+  const handleUploadPdf = async (file: File, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null) => {
+    setBusy(true);
+    try {
+      await ws.drain();
+      const { importPdfFileToStore } = await import('../components/Pdf/PdfStudyWorkspace');
+      const { title, localPdf } = await importPdfFileToStore(file);
+      const pdfNote: Note = {
+        ...makeNote('canvas', title, settings.defaultFont),
+        kind: 'pdf',
+        folderId: targetFolderId !== undefined ? targetFolderId : folderId,
+        localPdfs: [localPdf],
+        canvasElements: [],
+        pdfBookmarks: [],
+        pdfReadingFilter: 'none',
+        pdfMode,
+        pdfLastPage: 1,
+      };
+      await ws.save(pdfNote);
+      setActivePdfId(pdfNote.id);
+      setView('pdfs');
+    } catch (e) {
+      ws.setError((e as Error).message || 'PDF yüklenemedi.');
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const create = async (mode: Note['mode'] = 'document', title = '', content = '', targetFolderId?: string | null) => {
+    setNavigating(true);
+    try {
+      await ws.drain();
+      const nextFolder = targetFolderId !== undefined ? targetFolderId : folderId;
+      const note = { ...makeNote(mode, title, settings.defaultFont), content, folderId: nextFolder };
+      await ws.save(note); setActiveId(note.id); setView(mode === 'canvas' ? 'canvas' : 'notes'); setMobileEditor(true);
+    } finally { setNavigating(false); }
+  };
+  const requestCreateWithFolder = (mode: 'document' | 'canvas') => {
+    if (ws.folders.length === 0 || (view === 'folder' && folderId)) {
+      protect(create(mode, '', '', view === 'folder' ? folderId : null));
+      return;
+    }
+    setCreatePrompt({ mode, title: '', folderId: null });
+  };
+  const openCreateFolder = () => {
+    setFolderDraftName('');
+    setFolderDraftColor('');
+    setFolderModal({ mode: 'create' });
+  };
+  const openEditFolder = (folder: Folder) => {
+    setFolderDraftName(folder.name);
+    setFolderDraftColor(folder.color || '');
+    setFolderModal({ mode: 'edit', folder });
+  };
+  const openFolderView = async (id: string) => {
+    await ws.drain();
+    setView('folder');
+    setFolderId(id);
+    setActiveId(null);
+    setBookId(null);
+    setActivePdfId(null);
+    setMobileEditor(false);
+    setNavOpen(false);
+    setQuery('');
+  };
+  const handleMoveItemToFolder = (itemId: string, nextFolderId: string | null) => {
+    const target = latestNotesRef.current.find(n => n.id === itemId);
+    if (!target || (target.folderId || null) === nextFolderId) return;
+    applyNotePatch(itemId, { folderId: nextFolderId });
+    const folderName = nextFolderId ? folderMap.get(nextFolderId)?.name : null;
+    setReport(folderName ? `“${target.title || 'Başlıksız çalışma'}” → ${folderName}` : `“${target.title || 'Başlıksız çalışma'}” klasörden çıkarıldı.`);
+  };
+  const handleTogglePinItem = (note: Note) => {
+    applyNotePatch(note.id, { isPinned: !note.isPinned });
+  };
+  const handleOpenItemSettings = (note: Note) => {
+    if (note.kind === 'notebook') {
+      protect(selectView('notebooks'));
+      return;
+    }
+    if (note.kind === 'pdf') return;
+    protect(select(note.id).then(() => setInspector(true)));
+  };
+  const saveNote = async (rawNote: Note) => {
+    const previous = unlocked.get(rawNote.id)?.note || latestNotesRef.current.find(n => n.id === rawNote.id);
+    let note = rawNote;
+    if (previous && (!rawNote.history || rawNote.history === previous.history)) {
+      let history = previous.history || [];
+      const last = history[0];
+      const isContentSame = last && last.content === previous.content && last.title === previous.title;
+      const timePassed = last ? Date.now() - last.timestamp : Date.now() - (previous.createdAt || 0);
+      const charDiff = last ? Math.abs((previous.content?.length || 0) - (last.content?.length || 0)) : Infinity;
+      const shouldSnapshot = !isContentSame && (previous.content || previous.title) && timePassed >= AUTO_SNAPSHOT_INTERVAL_MS;
+      if (shouldSnapshot) {
+        history = [
+          {
+            id: `hist-${Date.now()}`,
+            timestamp: Date.now(),
+            title: previous.title,
+            content: previous.content,
+            label: charDiff >= 80 ? 'Önemli Değişiklik' : 'Otomatik Kayıt',
+            charCount: previous.content?.length || 0,
+          },
+          ...history.slice(0, MAX_NOTE_SNAPSHOTS - 1),
+        ];
+        note = { ...rawNote, history };
+      }
+    }
+    const open = unlocked.get(note.id);
+    if (open) {
+      const next = new Map(unlocked); next.set(note.id, { ...open, note }); setUnlocked(next);
+      const revision = await ws.save(note, value => lockNote({ ...value, isLocked: false }, open.password));
+      if (revision) setUnlocked(current => {
+        const entry = current.get(note.id); if (!entry) return current;
+        return new Map(current).set(note.id, { ...entry, revisionId: revision.revisionId });
+      });
+    } else await ws.save(note);
+  };
+  saveNoteRef.current = saveNote;
+  const applyNotePatch = useCallback((id: string, changes: Partial<Note>) => {
+    const base = pendingPatchesRef.current.get(id)?.note || latestNotesRef.current.find(n => n.id === id);
+    if (!base) return;
+    const merged: Note = { ...base, ...changes, updatedAt: Date.now() };
+    const seq = ++patchSeqRef.current;
+    pendingPatchesRef.current.set(id, { seq, note: merged });
+    latestNotesRef.current = latestNotesRef.current.map(n => n.id === id ? merged : n);
+    protect(saveNoteRef.current(merged).finally(() => {
+      if (pendingPatchesRef.current.get(id)?.seq === seq) {
+        pendingPatchesRef.current.delete(id);
+      }
+    }));
+  }, [protect]);
+  // These transactions operate on stored records, which may already be encrypted.
+  const saveMany = async (next: Note[]) => { for (const note of next) if (ws.notes.find(n => n.id === note.id) !== note) await ws.save(note); };
+  const trashMany = async (ids: string[], value: boolean) => {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    await ws.drain();
+    // The editor may have flushed newer text while drain was awaiting. Read the
+    // durable payload now; the render closure can still contain the older note.
+    for (const state of (await ws.engine!.snapshot()).values()) {
+      const head = state.heads[0];
+      if (!head || head.deleted || head.payload.kind !== 'note') continue;
+      const stored = head.payload.value;
+      if (!idSet.has(stored.id) && !(stored.notebookId && idSet.has(stored.notebookId))) continue;
+      if (state.conflicted) throw new Error('Önce sürüm çakışmasını çözün.');
+      await ws.save({ ...stored, isTrashed: value, updatedAt: Date.now() });
+    }
+    setUnlocked(current => { const next = new Map(current); for (const id of idSet) next.delete(id); return next; });
+    if (activeId && idSet.has(activeId)) { setActiveId(null); setMobileEditor(false); }
+    if (activePdfId && idSet.has(activePdfId)) setActivePdfId(null);
+    setSelectedTrashIds(current => current.filter(id => !idSet.has(id)));
+  };
+  const trash = async (note: Note, value: boolean) => trashMany([note.id], value);
+  const openFolder = async () => {
+    await ws.drain(); const directory = await chooseDirectory(); if (!directory) return;
+    const manifest = await directory.read('workspace.json');
+    if (!manifest) throw new Error('Bu klasörde çalışma alanı yok. Önce bir cihaz alanı oluşturup Ayarlar üzerinden klasöre bağlayın.');
+    const engine = await WorkspaceEngine.open(readManifest(decode(manifest))); await engine.attach(directory); await engine.scan(); await ws.activate(engine); setView('home'); setActiveId(null); setBookId(null); setActivePdfId(null); setUnlocked(new Map());
+  };
+  const attachFolder = async () => { if (!ws.engine) return; await ws.drain(); const directory = await chooseDirectory(); if (directory) { await ws.engine.attach(directory); await ws.sync(); } };
+  const updateSettings = (next: AppSettings) => { setSettings(next); soundEngine.setUiSoundsEnabled(next.uiSoundsEnabled === true); protect(writePreference('sound-settings', next)); };
+  const onImport = (file: File | undefined, restore: boolean) => { if (file) protect(run(async () => {
+    await ws.drain(); const data = JSON.parse(await file.text());
+    const engine = restore ? await restoreBackup(data) : await WorkspaceEngine.create(file.name.replace(/\.json$/i, ''));
+    if (!restore) {
+      const result = await migrateLegacy(engine, data);
+      setReport(`${result.notes} not/sayfa, ${result.folders} klasör, ${result.assets} ek aktarıldı.${result.missing.length ? ` Eksik dosyalar: ${result.missing.join(', ')}.` : ''}${result.warnings.length ? ` ${result.warnings.join('; ')}` : ''}`);
+    } else setReport('Yedek doğrulandı ve ayrı bir çalışma alanına geri yüklendi.');
+    await ws.activate(engine); setActiveId(null); setBookId(null); setActivePdfId(null); setUnlocked(new Map()); setView('home'); setSettingsOpen(false);
+  })); };
+  const inputFiles = <><input hidden ref={importInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], false); e.target.value = ''; }} /><input hidden ref={restoreInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], true); e.target.value = ''; }} /><input hidden ref={assistantImportInput} type="file" accept=".json,application/json" onChange={e => { const f = e.target.files?.[0]; if (f) protect(run(() => handleImportAssistantFile(f))); e.target.value = ''; }} /><input hidden ref={folderPdfInputRef} type="file" accept="application/pdf,.pdf" multiple onChange={e => { const list = Array.from(e.target.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')); if (list.length && folderId) setFolderPdfFiles({ files: list, folderId }); e.target.value = ''; }} /></>;
+
+  const windowControls = isDesktopWindow ? (
+    <div className="personal-window-controls" role="group" aria-label="Pencere kontrolleri">
+      <button type="button" onClick={minimizeWindow} title="Simge durumuna küçült" aria-label="Simge durumuna küçült"><Minus size={14} /></button>
+      <button type="button" onClick={toggleMaximizeWindow} title={isMaximized ? 'Pencereyi geri yükle' : 'Ekranı kapla'} aria-label={isMaximized ? 'Pencereyi geri yükle' : 'Ekranı kapla'}>{isMaximized ? <Copy size={13} /> : <Square size={13} />}</button>
+      <button type="button" className="is-close" onClick={closeWindow} title="Kapat" aria-label="Uygulamayı kapat"><X size={15} /></button>
+    </div>
+  ) : null;
+
+  const resizeHandles = isDesktopWindow && !isMaximized ? (
+    <div className="personal-resize-handles" aria-hidden="true">
+      <div className="personal-resize-edge is-n" onMouseDown={() => startResize('North')} />
+      <div className="personal-resize-edge is-s" onMouseDown={() => startResize('South')} />
+      <div className="personal-resize-edge is-e" onMouseDown={() => startResize('East')} />
+      <div className="personal-resize-edge is-w" onMouseDown={() => startResize('West')} />
+      <div className="personal-resize-corner is-nw" onMouseDown={() => startResize('NorthWest')} />
+      <div className="personal-resize-corner is-ne" onMouseDown={() => startResize('NorthEast')} />
+      <div className="personal-resize-corner is-sw" onMouseDown={() => startResize('SouthWest')} />
+      <div className="personal-resize-corner is-se" onMouseDown={() => startResize('SouthEast')} />
+    </div>
+  ) : null;
+
+  const handleToggleCrossLink = useCallback((sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const source = latestNotesRef.current.find(n => n.id === sourceId);
+    const target = latestNotesRef.current.find(n => n.id === targetId);
+    if (!source || !target) return;
+    const currentlyLinked = Boolean(
+      source.linkedIds?.includes(targetId) ||
+      target.linkedIds?.includes(sourceId) ||
+      source.sourceNoteId === targetId ||
+      target.sourceNoteId === sourceId,
+    );
+    if (currentlyLinked) {
+      if (source.linkedIds?.includes(targetId) || source.sourceNoteId === targetId) {
+        applyNotePatch(sourceId, {
+          linkedIds: (source.linkedIds || []).filter(id => id !== targetId),
+          ...(source.sourceNoteId === targetId ? { sourceNoteId: undefined } : {}),
+        });
+      }
+      if (target.linkedIds?.includes(sourceId) || target.sourceNoteId === sourceId) {
+        applyNotePatch(targetId, {
+          linkedIds: (target.linkedIds || []).filter(id => id !== sourceId),
+          ...(target.sourceNoteId === sourceId ? { sourceNoteId: undefined } : {}),
+        });
+      }
+    } else {
+      const nextIds = Array.from(new Set([...(source.linkedIds || []), targetId]));
+      applyNotePatch(sourceId, { linkedIds: nextIds });
+    }
+  }, [applyNotePatch]);
+  const openGraphWithFocus = (focusId?: string | null) => {
+    setGraphFocusId(focusId || null);
+    protect(selectView('graph'));
+  };
+  const handleTitlebarMouseDown = (e: ReactMouseEvent<HTMLElement>) => {
+    if (e.button !== 0 || !isDesktopWindow) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, select, a, label, [role="button"], .personal-resize-handles, .personal-window-controls, .pdf-view-popover, .pdf-timer-popover, .studio-sound-panel')) return;
+    titlebarDragCleanupRef.current?.();
+    titlebarDragCleanupRef.current = null;
+
+    const now = Date.now();
+    const prev = lastTitlebarDownRef.current;
+    const isDouble =
+      e.detail >= 2 ||
+      (prev !== null && now - prev.time <= 400 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 10);
+
+    if (isDouble) {
+      lastTitlebarDownRef.current = null;
+      e.preventDefault();
+      toggleMaximizeWindow();
+      return;
+    }
+
+    lastTitlebarDownRef.current = { time: now, x: e.clientX, y: e.clientY };
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onEnd);
+      window.removeEventListener('blur', onEnd);
+      if (titlebarDragCleanupRef.current === cleanup) {
+        titlebarDragCleanupRef.current = null;
+      }
+    };
+    const onMove = (ev: MouseEvent) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      cleanup();
+      lastTitlebarDownRef.current = null;
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().startDragging()).catch(() => undefined);
+    };
+    const onEnd = () => cleanup();
+    titlebarDragCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    window.addEventListener('blur', onEnd);
+  };
+
+  const startSyncFromOnboarding = async () => {
+    await ws.activate(await WorkspaceEngine.create(workspaceName.trim() || 'Kişisel alan'));
+    setLanSyncOpen(true);
+  };
+
+  if (ws.loading) return <div className="personal-opening" role="status">Çalışma alanı açılıyor…</div>;
+  if (!ws.engine) return <div className="personal-onboarding" onMouseDown={handleTitlebarMouseDown}>
+    {resizeHandles}
+    <div className="personal-onboarding-topbar">
+      <div className="personal-brand"><IvoryLogo size={19} className="personal-mark" />ivory<span>/ personal</span></div>
+      {windowControls}
+    </div>
+    <main>
+      <div className="personal-intro-line" />
+      <h1>Düşüncelerine<br />kendi alanın.</h1>
+      <p>Notlar, çizimler, defterler ve PDF&apos;ler.<br />Tamamen çevrimdışı çalış; dosyaların kendi cihazında kalsın.</p>
+      <label>Çalışma alanı adı<input value={workspaceName} onChange={e => setWorkspaceName(e.target.value)} maxLength={100} placeholder="Örn: Kişisel alan" /></label>
+      <button type="button" className="personal-primary" disabled={busy || !workspaceName.trim()} onClick={() => protect(run(async () => ws.activate(await WorkspaceEngine.create(workspaceName))))}><Plus size={17} />Bu cihazda çalışma alanı oluştur</button>
+      <p className="personal-storage-hint">Verilerin önce bu cihazda güvenle saklanır. İstersen daha sonra yerel Wi-Fi veya ortak klasör ile eşitleyebilirsin.</p>
+      <div className="personal-onboarding-actions">
+        <button type="button" disabled={busy} onClick={() => protect(run(openFolder))}><FolderOpen size={15} /><span>Klasör aç</span></button>
+        <button type="button" disabled={busy} onClick={() => importInput.current?.click()}><Upload size={15} /><span>Eski veriyi aktar</span></button>
+        <button type="button" disabled={busy} onClick={() => restoreInput.current?.click()}><Download size={15} /><span>Yedekten aç</span></button>
+        <button type="button" disabled={busy} onClick={() => protect(run(startSyncFromOnboarding))}><Wifi size={15} /><span>Eşitleme yap</span></button>
+      </div>
+      {ws.error && <p role="alert" className="personal-error">{ws.error}</p>}
+      {inputFiles}
+    </main>
+    <footer><span>Ivory Personal</span><span>Çevrimdışı çalışma alanı</span></footer>
+  </div>;
+
+  const editorView = view === 'notes' || view === 'canvas';
+  const isCanvasImmersive = view === 'canvas' && !!active && !ws.states.get(active.id)?.conflicted && !(active.isLocked && !unlocked.has(active.id));
+  const hasList = editorView && !focused && !isCanvasImmersive;
+  const isPdfOpen = view === 'pdfs' && !!currentPdf;
+  const isNotebookOpen = view === 'notebooks' && !!currentBook;
+  const isStudyMode = isPdfOpen || isNotebookOpen || isCanvasImmersive;
+  const showSaveToast = saveToastState !== 'hidden' && (saveToastState === 'error' || (!focused && !isStudyMode));
+  const isInternalVault = Boolean(ws.isInternalVault);
+  const hasExternalFolder = Boolean(ws.engine.folderName && !isInternalVault);
+  const storageShortLabel = isInternalVault ? 'Cihaz kasası aktif' : ws.engine.folderName || 'Yalnızca bu cihazda';
+  const studyStatusSlot = (
+    <div className="personal-study-status" role="status">
+      <span className={`personal-device-dot ${ws.status === 'Kayıt başarısız' ? 'is-error' : ''}`} />
+      <span>{ws.status}</span>
+    </div>
+  );
+  const themeLabel = 'Monokrom';
+  const conflict = conflictId ? ws.states.get(conflictId) : undefined;
+  const linksModalNote = linksModalNoteId ? allNotes.find(n => n.id === linksModalNoteId) || null : null;
+
+  return <div className={`personal-app ${hasList ? 'has-list' : ''} ${focused ? 'personal-focused' : ''} ${isDesktopWindow ? 'is-desktop-window' : ''} ${mobileEditor ? 'personal-editor-open' : ''} ${isStudyMode ? 'is-study-mode' : ''} ${isPdfOpen ? 'is-pdf-open' : ''} ${isNotebookOpen ? 'is-notebook-open' : ''} ${isCanvasImmersive ? 'is-canvas-open' : ''}`}>
+    {resizeHandles}
+    <header
+      className="personal-topbar"
+      data-ivory-titlebar="true"
+      onMouseDown={handleTitlebarMouseDown}
+    >
+      {isPdfOpen ? (
+        <>
+          <div ref={setPdfTopbarLeft} className="personal-topbar-ctx-left" />
+          <div className="personal-topbar-drag-spacer" />
+          <div className="personal-top-right">
+            <div ref={setPdfTopbarRight} className="personal-topbar-ctx-right" />
+            <span className="personal-top-divider" aria-hidden="true" />
+            <div className="personal-top-actions">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve ayarlar">
+                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+              </div>
+            </div>
+            {windowControls}
+          </div>
+        </>
+      ) : isNotebookOpen && currentBook ? (
+        <>
+          <div className="personal-top-left">
+            <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
+            <button
+              type="button"
+              className="personal-topbar-back-btn"
+              onClick={() => protect(ws.drain().then(() => setBookId(null)))}
+              aria-label="Defterlere dön"
+              title="Defterlere dön"
+            >
+              <ArrowLeft size={15} />
+              <span>Defterler</span>
+            </button>
+            <span className="personal-topbar-cover-dot" style={{ backgroundColor: currentBook.notebookCoverColor || '#343434' }} aria-hidden="true" />
+            <strong className="personal-topbar-ctx-title" title={currentBook.title}>{currentBook.title}</strong>
+          </div>
+          <div className="personal-topbar-drag-spacer" />
+          <div className="personal-top-right">
+            <div className="personal-top-actions">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
+                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+              </div>
+            </div>
+            {windowControls}
+          </div>
+        </>
+      ) : isCanvasImmersive && active ? (
+        <>
+          <div className="personal-top-left">
+            <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
+            <button
+              type="button"
+              className="personal-topbar-back-btn"
+              onClick={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))}
+              aria-label="Tuvallere dön"
+              title="Tuvallere dön"
+            >
+              <ArrowLeft size={15} />
+              <span>Tuvaller</span>
+            </button>
+            <input
+              type="text"
+              className="personal-topbar-title-input"
+              aria-label="Tuval başlığı"
+              value={active.title}
+              placeholder="Başlıksız tuval"
+              onChange={e => applyNotePatch(active.id, { title: e.target.value.replace(/[\r\n]+/g, ' ') })}
+            />
+          </div>
+          <div className="personal-topbar-drag-spacer" />
+          <div className="personal-top-right">
+            <div className="personal-top-actions">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
+                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+              </div>
+            </div>
+            {windowControls}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="personal-top-left">
+            <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
+            {editorView && active && mobileEditor && (
+              <button className="personal-mobile-back" aria-label="Listeye dön" title="Listeye dön" onClick={() => protect(ws.drain().then(() => setMobileEditor(false)))}><ArrowLeft size={17} /></button>
+            )}
+            <button className="personal-brand" onClick={() => protect(selectView('home'))}><IvoryLogo size={19} className="personal-mark" />ivory<span>/ personal</span></button>
+            <div className="personal-workspace-name"><span>/</span>{ws.engine.manifest.name}</div>
+          </div>
+          <button className="personal-global-search" onClick={() => setPalette(true)}><Search size={14} /><span>Ara veya bir komut yaz</span><kbd>Ctrl K</kbd></button>
+          <div className="personal-top-right">
+            <div className="personal-top-actions">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve eşitleme">
+                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <button type="button" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
+              </div>
+              <span className="personal-top-divider" aria-hidden="true" />
+              <div className="personal-top-group" role="group" aria-label="Odak araçları">
+                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+              </div>
+              <span className="personal-top-divider" aria-hidden="true" />
+              <div className="personal-top-group" role="group" aria-label="Ayarlar">
+                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+              </div>
+            </div>
+            {windowControls}
+          </div>
+        </>
+      )}
+    </header>
+    {navOpen && <button className="personal-nav-shade" aria-label="Gezinmeyi kapat" onClick={() => setNavOpen(false)} />}
+    <aside className={`personal-nav ${navOpen ? 'is-open' : ''}`}>
+      <div className="personal-nav-caption">Çalışma alanı<button aria-label="Gezinmeyi kapat" className="personal-mobile-nav" onClick={() => setNavOpen(false)}><X size={16} /></button></div>
+      <nav aria-label="Ana gezinme">
+        {navigationGroups.map((group, groupIndex) => (
+          <div key={group.id} className={`personal-nav-group ${groupIndex > 0 ? 'has-sep' : ''}`}>
+            <div className="personal-nav-group-label">{group.label}</div>
+            {group.items.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                aria-label={label}
+                aria-current={view === id ? 'page' : undefined}
+                onClick={() => protect(selectView(id))}
+              >
+                <Icon size={17} />
+                <span>{label}</span>
+                {id === 'payments' && homeAlertPlans.length > 0 && (
+                  <small
+                    data-testid="nav-payments-badge"
+                    style={hasUrgentPaymentAlert
+                      ? { background: '#261616', border: '1px solid #6b3535', color: '#f2b4ae', padding: '1px 5px', fontVariantNumeric: 'tabular-nums' }
+                      : { fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {homeAlertPlans.length}
+                  </small>
+                )}
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="personal-folder-heading">Klasörler<button aria-label="Klasör oluştur" onClick={openCreateFolder}><Plus size={15} /></button></div>
+      <div className="personal-folders">
+        {ws.folders.map(folder => {
+          const color = getFolderColor(folder);
+          const isActive = view === 'folder' && folderId === folder.id;
+          const isDropTarget = dropFolderId === folder.id;
+          return (
+            <div
+              key={folder.id}
+              className={`personal-folder-row ${isActive ? 'is-active' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
+              style={color ? { ['--folder-accent' as string]: color } : undefined}
+              onDragOver={e => {
+                if (e.dataTransfer.types.includes(IVORY_DRAG_ITEM_MIME) || e.dataTransfer.types.includes('text/plain')) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropFolderId !== folder.id) setDropFolderId(folder.id);
+                }
+              }}
+              onDragLeave={e => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDropFolderId(curr => (curr === folder.id ? null : curr));
+                }
+              }}
+              onDrop={e => {
+                e.preventDefault();
+                setDropFolderId(null);
+                const droppedId = e.dataTransfer.getData(IVORY_DRAG_ITEM_MIME) || e.dataTransfer.getData('text/plain');
+                if (droppedId) handleMoveItemToFolder(droppedId, folder.id);
+              }}
+            >
+              <button
+                type="button"
+                className="personal-folder-select-btn"
+                aria-pressed={isActive}
+                style={{ paddingLeft: folder.parentId ? 26 : undefined }}
+                onClick={() => protect(openFolderView(folder.id))}
+              >
+                <FolderOpen size={15} style={color ? { color } : undefined} />
+                <span>{folder.name}</span>
+              </button>
+              <SidebarFolderMenu
+                folderName={folder.name}
+                onEdit={() => openEditFolder(folder)}
+                onDelete={() => setDeleteFolderTarget(folder)}
+              />
+            </div>
+          );
+        })}
+        {!ws.folders.length && <p>Henüz klasör yok.</p>}
+      </div>
+      <div className="personal-nav-system">
+        <button className="personal-nav-utility" aria-label="Çöp kutusu" aria-current={view === 'trash' ? 'page' : undefined} onClick={() => protect(selectView('trash'))}>
+          <Trash2 size={16} />
+          <span>Çöp kutusu</span>
+        </button>
+        <button type="button" className="personal-nav-utility" aria-label="Pencere ayarları" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
+          <SlidersHorizontal size={16} />
+          <span>Pencere ayarları</span>
+        </button>
+        <div className="personal-nav-status"><span className="personal-device-dot" /><span>{storageShortLabel}</span></div>
+      </div>
+    </aside>
+    {hasList && <section className="personal-list" aria-label="Çalışma listesi">
+      <header>
+        <h1>
+          <span>{folderId ? ws.folders.find(f => f.id === folderId)?.name : view === 'canvas' ? 'Tuvaller' : 'Notlar'}</span>
+          <span className="personal-heading-count">{filtered.length} {view === 'canvas' ? 'tuval' : 'not'}</span>
+        </h1>
+        <button aria-label={view === 'canvas' ? 'Yeni tuval' : 'Yeni not'} onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={18} /></button>
+      </header>
+      <label className="personal-list-search"><Search size={14} /><input aria-label="Listede ara" placeholder="Bu listede ara" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <div className="personal-list-items">
+        {filtered.map(n => {
+          const itemFolder = n.folderId ? folderMap.get(n.folderId) : undefined;
+          const itemFolderColor = getFolderColor(itemFolder);
+          const itemTitle = n.title || (n.mode === 'canvas' ? 'Başlıksız tuval' : 'Başlıksız not');
+          return (
+            <div
+              key={n.id}
+              className={`personal-list-row ${activeId === n.id ? 'is-active' : ''} ${n.accentColor ? 'has-accent' : ''}`}
+              style={n.accentColor ? { ['--note-accent' as string]: n.accentColor } : undefined}
+              draggable
+              onDragStart={e => {
+                e.dataTransfer.setData(IVORY_DRAG_ITEM_MIME, n.id);
+                e.dataTransfer.setData('text/plain', n.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+            >
+              <button
+                type="button"
+                className="personal-list-row-main"
+                aria-label={itemTitle}
+                onClick={() => protect(select(n.id))}
+              >
+                <span>
+                  <strong>{n.accentColor && <i className="personal-list-accent-dot" aria-hidden="true" />}{itemTitle}</strong>
+                  {n.isPinned && <span title="Sabitlendi">⌑</span>}
+                </span>
+                <p>{n.isLocked ? 'Kilitli not' : n.content.replace(/[#*`[\]]/g, '').slice(0, 90) || (n.mode === 'canvas' ? 'Tuval' : 'Boş not')}</p>
+                <small>
+                  <span className="personal-list-meta-left">
+                    <time>{SHORT_DATE_FMT.format(n.updatedAt)}</time>
+                    {itemFolder && !folderId && (
+                      <span className="personal-item-folder-chip" style={itemFolderColor ? { ['--folder-accent' as string]: itemFolderColor } : undefined}>
+                        <FolderOpen size={10} style={itemFolderColor ? { color: itemFolderColor } : undefined} />
+                        <span>{itemFolder.name}</span>
+                      </span>
+                    )}
+                  </span>
+                  {ws.states.get(n.id)?.conflicted && <em>Sürüm çakışması</em>}
+                </small>
+              </button>
+              <div className="personal-list-row-actions">
+                <ItemActionMenu
+                  itemTitle={itemTitle}
+                  folders={ws.folders}
+                  currentFolderId={n.folderId || null}
+                  isPinned={n.isPinned}
+                  onMoveToFolder={nextFolderId => handleMoveItemToFolder(n.id, nextFolderId)}
+                  onManageLinks={() => setLinksModalNoteId(n.id)}
+                  onRename={() => setRenameTarget({ id: n.id, title: n.title })}
+                  onTogglePin={() => handleTogglePinItem(n)}
+                  onOpenSettings={() => handleOpenItemSettings(n)}
+                  settingsLabel="Özellikler"
+                  onDelete={() => protect(trash(n, true))}
+                />
+              </div>
+            </div>
+          );
+        })}
+        {!filtered.length && <div className="personal-list-empty">Bu listede çalışma yok.</div>}
+      </div>
+    </section>}
+    <main className={`personal-main ${editorView ? 'is-editor' : ''}`}>
+      {focused && !isStudyMode && (
+        <button
+          type="button"
+          className="personal-focus-exit"
+          onClick={() => setFocused(false)}
+          aria-label="Odak görünümünden çık"
+          title="Odak görünümünden çık (Esc)"
+        >
+          <Minimize2 size={16} />
+        </button>
+      )}
+      {ws.error && <div className="personal-notice" role="alert"><span>{ws.error}</span><button aria-label="Uyarıyı kapat" onClick={() => ws.setError('')}><X size={16} /></button></div>}
+      {availableUpdate && (
+        <div className="personal-notice" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span>Yeni sürüm hazır: <strong>v{availableUpdate.latestVersion}</strong></span>
+          <button
+            type="button"
+            className="personal-btn-primary"
+            style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
+            onClick={() => {
+              setNavOpen(false);
+              setSettingsTab('window');
+              setSettingsOpen(true);
+            }}
+          >
+            Güncelle
+          </button>
+          <button type="button" aria-label="Güncelleme bildirimini kapat" onClick={() => setAvailableUpdate(null)}><X size={16} /></button>
+        </div>
+      )}
+      {report && <div className="personal-notice"><span>{report}</span><button aria-label="Aktarım raporunu kapat" onClick={() => setReport('')}><X size={16} /></button></div>}
+      {conflicts.length > 0 && <div className="personal-conflict-bar">{conflicts.length} kayıtta farklı sürümler var.<button onClick={() => setConflictId(conflicts[0][0])}>Sürümleri incele</button></div>}
+      <Suspense fallback={<div className="personal-opening" role="status">Çalışma açılıyor…</div>}>
+      {navigating ? <div className='personal-opening' role='status'>Çalışma açılıyor…</div> : view === 'home' ? (() => {
+        const sortedLive = [...live].sort((a, b) => b.updatedAt - a.updatedAt);
+        const heroItem = sortedLive[0] || null;
+        const recentItems = sortedLive.slice(heroItem ? 1 : 0, 13);
+        return (
+          <div className="personal-home">
+            <header className="personal-home-header">
+              <div className="personal-home-accent" aria-hidden="true" />
+              <div className="personal-home-meta">
+                <span>{HOME_DATE_FMT.format(today)}</span>
+                <span className="personal-home-stats">{docCount} not · {pdfNotes.length} PDF · {canvasCount} tuval{activePaymentPlansCount > 0 ? ` · Aylık ${formatMinor(monthlyBurdenMinor, paymentPrefs.defaultCurrency)}` : ''}</span>
+              </div>
+              <h1>{getHomeGreeting(today)}.</h1>
+              <div className="personal-home-intro">Düşün. Kaydet. Kaldığın yerden devam et.</div>
+            </header>
+
+            <div className="personal-quick-create">
+              <button type="button" onClick={() => requestCreateWithFolder('document')}><FileText size={18} /><span>Yeni not</span><Plus size={15} /></button>
+              <button type="button" onClick={() => requestCreateWithFolder('canvas')}><PenTool size={18} /><span>Yeni tuval</span><Plus size={15} /></button>
+              <button type="button" onClick={() => protect(selectView('pdfs'))}><FileUp size={18} /><span>PDF çalış</span><ArrowUpRight size={15} /></button>
+              <button type="button" onClick={() => protect(selectView('notebooks'))}><BookOpen size={18} /><span>Defterler</span><ArrowUpRight size={15} /></button>
+            </div>
+
+            <HomePaymentsStrip
+              plans={ws.paymentPlans}
+              entries={ws.paymentEntries}
+              todayIso={currentTodayIso}
+              fxRates={fxRates}
+              defaultCurrency={paymentPrefs.defaultCurrency}
+              readLogoDataUrl={ws.readLogoAssetDataUrl}
+              onQuickMarkPaid={handleQuickMarkPaid}
+              onRollbackPlanPayment={handleRollbackPlanPayment}
+              onOpenPayments={() => protect(selectView('payments'))}
+            />
+
+            {heroItem && (
+              <section className="personal-home-continue" aria-label="Kaldığın yerden devam et">
+                <div className="personal-section-heading">
+                  <h2>Kaldığın yerden devam et</h2>
+                  <span>{formatRelativeDate(heroItem.updatedAt)}</span>
+                </div>
+                <button type="button" className="personal-continue-card" onClick={() => protect(select(heroItem.id))}>
+                  <span className="personal-continue-icon">
+                    {heroItem.kind === 'notebook' ? <BookOpen size={18} /> : heroItem.kind === 'pdf' ? <FileUp size={18} /> : heroItem.mode === 'canvas' ? <PenTool size={18} /> : <FileText size={18} />}
+                  </span>
+                  <span className="personal-continue-body">
+                    <strong>{heroItem.title || 'Başlıksız not'}</strong>
+                    <small>
+                      {heroItem.isLocked
+                        ? 'Şifreli not'
+                        : heroItem.kind === 'pdf'
+                          ? `PDF · Sayfa ${heroItem.pdfLastPage || 1}`
+                          : heroItem.kind === 'notebook'
+                            ? 'Defter'
+                            : heroItem.mode === 'canvas'
+                              ? `Tuval · ${(heroItem.canvasElements?.length || 0)} öğe`
+                              : heroItem.content.replace(/[#*`[\]]/g, '').trim().slice(0, 110) || 'Boş not — yazmaya devam et'}
+                    </small>
+                  </span>
+                  <ArrowUpRight size={17} className="personal-continue-arrow" />
+                </button>
+              </section>
+            )}
+
+            <div className="personal-section-heading"><h2>Son çalışmalar</h2><span>{live.length} çalışma</span></div>
+            {live.length ? (
+              <div className="personal-recent">
+                {(recentItems.length ? recentItems : sortedLive.slice(0, 1)).map(n => {
+                  const kindLabel = n.kind === 'notebook' ? 'Defter' : n.kind === 'pdf' ? 'PDF' : n.mode === 'canvas' ? 'Tuval' : 'Not';
+                  return (
+                    <button key={n.id} type="button" onClick={() => protect(select(n.id))}>
+                      {n.kind === 'notebook' ? <BookOpen /> : n.kind === 'pdf' ? <FileUp /> : n.mode === 'canvas' ? <PenTool /> : <FileText />}
+                      <span>
+                        <strong>{n.title || 'Başlıksız not'}</strong>
+                        <small>{kindLabel}{n.isLocked ? ' · kilitli' : ''} <em className="personal-recent-inline-date">· {formatRelativeDate(n.updatedAt)}</em></small>
+                      </span>
+                      <time>{formatRelativeDate(n.updatedAt)}</time>
+                      <ChevronRight size={16} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="personal-empty"><span className="personal-empty-symbol" aria-hidden="true">[ ]</span><h2>Henüz bir çalışma yok.</h2><p>İlk notunu yaz veya mevcut notlarını buraya aktar.</p><button onClick={() => importInput.current?.click()}><Upload size={15} />Eski veriyi aktar</button></div>
+            )}
+            <div className="personal-home-storage"><FolderOpen size={18} /><div><strong>{isInternalVault ? 'Cihaz kasası aktif.' : ws.engine.folderName ? 'Dosya klasörün bağlı.' : 'Bu çalışma alanı cihazda saklanıyor.'}</strong><p>{isInternalVault ? 'Notların ve PDF’lerin uygulama içi güvenli kasada otomatik olarak saklanır.' : ws.engine.folderName ? 'Dosyaların başka cihaza aktarımını Syncthing yönetir.' : 'Bilgisayar ve telefon arasında kullanmak için ortak klasör bağla.'}</p></div><button onClick={() => { setSettingsTab('storage'); setSettingsOpen(true); }}>Depolama<ArrowUpRight size={14} /></button></div>
+          </div>
+        );
+      })()
+      : view === 'folder' && activeFolder ? (
+        <FolderView
+          folder={activeFolder}
+          folders={ws.folders}
+          items={folderItems}
+          onOpenItem={id => protect(select(id))}
+          onCreateNote={() => protect(create('document', '', '', activeFolder.id))}
+          onCreateCanvas={() => protect(create('canvas', '', '', activeFolder.id))}
+          onCreateNotebook={() => setFolderNotebookPrompt({ folderId: activeFolder.id, title: 'Yeni defter', paper: 'ruled' })}
+          onUploadPdf={() => folderPdfInputRef.current?.click()}
+          onEditFolder={() => openEditFolder(activeFolder)}
+          onDeleteFolder={() => setDeleteFolderTarget(activeFolder)}
+          onMoveItem={handleMoveItemToFolder}
+          onManageLinks={note => setLinksModalNoteId(note.id)}
+          onRenameItem={note => setRenameTarget({ id: note.id, title: note.title })}
+          onTogglePinItem={handleTogglePinItem}
+          onOpenItemSettings={handleOpenItemSettings}
+          onTrashItem={note => protect(trash(note, true))}
+        />
+      )
+      : view === 'profile' ? <ProfileView notes={allNotes} onNavigate={next => protect(selectView(next))} />
+      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor="#343434" onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={note => setLinksModalNoteId(note.id)} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
+      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={note => setLinksModalNoteId(note.id)} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
+      : view === 'kanban' ? <TasksKanban notes={regular} onUpdateNote={note => protect(saveNote(note))} onSelectNote={id => protect(select(id))} isSidebarOpen onToggleSidebar={() => setNavOpen(true)} theme="noir" />
+      : view === 'payments' ? (
+        <PaymentsView
+          plans={ws.paymentPlans}
+          entries={ws.paymentEntries}
+          todayIso={currentTodayIso}
+          fxRates={fxRates}
+          preferences={paymentPrefs}
+          readLogoDataUrl={ws.readLogoAssetDataUrl}
+          putLogoAsset={ws.putLogoAsset}
+          onSavePlan={plan => ws.savePaymentPlan(plan)}
+          onDeletePlan={id => ws.removePaymentPlanPermanently(id)}
+          onSaveEntry={entry => ws.savePaymentEntry(entry)}
+          onDeleteEntry={id => ws.removePaymentEntryPermanently(id)}
+          onQuickMarkPaid={handleQuickMarkPaid}
+          onRollbackPlanPayment={handleRollbackPlanPayment}
+          onRefreshFxRates={async () => { await handleRefreshFxRates(true); }}
+          onImportAssistantFile={handleImportAssistantFile}
+          openCreateSignal={openCreatePaymentSignal}
+        />
+      )
+      : view === 'graph' ? <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode="dark" personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} />
+      : view === 'trash' ? (() => {
+        const trashedItems = allNotes.filter(n => n.isTrashed && n.kind !== 'notebook-page');
+        const trashedIdSet = new Set(trashedItems.map(n => n.id));
+        const validSelected = selectedTrashIds.filter(id => trashedIdSet.has(id));
+        const allSelected = trashedItems.length > 0 && validSelected.length === trashedItems.length;
+        const toggleSelectAll = () => setSelectedTrashIds(allSelected ? [] : trashedItems.map(n => n.id));
+        const toggleSelectItem = (id: string) => setSelectedTrashIds(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
+        return (
+          <div className="personal-trash">
+            <h1>
+              Çöp kutusu
+              <span className="personal-heading-count">{trashedCount} öğe</span>
+            </h1>
+            <p>Silinen çalışmalar geri yüklenebilir.</p>
+            {trashedItems.length > 0 ? (
+              <>
+                <div className="personal-trash-toolbar" role="region" aria-label="Çöp kutusu toplu işlemler">
+                  <label className="personal-trash-select-all">
+                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Tümünü seç" />
+                    <span>{allSelected ? 'Seçimi kaldır' : 'Tümünü seç'}</span>
+                  </label>
+                  <div className="personal-trash-actions">
+                    {validSelected.length > 0 && (
+                      <>
+                        <button type="button" onClick={() => protect(trashMany(validSelected, false))}>
+                          Seçilenleri geri yükle ({validSelected.length})
+                        </button>
+                        <button type="button" className="personal-btn-danger" onClick={() => setPermanentIds(validSelected)}>
+                          Seçilenleri kalıcı sil ({validSelected.length})
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="personal-btn-danger" onClick={() => setPermanentIds(trashedItems.map(n => n.id))}>
+                      Hepsini sil ({trashedItems.length})
+                    </button>
+                  </div>
+                </div>
+                {trashedItems.map(n => {
+                  const isSelected = validSelected.includes(n.id);
+                  return (
+                    <article key={n.id} className={isSelected ? 'is-selected' : undefined}>
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectItem(n.id)}
+                        aria-label={`${n.title || 'Başlıksız not'} seç`}
+                      />
+                      {n.kind === 'notebook' ? <BookOpen size={18} /> : n.kind === 'pdf' ? <FileUp size={18} /> : n.mode === 'canvas' ? <PenTool size={18} /> : <FileText size={18} />}
+                      <strong>{n.title || 'Başlıksız not'}</strong>
+                      <button type="button" onClick={() => protect(trash(n, false))}>Geri yükle</button>
+                      <button type="button" className="personal-btn-danger" onClick={() => setPermanentIds([n.id])}>Kalıcı sil</button>
+                    </article>
+                  );
+                })}
+              </>
+            ) : (
+              <div className="personal-trash-empty">Çöp kutusu boş.</div>
+            )}
+          </div>
+        );
+      })()
+      : editorView && active ? <>
+        {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><button onClick={() => setLockOpen(true)}>Kilidi aç</button></div> : <div className="personal-editor-body">
+          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={() => openGraphWithFocus(active.id)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
+          {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={() => openGraphWithFocus(active.id)} onManageLinks={() => setLinksModalNoteId(active.id)} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
+        </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
+      </Suspense>
+    </main>
+    <div
+      className={`personal-save-toast ${showSaveToast ? 'is-visible' : ''} ${saveToastState === 'error' ? 'is-error' : saveToastState === 'saving' ? 'is-saving' : saveToastState === 'saved' ? 'is-saved' : ''}`}
+      role={saveToastState === 'error' ? 'alert' : 'status'}
+      aria-live={saveToastState === 'error' ? 'assertive' : 'polite'}
+      aria-hidden={!showSaveToast}
+    >
+      {saveToastState === 'saving' ? (
+        <>
+          <span className="personal-save-spinner" aria-hidden="true" />
+          <span>Kaydediliyor…</span>
+        </>
+      ) : saveToastState === 'error' ? (
+        <>
+          <span className="personal-device-dot is-error" aria-hidden="true" />
+          <span>Kayıt başarısız</span>
+          <button type="button" onClick={() => protect(ws.retry())}>Kaydı yeniden dene</button>
+        </>
+      ) : (
+        <>
+          <span className="personal-device-dot" aria-hidden="true" />
+          <span>Cihaza kaydedildi</span>
+        </>
+      )}
+    </div>
+    {paymentUndo && (
+      <div
+        className="personal-save-toast is-visible"
+        role="status"
+        aria-live="polite"
+        data-testid="payment-undo-toast"
+        style={showSaveToast ? { bottom: 'calc(max(16px, var(--safe-bottom)) + 44px)' } : undefined}
+      >
+        <span>&ldquo;{paymentUndo.planName}&rdquo; ödendi olarak işaretlendi.</span>
+        <button
+          type="button"
+          className="personal-btn-secondary"
+          style={{ marginLeft: 8, padding: '3px 9px', minHeight: 26, fontSize: 11, border: '1px solid #3d3d3d', background: '#1c1c1c', color: '#e6e7ea' }}
+          onClick={handleUndoPayment}
+        >
+          Geri Al
+        </button>
+      </div>
+    )}
+    {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={() => protect(selectView('graph'))} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
+    {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
+    {settingsOpen && (
+      <SettingsModal
+        initialTab={settingsTab}
+        onClose={() => setSettingsOpen(false)}
+        isDesktopWindow={isDesktopWindow}
+        workspaceName={ws.engine.manifest.name}
+        isInternalVault={isInternalVault}
+        folderName={ws.engine.folderName || null}
+        hasExternalFolder={hasExternalFolder}
+        busy={busy}
+        windowPrefs={windowPrefs}
+        onUpdateWindowPrefs={updateWindowPrefs}
+        autoSaveMinutes={autoSaveMinutes}
+        onUpdateAutoSaveMinutes={updateAutoSaveMinutes}
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        lanAutoSync={lanAutoSync}
+        onToggleLanAutoSync={toggleLanAutoSync}
+        onOpenLanSync={() => { setSettingsOpen(false); setLanSyncOpen(true); }}
+        onAttachFolder={() => protect(run(attachFolder))}
+        onOpenFolder={() => protect(run(openFolder))}
+        onDetachFolder={() => protect(run(() => ws.detachDirectory()))}
+        onBackupDownload={() => protect(run(async () => { await ws.drain(); await downloadBackup(await createBackup(ws.engine!)); }))}
+        onRestoreBackup={() => restoreInput.current?.click()}
+        onImportLegacy={() => importInput.current?.click()}
+        onOptimizeNotes={() => protect(run(async () => {
+          await ws.drain();
+          const res = await optimizeWorkspaceNotes(allNotes, async note => { await ws.save(note); });
+          const totalCleaned = res.pdfPreviewsRemoved + res.emptyStrokesRemoved + res.historyTrimmed;
+          if (totalCleaned === 0) {
+            setOptimizeSummary('Çalışma alanın zaten tertemiz — temizlenecek gereksiz önbellek veya boş veri bulunamadı.');
+          } else {
+            setOptimizeSummary(
+              `Optimize edildi: ${res.pdfPreviewsRemoved} PDF önizlemesi, ${res.emptyStrokesRemoved} boş çizim, ${res.historyTrimmed} eski sürüm temizlendi (${res.notesOptimized} not, ${formatBytesCompact(res.bytesSaved)} kazanıldı).`,
+            );
+          }
+        }))}
+        optimizeSummary={optimizeSummary}
+        paymentPrefs={paymentPrefs}
+        onUpdatePaymentPrefs={updatePaymentPrefs}
+        onRequestEnablePaymentNotifications={() => {
+          if (!isNative()) {
+            updatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: true });
+            return;
+          }
+          protect(requestPaymentNotificationPermission().then(granted => {
+            if (granted) {
+              updatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: true });
+              setReport('Ödeme bildirimleri etkinleştirildi.');
+            } else {
+              updatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: false });
+              setError('Bildirim izni verilmedi.');
+            }
+          }));
+        }}
+        onSendTestNotification={() => protect(sendTestPaymentNotification().then(() => setReport('Test bildirimi gönderildi.')))}
+        fxRates={fxRates}
+        fxRefreshing={fxRefreshing}
+        onRefreshFxRates={() => protect(handleRefreshFxRates(true).then(() => setReport('Döviz kurları güncellendi.')))}
+        manualFxDraft={manualFxDraft}
+        onChangeManualFxDraft={setManualFxDraft}
+        onSaveManualFxRates={handleSaveManualFxRates}
+        onImportAssistant={() => assistantImportInput.current?.click()}
+      />
+    )}
+    {linksModalNote && (
+      <LinksDialog
+        source={linksModalNote}
+        items={live}
+        onToggleLink={handleToggleCrossLink}
+        onOpenItem={id => protect(select(id))}
+        onClose={() => setLinksModalNoteId(null)}
+      />
+    )}
+    {linkPairModal.open && (
+      <CreateLinkPairDialog
+        items={live}
+        initialSourceId={linkPairModal.sourceId}
+        onLinkPair={handleToggleCrossLink}
+        onClose={() => setLinkPairModal({ open: false, sourceId: null })}
+      />
+    )}
+    {folderModal && (
+      <PersonalDialog
+        title={folderModal.mode === 'edit' ? 'Klasörü düzenle' : 'Yeni klasör'}
+        icon={<FolderOpen size={17} style={folderDraftColor ? { color: folderDraftColor } : undefined} />}
+        size="sm"
+        onClose={() => setFolderModal(null)}
+      >
+        <form
+          className="personal-folder-form"
+          onSubmit={e => {
+            e.preventDefault();
+            const trimmed = folderDraftName.trim();
+            if (!trimmed) return;
+            protect(run(async () => {
+              if (folderModal.mode === 'edit' && folderModal.folder) {
+                await ws.saveFolder({
+                  ...folderModal.folder,
+                  name: trimmed,
+                  color: folderDraftColor || undefined,
+                });
+              } else {
+                const created: Folder = {
+                  id: crypto.randomUUID(),
+                  name: trimmed,
+                  parentId: null,
+                  color: folderDraftColor || undefined,
+                };
+                await ws.saveFolder(created);
+                if (createPrompt) {
+                  setCreatePrompt(prev => prev ? { ...prev, folderId: created.id } : null);
+                }
+              }
+              setFolderModal(null);
+              setFolderDraftName('');
+              setFolderDraftColor('');
+            }));
+          }}
+        >
+          <div className="personal-folder-preview" style={folderDraftColor ? { ['--folder-accent' as string]: folderDraftColor } : undefined}>
+            <FolderOpen size={18} style={folderDraftColor ? { color: folderDraftColor } : undefined} />
+            <span>{folderDraftName.trim() || 'Klasör adı'}</span>
+          </div>
+          <label>
+            Klasör adı
+            <input
+              autoFocus
+              value={folderDraftName}
+              onChange={e => setFolderDraftName(e.target.value)}
+              maxLength={100}
+              placeholder="Örn: Üniversite, Projeler, Okumalar"
+              required
+            />
+          </label>
+          <div className="personal-folder-colors">
+            <span className="personal-folder-colors-label">Klasör rengi</span>
+            <div className="personal-folder-swatches" role="group" aria-label="Klasör rengi seç">
+              {FOLDER_COLORS.map(option => {
+                const selected = folderDraftColor === option.value;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`personal-folder-swatch ${selected ? 'is-selected' : ''} ${!option.value ? 'is-neutral' : ''}`}
+                    style={option.value ? { backgroundColor: option.value } : undefined}
+                    aria-label={option.label}
+                    aria-pressed={selected}
+                    title={option.label}
+                    onClick={() => setFolderDraftColor(option.value)}
+                  >
+                    {selected && <Check size={13} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="personal-dialog-form-actions">
+            <button type="button" onClick={() => setFolderModal(null)}>Vazgeç</button>
+            <button type="submit" className="personal-btn-primary" disabled={busy || !folderDraftName.trim()}>
+              {folderModal.mode === 'edit' ? 'Kaydet' : 'Oluştur'}
+            </button>
+          </div>
+        </form>
+      </PersonalDialog>
+    )}
+    {deleteFolderTarget && (
+      <PersonalDialog
+        title="Klasörü sil"
+        icon={<Trash2 size={17} />}
+        size="sm"
+        onClose={() => setDeleteFolderTarget(null)}
+      >
+        <p>
+          “{deleteFolderTarget.name}” klasörü silinecek. İçindeki not, tuval, defter ve PDF&apos;ler silinmez;
+          hepsi güvenle <strong>Klasörsüz</strong> olarak korunur.
+        </p>
+        <div className="personal-dialog-form-actions">
+          <button type="button" onClick={() => setDeleteFolderTarget(null)}>Vazgeç</button>
+          <button
+            type="button"
+            className="personal-btn-danger"
+            disabled={busy}
+            onClick={() => protect(run(async () => {
+              const removingId = deleteFolderTarget.id;
+              await ws.removeFolderPermanently(removingId);
+              if (folderId === removingId) {
+                setFolderId(null);
+                if (view === 'folder') setView('home');
+              }
+              setDeleteFolderTarget(null);
+            }))}
+          >
+            Klasörü sil
+          </button>
+        </div>
+      </PersonalDialog>
+    )}
+    {createPrompt && (
+      <PersonalDialog
+        title={createPrompt.mode === 'canvas' ? 'Yeni tuval nereye kaydedilsin?' : 'Yeni not nereye kaydedilsin?'}
+        icon={createPrompt.mode === 'canvas' ? <PenTool size={17} /> : <FileText size={17} />}
+        size="sm"
+        onClose={() => setCreatePrompt(null)}
+      >
+        <form
+          className="personal-folder-form"
+          onSubmit={e => {
+            e.preventDefault();
+            const pending = createPrompt;
+            setCreatePrompt(null);
+            protect(create(pending.mode, pending.title.trim(), '', pending.folderId));
+          }}
+        >
+          <label>
+            Başlık (isteğe bağlı)
+            <input
+              autoFocus
+              value={createPrompt.title}
+              onChange={e => setCreatePrompt(prev => prev ? { ...prev, title: e.target.value } : null)}
+              maxLength={140}
+              placeholder={createPrompt.mode === 'canvas' ? 'Başlıksız tuval' : 'Başlıksız not'}
+            />
+          </label>
+          <FolderPicker
+            folders={ws.folders}
+            value={createPrompt.folderId}
+            onChange={nextId => setCreatePrompt(prev => prev ? { ...prev, folderId: nextId } : null)}
+            label="Kaydedilecek klasör"
+            onCreateFolder={openCreateFolder}
+          />
+          <div className="personal-dialog-form-actions">
+            <button type="button" onClick={() => setCreatePrompt(null)}>Vazgeç</button>
+            <button type="submit" className="personal-btn-primary">
+              {createPrompt.mode === 'canvas' ? 'Tuval oluştur' : 'Not oluştur'}
+            </button>
+          </div>
+        </form>
+      </PersonalDialog>
+    )}
+    {renameTarget && (
+      <PersonalDialog
+        title="Yeniden adlandır"
+        size="sm"
+        onClose={() => setRenameTarget(null)}
+      >
+        <form
+          className="personal-folder-form"
+          onSubmit={e => {
+            e.preventDefault();
+            const trimmed = renameTarget.title.trim();
+            if (!trimmed) return;
+            applyNotePatch(renameTarget.id, { title: trimmed });
+            setRenameTarget(null);
+          }}
+        >
+          <label>
+            Yeni başlık
+            <input
+              autoFocus
+              value={renameTarget.title}
+              onChange={e => setRenameTarget(prev => prev ? { ...prev, title: e.target.value } : null)}
+              maxLength={140}
+              required
+            />
+          </label>
+          <div className="personal-dialog-form-actions">
+            <button type="button" onClick={() => setRenameTarget(null)}>Vazgeç</button>
+            <button type="submit" className="personal-btn-primary" disabled={!renameTarget.title.trim()}>Kaydet</button>
+          </div>
+        </form>
+      </PersonalDialog>
+    )}
+    {folderNotebookPrompt && (
+      <PersonalDialog
+        title="Klasörde yeni defter"
+        icon={<BookOpen size={17} />}
+        size="sm"
+        onClose={() => setFolderNotebookPrompt(null)}
+      >
+        <form
+          className="personal-folder-form"
+          onSubmit={e => {
+            e.preventDefault();
+            const pending = folderNotebookPrompt;
+            if (!pending.title.trim()) return;
+            setFolderNotebookPrompt(null);
+            protect(run(async () => {
+              const book: Note = {
+                ...makeNote('canvas', pending.title.trim(), settings.defaultFont),
+                kind: 'notebook',
+                folderId: pending.folderId,
+                notebookCoverColor: '#343434',
+                notebookPaper: pending.paper,
+                notebookPageCount: 2,
+              };
+              await ws.save(book);
+              await ws.save(makePage(book, 1));
+              await ws.save(makePage(book, 2));
+              setBookId(book.id);
+              setView('notebooks');
+            }));
+          }}
+        >
+          <label>
+            Defter adı
+            <input
+              autoFocus
+              value={folderNotebookPrompt.title}
+              onChange={e => setFolderNotebookPrompt(prev => prev ? { ...prev, title: e.target.value } : null)}
+              maxLength={80}
+              required
+            />
+          </label>
+          <div className="personal-folder-paper-row" role="group" aria-label="Sayfa düzeni">
+            {([
+              { id: 'ruled', label: 'Çizgili' },
+              { id: 'grid', label: 'Kareli' },
+              { id: 'dots', label: 'Noktalı' },
+              { id: 'blank', label: 'Boş' },
+            ] as const).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={folderNotebookPrompt.paper === opt.id}
+                className={folderNotebookPrompt.paper === opt.id ? 'is-selected' : ''}
+                onClick={() => setFolderNotebookPrompt(prev => prev ? { ...prev, paper: opt.id } : null)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="personal-dialog-form-actions">
+            <button type="button" onClick={() => setFolderNotebookPrompt(null)}>Vazgeç</button>
+            <button type="submit" className="personal-btn-primary" disabled={!folderNotebookPrompt.title.trim()}>Oluştur</button>
+          </div>
+        </form>
+      </PersonalDialog>
+    )}
+    {folderPdfFiles && (
+      <PersonalDialog
+        title="PDF'i hangi modda açmak istersiniz?"
+        subtitle={folderPdfFiles.files.length === 1 ? folderPdfFiles.files[0].name : `${folderPdfFiles.files.length} PDF dosyası seçildi`}
+        icon={<FileUp size={17} />}
+        size="sm"
+        onClose={() => setFolderPdfFiles(null)}
+      >
+        <div className="pdf-mode-picker">
+          <button
+            type="button"
+            className="pdf-mode-option"
+            onClick={() => {
+              const payload = folderPdfFiles;
+              setFolderPdfFiles(null);
+              protect(run(async () => {
+                for (const file of payload.files) await handleUploadPdf(file, 'reading', payload.folderId);
+              }));
+            }}
+          >
+            <span className="pdf-mode-option-icon" aria-hidden="true"><BookOpen className="w-5 h-5" /></span>
+            <span className="pdf-mode-option-copy">
+              <strong>Kitap Okuma Modu</strong>
+              <small>Yalın, dikkat dağıtmayan kitap okuma deneyimi.</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="pdf-mode-option"
+            onClick={() => {
+              const payload = folderPdfFiles;
+              setFolderPdfFiles(null);
+              protect(run(async () => {
+                for (const file of payload.files) await handleUploadPdf(file, 'study', payload.folderId);
+              }));
+            }}
+          >
+            <span className="pdf-mode-option-icon" aria-hidden="true"><PenTool className="w-5 h-5" /></span>
+            <span className="pdf-mode-option-copy">
+              <strong>Test Kitabı / Çalışma Modu</strong>
+              <small>Kalem, fosforlu, silgi ve çalışma araçlarıyla test çözme &amp; not alma.</small>
+            </span>
+          </button>
+        </div>
+      </PersonalDialog>
+    )}
+    {conflict && <PersonalDialog title="Sürüm çakışması" subtitle="Bir sürüm seçtiğinde bütün sürümler geçmişte korunur." size="lg" onClose={() => setConflictId(null)}><div className="personal-versions">{conflict.heads.map(r => <article key={r.revisionId}><strong>{r.deleted ? 'Kalıcı silme' : describeConflictTitle(r.payload)}</strong><small>{new Date(r.timestamp).toLocaleString('tr-TR')} / {r.deviceId.slice(0, 8)}</small><pre>{r.deleted ? 'Bu sürümde kayıt kalıcı olarak silindi.' : describeConflictPreview(r.payload)}</pre><div className="personal-versions-actions"><button className="personal-btn-primary" onClick={() => protect(run(async () => { await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>Bu sürümü kullan</button>{!r.deleted && r.payload.kind === 'note' && conflict.heads.length > 1 && <button onClick={() => protect(run(async () => { const others = conflict.heads.filter(h => h.revisionId !== r.revisionId && !h.deleted && h.payload.kind === 'note'); for (const other of others) { if (other.payload.kind === 'note') { const copy: Note = { ...other.payload.value, id: crypto.randomUUID(), title: `${other.payload.value.title || 'Başlıksız not'} (Kopya - ${other.deviceId.slice(0, 6)})`, updatedAt: Date.now() }; await ws.save(copy); } } await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>İki kopyayı da koru</button>}</div></article>)}</div></PersonalDialog>}
+    {permanentIds && permanentIds.length > 0 && (
+      <PersonalDialog title={permanentIds.length > 1 ? 'Toplu kalıcı silme' : 'Kalıcı silme'} icon={<Trash2 size={17} />} size="sm" onClose={() => setPermanentIds(null)}>
+        <p>
+          {permanentIds.length > 1
+            ? `${permanentIds.length} çalışma listeden kalıcı olarak kaldırılacak. Eşitlemede tekrar görünmemesi için silme kayıtları ve eski sürümler korunur.`
+            : 'Çalışma listeden kaldırılacak. Eşitlemede tekrar görünmemesi için silme kaydı ve eski sürümler korunur.'}
+        </p>
+        <button
+          type="button"
+          className="personal-btn-danger"
+          onClick={() => protect(run(async () => {
+            await ws.removeManyPermanently(permanentIds);
+            setSelectedTrashIds(current => current.filter(id => !permanentIds.includes(id)));
+            setPermanentIds(null);
+          }))}
+        >
+          {permanentIds.length > 1 ? `${permanentIds.length} çalışmayı kalıcı sil` : 'Kalıcı sil'}
+        </button>
+      </PersonalDialog>
+    )}
+    {active && lockOpen && <Suspense fallback={null}><LockModal immutableHistory key={active.id} isOpen={lockOpen} onClose={() => setLockOpen(false)} isCurrentlyLocked={active.isLocked} noteContent={active.content} expectedHash={active.passwordHash} onSuccessLock={(_, password) => protect(run(async () => { await flushEditor(); await ws.save(await lockNote(active, password)); setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); }))} onSuccessUnlock={(_, password) => protect(run(async () => { if (active.passwordHash && await hashPassword(password) !== active.passwordHash) throw new Error('Hatalı parola.'); const data = await unlockNote(active, password); setUnlocked(map => new Map(map).set(active.id, { password, revisionId: ws.states.get(active.id)?.heads[0]?.revisionId || '', note: { ...active, content: data.decryptedContent, history: data.decryptedHistory, canvasElements: data.decryptedCanvas } })); }))} /></Suspense>}
+    {inputFiles}
+  </div>;
+}

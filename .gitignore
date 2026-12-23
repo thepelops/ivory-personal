@@ -1,0 +1,66 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-personal
+dist-ssr
+public/pdfjs
+playwright-report
+test-results
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Backups and local archives
+yedek/
+.superpowers/
+
+# Tauri build output
+src-tauri/target/
+src-tauri/C:/
+
+# Release artifacts & compiled installers (publish via GitHub Releases, not git)
+dist-releases/
+setup apps/
+
+# Android build outputs & native libs
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/app/src/main/jniLibs/
+
+# Secrets, signing keys, and local environment files (NEVER commit)
+*.keystore
+*.jks
+*.pem
+*.key
+keystore.properties
+key.properties
+local.properties
+.env
+.env.*
+!.env.example
+
+# Local AI assistant instructions & internal planning docs (keep local only)
+.agents/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.cursor/
+docs/superpowers/

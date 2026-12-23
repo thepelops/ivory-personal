@@ -1,0 +1,671 @@
+package com.pelops.ivorypersonal
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Rect
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+class MainActivity : TauriActivity() {
+  private var bridgeWebView: WebView? = null
+  private val dirUriCache = ConcurrentHashMap<String, Uri>()
+  private var multicastLock: WifiManager.MulticastLock? = null
+  @Volatile private var safeTopCss = 0f
+  @Volatile private var safeBottomCss = 0f
+  @Volatile private var safeLeftCss = 0f
+  @Volatile private var safeRightCss = 0f
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    configureSystemBarsAndDisplay()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    applyImmersiveStickyNavigation()
+    requestHighRefreshRateDisplayMode()
+    acquireMulticastLock()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      applyImmersiveStickyNavigation()
+    }
+  }
+
+  override fun onPause() {
+    releaseMulticastLock()
+    super.onPause()
+  }
+
+  override fun onDestroy() {
+    releaseMulticastLock()
+    multicastLock = null
+    super.onDestroy()
+  }
+
+  /**
+   * Acquires a non-reference-counted WifiManager.MulticastLock so Android / Xiaomi HyperOS
+   * does not drop incoming UDP broadcast & multicast LAN discovery beacons.
+   */
+  private fun acquireMulticastLock() {
+    try {
+      if (multicastLock?.isHeld == true) return
+      val wifiManager =
+        applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+      val lock = multicastLock ?: wifiManager.createMulticastLock("ivory-lan-sync").apply {
+        setReferenceCounted(false)
+      }.also { multicastLock = it }
+      if (!lock.isHeld) {
+        lock.acquire()
+      }
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun releaseMulticastLock() {
+    try {
+      multicastLock?.let { lock ->
+        if (lock.isHeld) {
+          lock.release()
+        }
+      }
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun configureSystemBarsAndDisplay() {
+    try {
+      window.statusBarColor = Color.parseColor("#121212")
+      window.navigationBarColor = Color.parseColor("#121212")
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        window.attributes = window.attributes.apply {
+          layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+      }
+      val controller = WindowCompat.getInsetsController(window, window.decorView)
+      controller.isAppearanceLightStatusBars = false
+      controller.isAppearanceLightNavigationBars = false
+      applyImmersiveStickyNavigation()
+    } catch (_: Throwable) {
+    }
+    requestHighRefreshRateDisplayMode()
+  }
+
+  /**
+   * Hides the bottom Android gesture/navigation bar in Immersive Sticky mode
+   * (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE) so resting a palm or brushing the bottom edge
+   * while writing with a stylus never exits the application on a single touch/swipe.
+   */
+  private fun applyImmersiveStickyNavigation() {
+    try {
+      val controller = WindowCompat.getInsetsController(window, window.decorView)
+      controller.systemBarsBehavior =
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      controller.hide(WindowInsetsCompat.Type.navigationBars())
+    } catch (_: Throwable) {
+    }
+  }
+
+  /**
+   * Optimizes refresh rate for Xiaomi 15T (144Hz adaptive CrystalRes AMOLED under HyperOS)
+   * and any other high-refresh-rate Android display (90Hz/120Hz/144Hz).
+   */
+  private fun requestHighRefreshRateDisplayMode() {
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          display
+        } else {
+          @Suppress("DEPRECATION")
+          windowManager.defaultDisplay
+        } ?: return
+
+        val modes = currentDisplay.supportedModes
+        val currentMode = currentDisplay.mode
+        val bestMode = modes
+          .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
+          .maxByOrNull { it.refreshRate }
+          ?: modes.maxByOrNull { it.refreshRate }
+
+        if (bestMode != null) {
+          val params = window.attributes
+          if (params.preferredDisplayModeId != bestMode.modeId || params.preferredRefreshRate != bestMode.refreshRate) {
+            params.preferredDisplayModeId = bestMode.modeId
+            params.preferredRefreshRate = bestMode.refreshRate
+            window.attributes = params
+          }
+        }
+      }
+    } catch (_: Throwable) {
+    }
+  }
+
+  @SuppressLint("SetJavaScriptEnabled")
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    bridgeWebView = webView
+    webView.setBackgroundColor(Color.parseColor("#121212"))
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
+    webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+    webView.settings.apply {
+      domStorageEnabled = true
+      databaseEnabled = true
+      mediaPlaybackRequiresUserGesture = false
+      textZoom = 100
+    }
+
+    webView.addJavascriptInterface(IvoryAndroidSafBridge(), "__IVORY_ANDROID__")
+
+    val bgColor = Color.parseColor("#121212")
+    window.decorView.setBackgroundColor(bgColor)
+    (webView.parent as? View)?.setBackgroundColor(bgColor)
+
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+      val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
+      val statusCutout = windowInsets.getInsets(
+        WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+      )
+      val navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
+      val imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+
+      safeTopCss = statusCutout.top / density
+      safeLeftCss = statusCutout.left / density
+      safeRightCss = statusCutout.right / density
+      safeBottomCss = if (imeInsets.bottom > 0) 0f else maxOf(navInsets.bottom / density, 8f)
+
+      // Keep WebView full-bleed edge-to-edge; only shrink bottom when soft keyboard (IME) is open.
+      val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
+      if (lp != null) {
+        if (lp.leftMargin != 0 || lp.topMargin != 0 || lp.rightMargin != 0 || lp.bottomMargin != imeInsets.bottom) {
+          lp.setMargins(0, 0, 0, imeInsets.bottom)
+          view.layoutParams = lp
+        }
+      } else {
+        view.setPadding(0, 0, 0, imeInsets.bottom)
+      }
+      injectSafeAreaInsetsToWebView()
+      WindowInsetsCompat.CONSUMED
+    }
+    webView.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+      val w = right - left
+      val h = bottom - top
+      if (w > 0 && h > 0) {
+        val density = v.resources.displayMetrics.density
+        val guardPx = (56f * density).toInt().coerceAtMost(h / 3)
+        ViewCompat.setSystemGestureExclusionRects(
+          v,
+          listOf(
+            Rect(0, (h - guardPx).coerceAtLeast(0), w, h),
+            Rect(0, (h - guardPx * 2).coerceAtLeast(0), (48f * density).toInt(), h),
+            Rect((w - (48f * density).toInt()).coerceAtLeast(0), (h - guardPx * 2).coerceAtLeast(0), w, h)
+          )
+        )
+      }
+    }
+    ViewCompat.requestApplyInsets(webView)
+  }
+
+  private fun injectSafeAreaInsetsToWebView() {
+    val webView = bridgeWebView ?: return
+    val top = String.format(Locale.US, "%.1fpx", safeTopCss)
+    val bottom = String.format(Locale.US, "%.1fpx", safeBottomCss)
+    val left = String.format(Locale.US, "%.1fpx", safeLeftCss)
+    val right = String.format(Locale.US, "%.1fpx", safeRightCss)
+    val script =
+      "(function(){var r=document.documentElement.style;r.setProperty('--android-safe-top','$top');r.setProperty('--android-safe-bottom','$bottom');r.setProperty('--android-safe-left','$left');r.setProperty('--android-safe-right','$right');})();"
+    webView.post {
+      try {
+        webView.evaluateJavascript(script, null)
+      } catch (_: Throwable) {
+      }
+    }
+  }
+
+  private fun deliverBridgeCallback(callbackId: String, payload: JSONObject) {
+    val quotedId = JSONObject.quote(callbackId)
+    val quotedPayload = JSONObject.quote(payload.toString())
+    val script =
+      "(function(){var id=$quotedId,raw=$quotedPayload;if(window.__ivoryAndroidResolve){window.__ivoryAndroidResolve(id,raw);}else if(window.__IVORY_ANDROID_CB__&&window.__IVORY_ANDROID_CB__[id]){window.__IVORY_ANDROID_CB__[id](JSON.parse(raw));}})();"
+    runOnUiThread {
+      bridgeWebView?.evaluateJavascript(script, null)
+    }
+  }
+
+  private fun extractDisplayName(treeUri: Uri): String {
+    return try {
+      val docId = DocumentsContract.getTreeDocumentId(treeUri)
+      val tail = docId.substringAfterLast(':', docId).trim('/')
+      if (tail.isNotEmpty()) tail.substringAfterLast('/') else "Paylaşılan Klasör"
+    } catch (_: Throwable) {
+      "Paylaşılan Klasör"
+    }
+  }
+
+  private fun prefs() = getSharedPreferences("ivory_personal_saf", Context.MODE_PRIVATE)
+
+  private fun findChildDocument(treeUri: Uri, parentDocUri: Uri, name: String): Pair<Uri, String>? {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+      treeUri,
+      DocumentsContract.getDocumentId(parentDocUri)
+    )
+    val projection = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE
+    )
+    contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+      val idIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+      val nameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+      val mimeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+      while (cursor.moveToNext()) {
+        val displayName = cursor.getString(nameIndex) ?: continue
+        if (displayName == name) {
+          val childId = cursor.getString(idIndex)
+          val mime = cursor.getString(mimeIndex) ?: ""
+          return Pair(DocumentsContract.buildDocumentUriUsingTree(treeUri, childId), mime)
+        }
+      }
+    }
+    return null
+  }
+
+  private fun resolveDirectoryUri(treeUri: Uri, segments: List<String>, createIfMissing: Boolean): Uri? {
+    var currentUri = DocumentsContract.buildDocumentUriUsingTree(
+      treeUri,
+      DocumentsContract.getTreeDocumentId(treeUri)
+    )
+    if (segments.isEmpty()) return currentUri
+
+    val pathBuilder = StringBuilder(treeUri.toString())
+    for (segment in segments) {
+      if (segment.isEmpty()) continue
+      pathBuilder.append('/').append(segment)
+      val cacheKey = pathBuilder.toString()
+      val cached = dirUriCache[cacheKey]
+      if (cached != null) {
+        currentUri = cached
+        continue
+      }
+      val existing = findChildDocument(treeUri, currentUri, segment)
+      if (existing != null) {
+        currentUri = existing.first
+        dirUriCache[cacheKey] = currentUri
+      } else if (createIfMissing) {
+        val created = DocumentsContract.createDocument(
+          contentResolver,
+          currentUri,
+          DocumentsContract.Document.MIME_TYPE_DIR,
+          segment
+        ) ?: return null
+        currentUri = created
+        dirUriCache[cacheKey] = currentUri
+      } else {
+        return null
+      }
+    }
+    return currentUri
+  }
+
+  private fun collectFilesRecursive(
+    treeUri: Uri,
+    dirDocUri: Uri,
+    prefix: String,
+    out: JSONArray
+  ) {
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+      treeUri,
+      DocumentsContract.getDocumentId(dirDocUri)
+    )
+    val projection = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE
+    )
+    contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+      val idIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+      val nameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+      val mimeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+      while (cursor.moveToNext()) {
+        val name = cursor.getString(nameIndex) ?: continue
+        val childId = cursor.getString(idIndex) ?: continue
+        val mime = cursor.getString(mimeIndex) ?: ""
+        val relPath = if (prefix.isEmpty()) name else "$prefix/$name"
+        val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+          dirUriCache["$treeUri/$relPath"] = childUri
+          collectFilesRecursive(treeUri, childUri, relPath, out)
+        } else {
+          out.put(relPath)
+        }
+      }
+    }
+  }
+
+  inner class IvoryAndroidSafBridge {
+    @JavascriptInterface
+    fun getSafeInsets(): String {
+      return JSONObject()
+        .put("top", safeTopCss.toDouble())
+        .put("bottom", safeBottomCss.toDouble())
+        .put("left", safeLeftCss.toDouble())
+        .put("right", safeRightCss.toDouble())
+        .toString()
+    }
+
+    @JavascriptInterface
+    fun installApk(apkPath: String): String {
+      return try {
+        val updatesDir = File(cacheDir, "updates").canonicalFile
+        val apkFile = File(apkPath).canonicalFile
+        val insideUpdates = apkFile.path.startsWith(updatesDir.path + File.separator)
+        if (!insideUpdates || !apkFile.name.endsWith(".apk", ignoreCase = true) || !apkFile.isFile) {
+          return JSONObject()
+            .put("ok", false)
+            .put("error", "Geçersiz APK yolu.")
+            .toString()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+          val settingsIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:$packageName")
+          ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          startActivity(settingsIntent)
+          return JSONObject()
+            .put("ok", false)
+            .put("needsPermission", true)
+            .toString()
+        }
+        val uri = FileProvider.getUriForFile(
+          this@MainActivity,
+          "$packageName.fileprovider",
+          apkFile
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(installIntent)
+        JSONObject().put("ok", true).toString()
+      } catch (e: Throwable) {
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Kurulum ekranı açılamadı.")
+          .toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun pickDirectoryAsync(callbackId: String) {
+      runOnUiThread {
+        try {
+          val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+              Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+          }
+          launchActivityForResult(intent) { result ->
+            if (result == null || result.resultCode != Activity.RESULT_OK) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true))
+              return@launchActivityForResult
+            }
+            val treeUri = result.data?.data
+            if (treeUri == null) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true))
+              return@launchActivityForResult
+            }
+            try {
+              val takeFlags =
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+              contentResolver.takePersistableUriPermission(treeUri, takeFlags)
+            } catch (_: Throwable) {
+            }
+            dirUriCache.clear()
+            val folderName = extractDisplayName(treeUri)
+            prefs().edit()
+              .putString("tree_uri", treeUri.toString())
+              .putString("folder_name", folderName)
+              .apply()
+            deliverBridgeCallback(
+              callbackId,
+              JSONObject()
+                .put("ok", true)
+                .put("uri", treeUri.toString())
+                .put("name", folderName)
+            )
+          }
+        } catch (e: Throwable) {
+          deliverBridgeCallback(
+            callbackId,
+            JSONObject().put("error", e.message ?: "Klasör seçici açılamadı.")
+          )
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun saveBackupAsync(callbackId: String, fileName: String, content: String) {
+      runOnUiThread {
+        try {
+          val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+          }
+          launchActivityForResult(intent) { result ->
+            if (result == null || result.resultCode != Activity.RESULT_OK) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true))
+              return@launchActivityForResult
+            }
+            val fileUri = result.data?.data
+            if (fileUri == null) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true))
+              return@launchActivityForResult
+            }
+            Thread {
+              try {
+                contentResolver.openOutputStream(fileUri, "wt")?.use { stream ->
+                  stream.write(content.toByteArray(Charsets.UTF_8))
+                  stream.flush()
+                } ?: throw IllegalStateException("Yedek dosyası yazılamadı.")
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject().put("ok", true).put("saved", true)
+                )
+              } catch (e: Throwable) {
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject().put("error", e.message ?: "Yedek kaydedilemedi.")
+                )
+              }
+            }.start()
+          }
+        } catch (e: Throwable) {
+          deliverBridgeCallback(
+            callbackId,
+            JSONObject().put("error", e.message ?: "Yedek kaydetme ekranı açılamadı.")
+          )
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun clearPersistedDirectory(): String {
+      return try {
+        prefs().edit()
+          .remove("tree_uri")
+          .remove("folder_name")
+          .apply()
+        dirUriCache.clear()
+        JSONObject().put("ok", true).toString()
+      } catch (e: Throwable) {
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Klasör tercihi temizlenemedi.")
+          .toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun getPersistedDirectory(): String {
+      return try {
+        val savedUriStr = prefs().getString("tree_uri", null)
+          ?: return JSONObject().put("ok", false).toString()
+        val savedName = prefs().getString("folder_name", "Paylaşılan Klasör") ?: "Paylaşılan Klasör"
+        val savedUri = Uri.parse(savedUriStr)
+        val hasPermission = contentResolver.persistedUriPermissions.any {
+          it.uri == savedUri && it.isReadPermission && it.isWritePermission
+        }
+        if (!hasPermission) {
+          return JSONObject().put("ok", false).toString()
+        }
+        JSONObject()
+          .put("ok", true)
+          .put("uri", savedUriStr)
+          .put("name", savedName)
+          .toString()
+      } catch (e: Throwable) {
+        JSONObject().put("ok", false).put("error", e.message ?: "").toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun readFile(treeUriStr: String, relativePath: String): String {
+      return try {
+        val treeUri = Uri.parse(treeUriStr)
+        val clean = relativePath.trim('/').split('/').filter { it.isNotEmpty() }
+        if (clean.isEmpty()) {
+          return JSONObject().put("ok", true).put("found", false).put("exists", false).toString()
+        }
+        val parentSegments = clean.dropLast(1)
+        val fileName = clean.last()
+        val parentUri = resolveDirectoryUri(treeUri, parentSegments, createIfMissing = false)
+          ?: return JSONObject().put("ok", true).put("found", false).put("exists", false).toString()
+        val child = findChildDocument(treeUri, parentUri, fileName)
+          ?: return JSONObject().put("ok", true).put("found", false).put("exists", false).toString()
+        val bytes = contentResolver.openInputStream(child.first)?.use { input ->
+          val buffer = ByteArrayOutputStream()
+          val chunk = ByteArray(16 * 1024)
+          while (true) {
+            val read = input.read(chunk)
+            if (read <= 0) break
+            buffer.write(chunk, 0, read)
+          }
+          buffer.toByteArray()
+        } ?: return JSONObject().put("ok", true).put("found", false).put("exists", false).toString()
+        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        JSONObject()
+          .put("ok", true)
+          .put("found", true)
+          .put("exists", true)
+          .put("data", encoded)
+          .toString()
+      } catch (e: Throwable) {
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Dosya okunamadı: $relativePath")
+          .toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun writeFile(treeUriStr: String, relativePath: String, base64Data: String): String {
+      return try {
+        val treeUri = Uri.parse(treeUriStr)
+        val clean = relativePath.trim('/').split('/').filter { it.isNotEmpty() }
+        if (clean.isEmpty()) {
+          return JSONObject().put("ok", false).put("error", "Geçersiz dosya yolu.").toString()
+        }
+        val parentSegments = clean.dropLast(1)
+        val fileName = clean.last()
+        val parentUri = resolveDirectoryUri(treeUri, parentSegments, createIfMissing = true)
+          ?: return JSONObject().put("ok", false).put("error", "Klasör oluşturulamadı.").toString()
+        val existing = findChildDocument(treeUri, parentUri, fileName)
+        val mime = when {
+          fileName.endsWith(".json", ignoreCase = true) -> "application/json"
+          fileName.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
+          else -> "application/octet-stream"
+        }
+        val targetUri = existing?.first ?: DocumentsContract.createDocument(
+          contentResolver,
+          parentUri,
+          mime,
+          fileName
+        ) ?: return JSONObject().put("ok", false).put("error", "Dosya oluşturulamadı: $fileName").toString()
+
+        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+        contentResolver.openOutputStream(targetUri, "wt")?.use { output ->
+          output.write(bytes)
+          output.flush()
+        } ?: contentResolver.openOutputStream(targetUri)?.use { output ->
+          output.write(bytes)
+          output.flush()
+        } ?: return JSONObject().put("ok", false).put("error", "Dosya akışı açılamadı.").toString()
+
+        JSONObject().put("ok", true).toString()
+      } catch (e: Throwable) {
+        dirUriCache.clear()
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Dosya yazılamadı: $relativePath")
+          .toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun listFiles(treeUriStr: String, relativeDir: String): String {
+      return try {
+        val treeUri = Uri.parse(treeUriStr)
+        val clean = relativeDir.trim('/').split('/').filter { it.isNotEmpty() }
+        val startUri = resolveDirectoryUri(treeUri, clean, createIfMissing = false)
+          ?: return JSONObject().put("ok", true).put("files", JSONArray()).toString()
+        val prefix = clean.joinToString("/")
+        val files = JSONArray()
+        collectFilesRecursive(treeUri, startUri, prefix, files)
+        JSONObject()
+          .put("ok", true)
+          .put("files", files)
+          .toString()
+      } catch (e: Throwable) {
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Klasör listelenemedi.")
+          .toString()
+      }
+    }
+  }
+}

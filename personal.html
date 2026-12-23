@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="tr" data-ivory-personal="true" data-personal-theme="monochrome">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#121212" />
+    <link rel="preload" href="/fonts/IosevkaExtended.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Ivory Personal</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #121212;
+        color: #cdcdcd;
+        overflow: hidden;
+      }
+      .ivory-instant-splash {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100vw;
+        height: 100vh;
+        background: #121212;
+      }
+      .ivory-splash-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        opacity: 0.9;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+      .ivory-splash-mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 0;
+        border: none;
+        background: transparent;
+        display: block;
+        object-fit: contain;
+      }
+      .ivory-splash-brand {
+        font-weight: 650;
+        font-size: 17px;
+        letter-spacing: -0.05em;
+        color: #cdcdcd;
+      }
+      .ivory-splash-brand span {
+        font-size: 11px;
+        font-weight: 400;
+        color: #656565;
+        letter-spacing: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="ivory-instant-splash">
+        <div class="ivory-splash-badge">
+          <svg class="ivory-splash-mark" viewBox="0 0 24 24" fill="none" stroke="#d2d4d8" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.5 20.5H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 18 6v4.5" />
+            <line x1="8" y1="8.75" x2="14" y2="8.75" />
+            <line x1="8" y1="12.75" x2="11.5" y2="12.75" />
+            <path d="m14.2 19.6 4.7-4.7a1.15 1.15 0 0 1 1.63 1.63l-4.7 4.7-2.25.62.62-2.25Z" fill="#d2d4d8" stroke="none" />
+          </svg>
+          <span class="ivory-splash-brand">ivory<span> / personal</span></span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/personal/main.tsx"></script>
+  </body>
+</html>

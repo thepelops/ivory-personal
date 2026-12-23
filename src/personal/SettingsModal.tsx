@@ -1,0 +1,772 @@
+import { lazy, Suspense, useState } from 'react';
+import {
+  Bell,
+  CreditCard,
+  Download,
+  FolderOpen,
+  HardDrive,
+  Monitor,
+  PenTool,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  Type,
+  Upload,
+  Wifi,
+} from 'lucide-react';
+import type { AppSettings } from '../types/note';
+import type { CurrencyCode, FxRatesCache, PaymentPreferences } from '../types/payment';
+import { getFontOption } from '../utils/fonts';
+import { setRecordStudyTime, useStudyStats } from '../utils/studyStats';
+import {
+  checkAppUpdate,
+  downloadAndInstallUpdate,
+  getAutoCheckUpdates,
+  isTauriRuntime,
+  setAutoCheckUpdates,
+  type UpdateCheckResult,
+} from '../utils/appUpdater';
+import { PersonalDialog } from './PersonalDialogs';
+
+const FontPicker = lazy(() => import('../components/FontPicker').then(m => ({ default: m.FontPicker })));
+
+export type SettingsTab = 'window' | 'editor' | 'canvas' | 'storage' | 'payments';
+
+const SETTINGS_TABS: readonly { id: SettingsTab; label: string; Icon: typeof Monitor; desc: string }[] = [
+  { id: 'window', label: 'Genel & Pencere', Icon: Monitor, desc: 'Pencere, kayıt ve ses tercihleri' },
+  { id: 'editor', label: 'Editör & Görünüm', Icon: Type, desc: 'Yazı alanı ve varsayılan yazı tipi' },
+  { id: 'canvas', label: 'Tuval & Kalem', Icon: PenTool, desc: 'Kılavuz, dokunma ve kalem davranışı' },
+  { id: 'storage', label: 'Depolama & Eşitleme', Icon: HardDrive, desc: 'Klasör, yedek, bakım ve yerel Wi-Fi' },
+  { id: 'payments', label: 'Ödemeler & Kurlar', Icon: CreditCard, desc: 'Para birimi, bildirim ve döviz kurları' },
+];
+
+const FX_SOURCE_LABELS: Record<FxRatesCache['source'], string> = {
+  auto: 'otomatik',
+  manual: 'manuel',
+  fallback: 'varsayılan',
+};
+
+function formatRateTr(value: number): string {
+  return value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
+function readBoolPref(key: string, fallback: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return JSON.parse(raw) === true;
+  } catch {
+    return fallback;
+  }
+}
+
+function readNumPref(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const val = Number(JSON.parse(raw));
+    return Number.isFinite(val) ? Math.min(max, Math.max(min, val)) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeCanvasPref(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    window.dispatchEvent(new CustomEvent('ivory:canvas-prefs-changed'));
+  } catch {
+    /* ignore */
+  }
+}
+
+function SharpSwitch({
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      className={`personal-sharp-switch${checked ? ' is-on' : ''}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="personal-sharp-switch-thumb" aria-hidden="true" />
+      <span className="personal-sharp-switch-text">{checked ? 'Açık' : 'Kapalı'}</span>
+    </button>
+  );
+}
+
+export interface SettingsModalProps {
+  initialTab: SettingsTab;
+  onClose: () => void;
+  isDesktopWindow: boolean;
+  workspaceName: string;
+  isInternalVault: boolean;
+  folderName: string | null;
+  hasExternalFolder: boolean;
+  busy: boolean;
+  windowPrefs: { startMaximized: boolean; alwaysOnTop: boolean };
+  onUpdateWindowPrefs: (patch: Partial<{ startMaximized: boolean; alwaysOnTop: boolean }>) => void;
+  autoSaveMinutes: number;
+  onUpdateAutoSaveMinutes: (minutes: number) => void;
+  settings: AppSettings;
+  onUpdateSettings: (next: AppSettings) => void;
+  lanAutoSync: boolean;
+  onToggleLanAutoSync: (value: boolean) => void;
+  onOpenLanSync: () => void;
+  onAttachFolder: () => void;
+  onOpenFolder: () => void;
+  onDetachFolder: () => void;
+  onBackupDownload: () => void;
+  onRestoreBackup: () => void;
+  onImportLegacy: () => void;
+  onOptimizeNotes: () => void;
+  optimizeSummary: string;
+  paymentPrefs: PaymentPreferences;
+  onUpdatePaymentPrefs: (next: PaymentPreferences) => void;
+  onRequestEnablePaymentNotifications: () => void;
+  onSendTestNotification: () => void;
+  fxRates: FxRatesCache;
+  fxRefreshing: boolean;
+  onRefreshFxRates: () => void;
+  manualFxDraft: { USD: string; EUR: string; GBP: string };
+  onChangeManualFxDraft: (next: { USD: string; EUR: string; GBP: string }) => void;
+  onSaveManualFxRates: () => void;
+  onImportAssistant: () => void;
+}
+
+export function SettingsModal({
+  initialTab,
+  onClose,
+  isDesktopWindow,
+  workspaceName,
+  isInternalVault,
+  folderName,
+  hasExternalFolder,
+  busy,
+  windowPrefs,
+  onUpdateWindowPrefs,
+  autoSaveMinutes,
+  onUpdateAutoSaveMinutes,
+  settings,
+  onUpdateSettings,
+  lanAutoSync,
+  onToggleLanAutoSync,
+  onOpenLanSync,
+  onAttachFolder,
+  onOpenFolder,
+  onDetachFolder,
+  onBackupDownload,
+  onRestoreBackup,
+  onImportLegacy,
+  onOptimizeNotes,
+  optimizeSummary,
+  paymentPrefs,
+  onUpdatePaymentPrefs,
+  onRequestEnablePaymentNotifications,
+  onSendTestNotification,
+  fxRates,
+  fxRefreshing,
+  onRefreshFxRates,
+  manualFxDraft,
+  onChangeManualFxDraft,
+  onSaveManualFxRates,
+  onImportAssistant,
+}: SettingsModalProps) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const studyStats = useStudyStats();
+  const isCoarsePointer =
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const [autoCheckUpdates, setAutoCheckUpdatesState] = useState<boolean>(() => getAutoCheckUpdates());
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<string>('');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    setUpdateStatus('');
+    try {
+      const result = await checkAppUpdate();
+      setUpdateInfo(result);
+      if (result.updateAvailable) {
+        setUpdateStatus(`Yeni sürüm hazır: v${result.latestVersion}`);
+      } else {
+        setUpdateStatus(`Güncel sürümü kullanıyorsun (v${result.currentVersion}).`);
+      }
+    } catch (e) {
+      setUpdateStatus(e instanceof Error ? e.message : 'Güncelleme kontrol edilemedi.');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateInfo) return;
+    setUpdateInstalling(true);
+    setUpdateStatus('Paket indiriliyor ve SHA-256 doğrulanıyor…');
+    try {
+      const res = await downloadAndInstallUpdate(updateInfo);
+      if (res.ok) {
+        setUpdateStatus(
+          res.downloadedPath && !/Android/i.test(navigator.userAgent)
+            ? `Doğrulandı ve indirildi: ${res.downloadedPath}`
+            : 'Kurulum ekranı açıldı. Güncellemeyi onayla.'
+        );
+      } else {
+        setUpdateStatus(res.error || 'Güncelleme başlatılamadı.');
+      }
+    } catch (e) {
+      setUpdateStatus(e instanceof Error ? e.message : 'Güncelleme indirilemedi.');
+    } finally {
+      setUpdateInstalling(false);
+    }
+  };
+
+  // Canvas global preferences synced directly with localStorage + live event
+  const [gridOpacity, setGridOpacity] = useState(() => readNumPref('ivory-canvas-grid-opacity', 0.34, 0.08, 1));
+  const [stylusOnly, setStylusOnly] = useState(() => readBoolPref('ivory-canvas-stylus-only', false));
+  const [fingerPan, setFingerPan] = useState(() => readBoolPref('ivory-canvas-finger-pan', true));
+  const [shapeAssist, setShapeAssist] = useState(() => readBoolPref('ivory-canvas-shape-assist', false));
+  const [penPressure, setPenPressure] = useState(() => readBoolPref('ivory-canvas-pen-pressure', true));
+
+  const activeMeta = SETTINGS_TABS.find(item => item.id === tab) || SETTINGS_TABS[0];
+
+  return (
+    <PersonalDialog
+      title="Ayarlar"
+      subtitle="Ivory Personal çalışma alanı tercihleri"
+      icon={<Settings size={17} />}
+      size="xl"
+      bodyClassName="is-flush"
+      className="personal-settings-dialog"
+      onClose={onClose}
+    >
+      <div className="personal-settings-shell">
+        <nav className="personal-settings-rail" role="tablist" aria-label="Ayar kategorileri">
+          {SETTINGS_TABS.map(({ id, label, Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`personal-settings-rail-btn${active ? ' is-active' : ''}`}
+                onClick={e => {
+                  setTab(id);
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }}
+              >
+                <Icon size={15} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="personal-settings-pane" role="tabpanel" aria-label={activeMeta.label}>
+          <div className="personal-settings-pane-inner">
+            <header className="personal-settings-pane-head">
+              <h3>{activeMeta.label}</h3>
+              <p>{activeMeta.desc}</p>
+            </header>
+
+            {tab === 'window' && (
+              <>
+                {isDesktopWindow && (
+                  <div className="personal-settings-section">
+                    <span className="personal-settings-group-label">Pencere</span>
+                    <div className="personal-setting-rows">
+                      <div className="personal-setting-row">
+                        <span className="personal-setting-copy">
+                          <strong>Başlangıçta ekranı kapla</strong>
+                          <small>Uygulama her açıldığında pencereyi tam ekran boyutunda başlatır.</small>
+                        </span>
+                        <SharpSwitch
+                          checked={windowPrefs.startMaximized}
+                          onChange={val => onUpdateWindowPrefs({ startMaximized: val })}
+                          ariaLabel="Başlangıçta ekranı kapla"
+                        />
+                      </div>
+                      <div className="personal-setting-row">
+                        <span className="personal-setting-copy">
+                          <strong>Pencere her zaman üstte</strong>
+                          <small>Diğer uygulamaların üzerinde sabit kalarak hızlı not almayı kolaylaştırır.</small>
+                        </span>
+                        <SharpSwitch
+                          checked={windowPrefs.alwaysOnTop}
+                          onChange={val => onUpdateWindowPrefs({ alwaysOnTop: val })}
+                          ariaLabel="Pencere her zaman üstte"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Kayıt ve Ses</span>
+                  <div className="personal-setting-rows">
+                    <label className="personal-setting-row is-select-row">
+                      <span className="personal-setting-copy">
+                        <strong>Otomatik kayıt sıklığı</strong>
+                        <small>
+                          {isCoarsePointer
+                            ? 'Değişiklikler arka planda sessizce kaydedilir.'
+                            : 'Değişiklikler arka planda sessizce kaydedilir. İstediğin an Ctrl+S ile kaydedebilirsin.'}
+                        </small>
+                      </span>
+                      <select
+                        aria-label="Otomatik kayıt sıklığı"
+                        value={autoSaveMinutes}
+                        onChange={e => onUpdateAutoSaveMinutes(Number(e.target.value))}
+                      >
+                        <option value={2}>2 dakika</option>
+                        <option value={5}>5 dakika (Varsayılan)</option>
+                        <option value={10}>10 dakika</option>
+                        <option value={15}>15 dakika</option>
+                      </select>
+                    </label>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Çalışma sürelerimi hatırla</strong>
+                        <small>Odaklanma ve Pomodoro dakikalarını Profil haftalık grafiğinde biriktirir.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={studyStats.recordStudyTime}
+                        onChange={val => setRecordStudyTime(val)}
+                        ariaLabel="Çalışma sürelerimi hatırla"
+                      />
+                    </div>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Arayüz sesleri</strong>
+                        <small>Sayfa çevirme ve düğme tık sesleri. Kapalıyken uygulama boştayken sıfır ses akışı tutar.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={Boolean(settings.uiSoundsEnabled)}
+                        onChange={val => onUpdateSettings({ ...settings, uiSoundsEnabled: val })}
+                        ariaLabel="Arayüz sesleri"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Güncellemeler</span>
+                  <div className="personal-setting-rows">
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Otomatik güncelleme kontrolü</strong>
+                        <small>Açılışta thepelops/ivory-personal üzerinden yeni sürüm kontrol edilir (SHA-256 doğrulamalı).</small>
+                      </span>
+                      <SharpSwitch
+                        checked={autoCheckUpdates}
+                        onChange={val => {
+                          setAutoCheckUpdatesState(val);
+                          setAutoCheckUpdates(val);
+                        }}
+                        ariaLabel="Otomatik güncelleme kontrolü"
+                      />
+                    </div>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Sürüm durumu</strong>
+                        <small style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.0' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
+                        </small>
+                      </span>
+                      <div className="personal-settings-actions" style={{ marginTop: 0 }}>
+                        <button
+                          type="button"
+                          disabled={updateChecking || updateInstalling || !isTauriRuntime()}
+                          onClick={handleCheckUpdates}
+                        >
+                          <RefreshCw size={14} />
+                          <span>{updateChecking ? 'Kontrol ediliyor…' : 'Kontrol et'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    {updateInfo?.updateAvailable && (
+                      <div className="personal-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                        <span className="personal-setting-copy">
+                          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+                            Ivory Personal v{updateInfo.latestVersion} hazır
+                          </strong>
+                          {updateInfo.notes && <small>{updateInfo.notes}</small>}
+                        </span>
+                        <div className="personal-settings-actions">
+                          <button
+                            type="button"
+                            className="personal-btn-primary"
+                            disabled={updateInstalling || !updateInfo.downloadUrl}
+                            onClick={handleInstallUpdate}
+                          >
+                            <Download size={14} />
+                            <span>{updateInstalling ? 'İndiriliyor…' : 'İndir ve Güncelle'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'editor' && (
+              <>
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Düzen</span>
+                  <div className="personal-setting-rows">
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Geniş yazı alanı</strong>
+                        <small>Metin sütununu daha geniş tutar. Araç çubuğu bu ayardan bağımsız olarak her zaman tam genişliktedir.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={settings.fullWidthEditor}
+                        onChange={val => onUpdateSettings({ ...settings, fullWidthEditor: val })}
+                        ariaLabel="Geniş yazı alanı"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">
+                    Varsayılan Yazı Tipi · {getFontOption(settings.defaultFont).label}
+                  </span>
+                  <div className="personal-settings-font-box">
+                    <Suspense fallback={<div className="personal-settings-loading">Yazı tipleri yükleniyor…</div>}>
+                      <FontPicker
+                        value={settings.defaultFont}
+                        onChange={defaultFont => onUpdateSettings({ ...settings, defaultFont })}
+                      />
+                    </Suspense>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'canvas' && (
+              <div className="personal-settings-section">
+                <span className="personal-settings-group-label">Görünüm ve Giriş</span>
+                <div className="personal-setting-rows">
+                  <label className="personal-setting-row is-range-row">
+                    <span className="personal-setting-copy">
+                      <strong>Kılavuz saydamlığı</strong>
+                      <small>Tuval üzerindeki nokta, çizgi ve kare ızgaranın görünürlük oranı.</small>
+                    </span>
+                    <div className="personal-settings-range">
+                      <input
+                        type="range"
+                        min={8}
+                        max={100}
+                        step={2}
+                        aria-label="Kılavuz saydamlığı"
+                        value={Math.round(gridOpacity * 100)}
+                        onChange={e => {
+                          const next = Number(e.target.value) / 100;
+                          setGridOpacity(next);
+                          writeCanvasPref('ivory-canvas-grid-opacity', next);
+                        }}
+                      />
+                      <output className="tabular-nums">%{Math.round(gridOpacity * 100)}</output>
+                    </div>
+                  </label>
+
+                  <div className="personal-setting-row">
+                    <span className="personal-setting-copy">
+                      <strong>Avuç reddi (Yalnızca kalemle çiz)</strong>
+                      <small>Tablet ve dokunmatik ekranlarda parmak temasını çizim olarak algılamaz.</small>
+                    </span>
+                    <SharpSwitch
+                      checked={stylusOnly}
+                      onChange={val => {
+                        setStylusOnly(val);
+                        writeCanvasPref('ivory-canvas-stylus-only', val);
+                      }}
+                      ariaLabel="Avuç reddi"
+                    />
+                  </div>
+
+                  <div className="personal-setting-row">
+                    <span className="personal-setting-copy">
+                      <strong>Parmakla tuvali kaydır</strong>
+                      <small>Dokunmatik cihazlarda tek parmakla serbestçe gezinmeyi sağlar.</small>
+                    </span>
+                    <SharpSwitch
+                      checked={fingerPan}
+                      onChange={val => {
+                        setFingerPan(val);
+                        writeCanvasPref('ivory-canvas-finger-pan', val);
+                      }}
+                      ariaLabel="Parmakla tuvali kaydır"
+                    />
+                  </div>
+
+                  <div className="personal-setting-row">
+                    <span className="personal-setting-copy">
+                      <strong>Kalemle çizgi ve şekil düzeltme</strong>
+                      <small>Çizgiyi sonunda kısa süre bekleterek düzgün geometriye dönüştürür.</small>
+                    </span>
+                    <SharpSwitch
+                      checked={shapeAssist}
+                      onChange={val => {
+                        setShapeAssist(val);
+                        writeCanvasPref('ivory-canvas-shape-assist', val);
+                      }}
+                      ariaLabel="Çizgi ve şekil düzeltme"
+                    />
+                  </div>
+
+                  <div className="personal-setting-row">
+                    <span className="personal-setting-copy">
+                      <strong>Kalem basınç hassasiyeti</strong>
+                      <small>Stylus basıncına göre çizgi kalınlığı ve koyuluğunu dinamik ayarlar.</small>
+                    </span>
+                    <SharpSwitch
+                      checked={penPressure}
+                      onChange={val => {
+                        setPenPressure(val);
+                        writeCanvasPref('ivory-canvas-pen-pressure', val);
+                      }}
+                      ariaLabel="Kalem basınç hassasiyeti"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'storage' && (
+              <>
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Çalışma Alanı</span>
+                  <div className="personal-settings-info-box">
+                    <strong>{workspaceName}</strong>
+                    <p>
+                      {isInternalVault
+                        ? 'Cihaz kasası aktif. Tüm verilerin uygulama içi güvenli alanda otomatik olarak saklanır.'
+                        : folderName || 'Klasör bağlı değil. Verilerin yalnızca bu cihazın uygulama deposunda.'}
+                    </p>
+                  </div>
+                  <div className="personal-settings-actions">
+                    <button type="button" disabled={busy} onClick={onAttachFolder}><FolderOpen size={14} />Klasör bağla</button>
+                    <button type="button" disabled={busy} onClick={onOpenFolder}>Başka klasör aç</button>
+                    {hasExternalFolder && (
+                      <button type="button" className="personal-btn-danger" disabled={busy} onClick={onDetachFolder}>
+                        Bağlantıyı kes
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Yerel Wi-Fi Eşitleme</span>
+                  <div className="personal-setting-rows">
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Otomatik yerel eşitleme</strong>
+                        <small>Aynı ağdaki eşleşmiş cihazlarla değişiklikleri arka planda eşitler.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={lanAutoSync}
+                        onChange={onToggleLanAutoSync}
+                        ariaLabel="Otomatik yerel eşitleme"
+                      />
+                    </div>
+                  </div>
+                  <div className="personal-settings-actions">
+                    <button type="button" onClick={onOpenLanSync}>
+                      <Wifi size={14} />
+                      Yerel Wi-Fi Eşitlemeyi Aç
+                    </button>
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Yedek ve Bakım</span>
+                  <div className="personal-settings-actions">
+                    <button type="button" className="personal-btn-primary" disabled={busy} onClick={onBackupDownload}>
+                      <Download size={14} />
+                      Tam cihaz yedeği al
+                    </button>
+                    <button type="button" disabled={busy} onClick={onRestoreBackup}>Yedeği yeni alana aç</button>
+                    <button type="button" disabled={busy} onClick={onImportLegacy}>
+                      <Upload size={14} />
+                      Eski veriyi aktar
+                    </button>
+                    <button type="button" disabled={busy} onClick={onOptimizeNotes}>
+                      <Sparkles size={14} />
+                      Notları Optimize Et
+                    </button>
+                  </div>
+                  {optimizeSummary && (
+                    <div className="personal-alert is-success" role="status" style={{ marginTop: 10 }}>
+                      <span>{optimizeSummary}</span>
+                    </div>
+                  )}
+                  <div className="personal-optimize-hint">
+                    <p><strong>Temizlenenler:</strong> Sahipsiz PDF önizleme önbellekleri, boş çizimler ve eski taslak kopyaları.</p>
+                    <p className="personal-optimize-safe"><strong>Korunanlar:</strong> Notların, çizimlerin, PDF dosyaların, kilitli notların ve eşitleme geçmişin.</p>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'payments' && (
+              <>
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Tercihler ve Bildirim</span>
+                  <div className="personal-setting-rows">
+                    <label className="personal-setting-row is-select-row">
+                      <span className="personal-setting-copy">
+                        <strong>Varsayılan para birimi</strong>
+                        <small>Toplam aylık yük ve özet grafikler bu birime çevrilerek gösterilir.</small>
+                      </span>
+                      <select
+                        aria-label="Varsayılan para birimi"
+                        value={paymentPrefs.defaultCurrency}
+                        onChange={e => onUpdatePaymentPrefs({ ...paymentPrefs, defaultCurrency: e.target.value as CurrencyCode })}
+                      >
+                        <option value="TRY">TRY (₺)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="EUR">EUR (€)</option>
+                        <option value="GBP">GBP (£)</option>
+                      </select>
+                    </label>
+                    <label className="personal-setting-row is-select-row">
+                      <span className="personal-setting-copy">
+                        <strong>Varsayılan hatırlatma günü</strong>
+                        <small>Yeni aboneliklerde ödeme tarihinden kaç gün önce uyarı verileceğini belirler.</small>
+                      </span>
+                      <select
+                        aria-label="Varsayılan hatırlatma günü"
+                        value={paymentPrefs.defaultReminderDays}
+                        onChange={e => onUpdatePaymentPrefs({ ...paymentPrefs, defaultReminderDays: Number(e.target.value) })}
+                      >
+                        <option value={1}>1 gün önce</option>
+                        <option value={3}>3 gün önce</option>
+                        <option value={7}>7 gün önce</option>
+                        <option value={14}>14 gün önce</option>
+                      </select>
+                    </label>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Mobil ödeme bildirimleri</strong>
+                        <small>Telefon/tablette yaklaşan ödemeleri bildirir. Masaüstünde gereksiz ses olmaması için otomatik bildirim kapalı tutulur.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={paymentPrefs.notificationsEnabled}
+                        onChange={val => {
+                          if (!val) onUpdatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: false });
+                          else onRequestEnablePaymentNotifications();
+                        }}
+                        ariaLabel="Ödeme bildirimleri"
+                      />
+                    </div>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Site adından otomatik logo çek</strong>
+                        <small>Yeni abonelik eklerken alan adı simgesini yerel kasaya indirir.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={paymentPrefs.autoFetchLogos}
+                        onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchLogos: val })}
+                        ariaLabel="Site adından otomatik logo çek"
+                      />
+                    </div>
+                    <div className="personal-setting-row">
+                      <span className="personal-setting-copy">
+                        <strong>Otomatik döviz kuru güncelle</strong>
+                        <small>Uygulama açıldığında USD, EUR ve GBP kurlarını arka planda günceller.</small>
+                      </span>
+                      <SharpSwitch
+                        checked={paymentPrefs.autoFetchFxRates}
+                        onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchFxRates: val })}
+                        ariaLabel="Otomatik döviz kuru güncelle"
+                      />
+                    </div>
+                  </div>
+                  <div className="personal-settings-actions">
+                    <button type="button" onClick={onSendTestNotification}>
+                      <Bell size={14} />
+                      Test bildirimi
+                    </button>
+                    <button type="button" disabled={fxRefreshing} onClick={onRefreshFxRates}>
+                      <RefreshCw size={14} className={fxRefreshing ? 'animate-spin' : undefined} />
+                      {fxRefreshing ? 'Güncelleniyor…' : 'Kurları güncelle'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="settings-import-assistant-btn"
+                      disabled={busy}
+                      onClick={onImportAssistant}
+                    >
+                      <Upload size={14} />
+                      Ivory Assistant (data.json) İçe Aktar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Döviz Kurları (TRY karşılığı)</span>
+                  <div className="personal-settings-info-box">
+                    <p className="tabular-nums">
+                      1 USD = {formatRateTr(fxRates.ratesToTry.USD)} ₺ · 1 EUR = {formatRateTr(fxRates.ratesToTry.EUR)} ₺ · 1 GBP = {formatRateTr(fxRates.ratesToTry.GBP)} ₺
+                    </p>
+                    <small>
+                      Kaynak: {FX_SOURCE_LABELS[fxRates.source]}
+                      {fxRates.updatedAt > 0 ? ` · ${new Date(fxRates.updatedAt).toLocaleString('tr-TR')}` : ''}
+                    </small>
+                  </div>
+                  <div className="personal-fx-grid">
+                    <label>
+                      <span>USD</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Manuel USD kuru"
+                        value={manualFxDraft.USD}
+                        onChange={e => onChangeManualFxDraft({ ...manualFxDraft, USD: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <span>EUR</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Manuel EUR kuru"
+                        value={manualFxDraft.EUR}
+                        onChange={e => onChangeManualFxDraft({ ...manualFxDraft, EUR: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      <span>GBP</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Manuel GBP kuru"
+                        value={manualFxDraft.GBP}
+                        onChange={e => onChangeManualFxDraft({ ...manualFxDraft, GBP: e.target.value })}
+                      />
+                    </label>
+                    <button type="button" onClick={onSaveManualFxRates}>Manuel kaydet</button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </PersonalDialog>
+  );
+}
