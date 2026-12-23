@@ -1,5 +1,6 @@
 import { TimeMachineModal } from './TimeMachineModal';
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useDialog } from '../../utils/useDialog';
 import { Note } from '../../types/note';
 import { areItemsManuallyLinked, getEntityDisplayTitle, getEntityKind, getEntityLabel } from '../../personal/entityMeta';
@@ -282,7 +283,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  const panelNode = (
     <div 
       ref={panelRef} role={compact ? 'dialog' : 'complementary'} aria-modal={compact ? true : undefined} aria-label="Not özeti" tabIndex={-1}
       className="studio-inspector w-[340px] h-full border-l flex flex-col z-20 shrink-0 select-none animate-slideInRight"
@@ -292,7 +293,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
       }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+      <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>
         <h3 className="text-[15px] font-semibold tracking-tight flex items-center gap-2.5" style={{ color: 'var(--text-primary)' }}>
           <FileText className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
           <span>Not Özeti</span>
@@ -300,13 +301,13 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
         <button
           onClick={onClose}
           aria-label="Not özetini kapat"
-          className="w-9 h-9 inline-grid place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+          className="w-10 h-10 sm:w-9 sm:h-9 inline-grid place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6" style={{ paddingBottom: 'max(28px, var(--safe-bottom, 0px))', overscrollBehavior: 'contain' }}>
         {/* Calm Summary Card */}
         <section aria-label="Özet bilgiler">
           <div className="p-4 border space-y-2.5" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
@@ -475,7 +476,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
             <button
               onClick={handleCreateManualSnapshot}
               disabled={note.isLocked}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold border transition-colors ${
+              className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                 snapshotSuccess 
                   ? 'bg-[#16231a] text-[#8cd9a1] border-[#2d5237]'
                   : 'bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 border-transparent'
@@ -810,6 +811,17 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
       />
     </div>
   );
+
+  if (compact && typeof document !== 'undefined') {
+    return createPortal(
+      <>
+        <div className="studio-inspector-shade" onMouseDown={onClose} aria-hidden="true" />
+        {panelNode}
+      </>,
+      document.body
+    );
+  }
+  return panelNode;
 };
 
 

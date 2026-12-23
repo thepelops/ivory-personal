@@ -841,7 +841,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
           {pageCount > 1 && (
             <button
               type="button"
-              className="pdf-study-btn"
+              className="pdf-study-btn pdf-study-spread-btn"
               aria-pressed={pdfPageLayout === 'spread'}
               onClick={togglePageLayout}
               aria-label={pdfPageLayout === 'spread' ? 'Tek sayfa görünümüne geç' : 'İkili sayfa (yan yana) görünümüne geç'}
@@ -951,6 +951,20 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   <Bookmark className={isCurrentBookmarked ? 'fill-current' : ''} aria-hidden="true" />
                   <span>{isCurrentBookmarked ? 'Sayfadaki Yer İmini Kaldır' : 'Sayfaya Yer İmi Ekle'}</span>
                 </button>
+                {pageCount > 1 && (
+                  <button
+                    type="button"
+                    className="pdf-view-action-btn"
+                    aria-pressed={pdfPageLayout === 'spread'}
+                    onClick={() => {
+                      togglePageLayout();
+                      setViewMenuOpen(false);
+                    }}
+                  >
+                    {pdfPageLayout === 'spread' ? <PdfSpreadPagesIcon aria-hidden="true" /> : <PdfSinglePageIcon aria-hidden="true" />}
+                    <span>{pdfPageLayout === 'spread' ? 'Tek Sayfa Görünümüne Geç' : 'İkili Sayfa Görünümüne Geç'}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -986,7 +1000,9 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
               }}
             >
               <Timer aria-hidden="true" />
-              <span>{timerCompleted ? 'Bitti!' : formatClock(timerSeconds)}</span>
+              <span className={timerRunning || timerCompleted ? 'pdf-timer-readout is-active' : 'pdf-timer-readout'}>
+                {timerCompleted ? 'Bitti!' : formatClock(timerSeconds)}
+              </span>
               {audioState.ambientPlaying && (
                 <AudioLines className="w-3.5 h-3.5 text-[var(--accent-primary)]" aria-label="Ortam sesi çalıyor" />
               )}

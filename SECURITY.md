@@ -1,26 +1,21 @@
-# Güvenlik Politikası / Security Policy
+# Security / Güvenlik
 
-`Ivory Personal`, çevrimdışı öncelikli (offline-first) ve yerel odaklı (local-first) bir kişisel çalışma alanıdır.
+Ivory Personal is built to keep your data on your own device.
 
-## Gizlilik ve Güvenlik İlkeleri
+- **No accounts or telemetry:** Notes, drawings, PDFs, and payment records are never uploaded anywhere.
+- **Strict WebView sandbox:** The UI cannot make direct external requests (`connect-src` in `src-tauri/tauri.conf.json`).
+- **Verified updates:** Optional update checks and downloads run through Rust over HTTPS, only accept URLs from `https://github.com/thepelops/ivory-personal/`, and verify SHA-256 checksums before presenting a file. Android also enforces matching release keystore signatures for in-place upgrades.
+- **No secrets in git:** Signing keystores and local config files are kept outside the repository.
 
-- **Sıfır telemetri / Sıfır bulut hesabı:** Uygulama kullanıcı verilerini hiçbir sunucuya göndermez.
-- **Katı CSP:** WebView içinden dış ağa doğrudan `fetch()` veya uzak görsel yüklemesi yapılmaz (`src-tauri/tauri.conf.json`).
-- **Ağ işlemleri yalnızca Rust katmanında:** İsteğe bağlı döviz kuru, site simgesi ve sürüm güncelleme kontrolleri yalnızca Tauri Rust komutları üzerinden HTTPS ile yapılır ve Ayarlar'dan kapatılabilir.
-- **İmzalı ve doğrulanmış güncellemeler:**
-  - Tüm güncelleme paketleri yalnızca `https://github.com/thepelops/ivory-personal/` adresinden indirilir.
-  - Her paket kurulumdan önce **SHA-256** özeti ile doğrulanır; uyuşmazlık durumunda dosya reddedilir.
-  - Android tarafında ayrıca işletim sisteminin release keystore imza eşleşmesi zorunludur.
-- **Yerel anahtarlar:** İmzalama anahtarları (`*.keystore`, `keystore.properties`, `*.jks`) hiçbir zaman depoya gönderilmez.
-
-## Güvenlik Açığı Bildirimi
-
-Bir güvenlik açığı tespit ederseniz lütfen herkese açık Issue açmak yerine GitHub **Private Vulnerability Reporting** üzerinden veya doğrudan depo yöneticisine (`@thepelops`) özel olarak bildirin:
-
-- Depo: `https://github.com/thepelops/ivory-personal`
+If you find a security issue, please report it privately through GitHub Security Advisories on this repository instead of opening a public issue.
 
 ---
 
-## English Summary
+Ivory Personal verilerini kendi cihazında tutmak için tasarlandı.
 
-`Ivory Personal` is an offline-first, local-first personal workspace with zero telemetry and strict CSP. Optional update checks run strictly through the Rust backend, restrict downloads to `https://github.com/thepelops/ivory-personal/`, verify SHA-256 checksums before exposing downloaded binaries, and rely on Android APK keystore signature matching for in-place upgrades. Signing keys (`*.keystore`, `keystore.properties`) are strictly gitignored. Please report vulnerabilities privately via GitHub Security Advisories on `thepelops/ivory-personal`.
+- **Hesap ve telemetri yok:** Notlar, çizimler, PDF'ler ve ödeme kayıtları hiçbir sunucuya gönderilmez.
+- **Katı WebView kısıtı:** Arayüz katmanı dışarıya doğrudan istek atamaz.
+- **Doğrulanmış güncellemeler:** İsteğe bağlı güncelleme kontrolü ve indirmeler yalnızca `https://github.com/thepelops/ivory-personal/` adresinden Rust üzerinden yapılır ve kurulumdan önce SHA-256 ile doğrulanır. Android'de ayrıca aynı imza anahtarı eşleşmesi zorunludur.
+- **Gizli anahtar yok:** İmzalama anahtarları ve yerel yapılandırmalar depo dışında tutulur.
+
+Bir güvenlik açığı fark edersen herkese açık issue açmak yerine GitHub Security Advisories üzerinden özel olarak bildirebilirsin.

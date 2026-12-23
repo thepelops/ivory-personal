@@ -321,8 +321,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 @media (prefers-reduced-motion: reduce) { .studio-mascot, .studio-recent-card { animation: none !important; transition: none !important; transform: none !important; } }
 
 .studio-inspector { background: var(--bg-card) !important; }
-.studio-inspector button:has(> svg:only-child) { min-width: 44px; }
-@media (max-width: 1099px) { .studio-inspector { position: fixed; inset: 0 0 0 auto; width: min(380px,92vw); height: 100dvh; z-index: 50; box-shadow: -20px 0 60px rgb(0 0 0 / 35%); padding-top: env(safe-area-inset-top); } }
+.studio-inspector-shade { position: fixed; inset: 0; z-index: 154; background: rgb(0 0 0 / 60%); }
+.studio-inspector button:has(> svg:only-child) { min-width: 40px; }
+@media (max-width: 1099px) { .studio-inspector { position: fixed; inset: 0 0 0 auto; width: min(380px, 88vw); height: 100dvh; z-index: 155; box-shadow: -20px 0 60px rgb(0 0 0 / 45%); padding-top: var(--safe-top, env(safe-area-inset-top, 0px)); } }
+@media (max-width: 767px) { .studio-inspector { inset: 0; width: 100%; max-width: 100%; border-left: 0 !important; box-shadow: none; } }
 .studio-app :is(.note-editor-header) button:has(> svg:only-child) { min-width: 44px; }
 .studio-auth-card { padding: 28px; border: 1px solid var(--border-subtle); border-radius: 24px; box-shadow: var(--studio-shadow); }
 .studio-gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg-main); color: var(--text-primary); text-align: center; }

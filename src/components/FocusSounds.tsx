@@ -214,6 +214,12 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    const handleOpen = () => setOpen(true);
+    window.addEventListener('ivory:open-focus-sounds', handleOpen);
+    return () => window.removeEventListener('ivory:open-focus-sounds', handleOpen);
+  }, []);
+
   const handleCardClick = (type: RecordedAmbient) => {
     const isCurrentActive = (state.ambientPlaying && state.ambient === type) || (state.loading && selected === type);
     if (isCurrentActive) {

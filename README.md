@@ -1,61 +1,100 @@
 # Ivory Personal
 
-Çevrimdışı öncelikli (offline-first), yerel odaklı (local-first) kişisel not, defter, sonsuz tuval, PDF çalışma, görev (Kanban), zihin ağı ve ödeme takip uygulaması.
+A calm, monochrome workspace for notes, notebooks, canvases, PDFs, tasks, and recurring payments — kept entirely on your own device.
 
-**Hedef Platformlar:** Android (APK — `aarch64` / `armv7`), Linux (RPM / AppImage), Windows (NSIS).  
-**Lisans:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE)
+Built for **Android**, **Linux**, and **Windows**. No account, no cloud server, no tracking.
 
-## Özellikler
+**[English](#what-it-does) · [Türkçe](#türkçe) · [Download](https://github.com/thepelops/ivory-personal/releases/latest)**
 
-- **Yerel & Güvenli Depolama:** Revision-DAG veri yapısı, IndexedDB ve masaüstü/Android dosya sistemi (SAF) desteği.
-- **Sıfır Telemetri & Katı CSP:** Notlar, finansal kayıtlar ve çizimler yalnızca cihazınızda saklanır.
-- **Editör & Defterler:** Zengin metin, Markdown, yan yana görünüm, gerçekçi spiral defter sayfaları.
-- **Sonsuz Tuval & PDF Çalışma:** Kalem/stylus desteği, çok renkli vurgu, katmanlı çizim.
-- **Zihin Ağı & Görevler (Kanban):** Notlar arası bağlantılar (`[[...]]`), otomatik görev senkronizasyonu.
-- **Ödemeler & Abonelikler:** Çoklu para birimi, taksit/yineleme takibi, yıllık özet ve yerel bildirimler.
-- **Uygulama İçi Güncelleyici:** `https://github.com/thepelops/ivory-personal/releases` üzerinden SHA-256 doğrulamalı güncelleme kontrolü ve indirme.
-- **Yerel Wi-Fi Eşitleme (LAN Sync):** İnternetsiz cihazlar arası şifreli eşitleme.
+---
 
-## Kurulum & Güncelleme
+## What It Does
 
-En güncel derlenmiş paketler [GitHub Releases](https://github.com/thepelops/ivory-personal/releases) sayfasında yayınlanır.
+Most note apps push your writing onto someone else's server or split your work across half a dozen tools. Ivory Personal puts everything in one quiet, fast, local workspace:
 
-- **Android:** `Ivory Personal Android.apk` dosyasını kurun. Sonraki sürümler uygulama içindeki **Ayarlar → Genel & Pencere → Güncellemeler** bölümünden SHA-256 doğrulamasıyla indirilip güncellenir.
-- **Linux / Windows:** İlgili `.rpm`, `.AppImage` veya `.exe` paketini indirip kurun.
+- **Notes & Notebooks** — Markdown and rich-text editing with revision history snapshots, wiki-style `[[links]]`, encrypted notes, and spiral-bound notebooks you can actually flip through.
+- **Infinite Canvas** — Freehand drawing built for stylus and touch, with quick radial tools, customizable ink presets, and dotted/lined/blank paper.
+- **PDF Study** — Read and annotate PDFs directly with highlights, pen markup, bookmarks, reading filters, and a built-in focus timer.
+- **Mind Graph & Tasks** — See how your notes connect as an interactive graph, and track checkboxes from all your notes in a single Kanban board.
+- **Payments & Subscriptions** — Keep track of monthly bills, yearly renewals, installments, and multi-currency totals in one place with local due-date reminders.
+- **Local Wi-Fi Sync** — Sync notes and payment records directly between your phone and computer over your home network, with no cloud in the middle.
+- **Focus Audio** — Built-in ambient soundscapes and a minimal metronome that work offline.
 
-> Güvenlik ve gizlilik ilkeleri için [SECURITY.md](SECURITY.md) dosyasına bakın.
+## Download
 
-## Geliştirme
+Grab the latest build from the [Releases page](https://github.com/thepelops/ivory-personal/releases/latest):
+
+- **Android (8.0+):** `ivory-personal-*-android.apk` (universal `arm64` / `armv7`, signed)
+- **Linux:** `ivory-personal-*-x86_64.rpm`
+- **Windows:** `ivory-personal-*-setup.exe`
+
+Installed copies can check for updates from **Settings → General & Window → Updates**. Downloads come only from this repository's GitHub Releases and are verified with SHA-256 before installation.
+
+## Privacy
+
+Your notes, drawings, PDFs, and payment records stay on your device. There is no telemetry, no analytics, and no remote account. The few optional network features (update checks, exchange rates, and site icons) run outside the WebView in Rust and can be turned off. Details are in [SECURITY.md](SECURITY.md).
+
+## Building from Source
+
+```bash
+npm install
+npm run dev          # local dev server
+npm run build        # type-check + production frontend build
+npm run test:unit    # domain unit tests
+```
+
+For native targets (Tauri v2):
+
+```bash
+npm run desktop:build:linux
+npm run desktop:build:windows
+npm run android:build
+```
+
+---
+
+## Türkçe
+
+Notlarını, defterlerini, çizim tuvalini, PDF notlarını, görevlerini ve düzenli ödemelerini tek bir yerde tutan; sade, koyu ve tamamen cihazında çalışan bir çalışma alanı.
+
+**Android**, **Linux** ve **Windows** için hazır. Hesap yok, bulut sunucusu yok, takip yok.
+
+### İçinde Neler Var?
+
+- **Notlar ve Defterler:** Markdown ve zengin metin editörü, anlık kopya geçmişi, `[[bağlantılar]]`, şifreli notlar ve sayfa çevirebildiğin spiral defterler.
+- **Sonsuz Tuval:** Kalem ve dokunmatik için hızlı radyal araç çubuğu, özelleştirilebilir renk yuvaları ve çizgili/noktalı/boş kâğıt seçenekleri.
+- **PDF Çalışma:** PDF'lerin üzerinde doğrudan kalemle işaretleme, yer imleri, göz yormayan okuma filtreleri ve odak sayacı.
+- **Zihin Ağı ve Görevler:** Notların arasındaki bağlantıları etkileşimli grafikte gör, tüm notlardaki kontrol listelerini tek bir Kanban panosunda takip et.
+- **Ödemeler ve Abonelikler:** Aylık faturalar, yıllık yenilemeler, taksitler ve çoklu para birimi takibi — yerel hatırlatmalarla.
+- **Yerel Wi-Fi Eşitleme:** Telefonun ve bilgisayarın arasındaki verileri bulut olmadan, doğrudan aynı ağ üzerinden eşitle.
+- **Odak Sesleri:** Çevrimdışı çalışan ortam sesleri ve sade metronom.
+
+### İndirme ve Güncelleme
+
+En güncel dosyaları [Releases sayfasından](https://github.com/thepelops/ivory-personal/releases/latest) indirebilirsin:
+
+- **Android (8.0+):** `ivory-personal-*-android.apk` (`arm64` / `armv7`, imzalı)
+- **Linux:** `ivory-personal-*-x86_64.rpm`
+- **Windows:** `ivory-personal-*-setup.exe`
+
+Uygulama kuruluysa yeni sürümleri **Ayarlar → Genel & Pencere → Güncellemeler** bölümünden kontrol edebilirsin. İndirilen dosyalar kurulmadan önce SHA-256 ile doğrulanır.
+
+### Gizlilik
+
+Tüm verilerin kendi cihazında kalır; telemetri, reklam veya zorunlu hesap yoktur. İsteğe bağlı ağ özellikleri (güncelleme kontrolü, döviz kurları, site simgeleri) WebView dışından Rust katmanında çalışır ve kapatılabilir. Ayrıntılar için [SECURITY.md](SECURITY.md) dosyasına bakabilirsin.
+
+### Kaynaktan Derleme
 
 ```bash
 npm install
 npm run dev
-```
-
-## Test ve Doğrulama
-
-```bash
-npm run lint
 npm run build
 npm run test:unit
-```
-
-## Derleme
-
-```bash
-# Android APK (JAVA_HOME, ANDROID_HOME, NDK_HOME gerekli)
 npm run android:build
-
-# Release manifest (latest.json + SHA-256)
-npm run release:manifest
-
-# Masaüstü
-npm run desktop:build:linux
-npm run desktop:build:windows
 ```
 
-Android imzalama için `~/.android/ivory-personal-signing/keystore.properties` (veya `IVORY_KEYSTORE_PROPS` ortam değişkeni) yerel olarak tanımlanmalıdır (git dışındadır).
+---
 
-## Lisans
+## License / Lisans
 
-Bu proje [AGPL-3.0](LICENSE) lisansı ile yayınlanmıştır.
+Licensed under [GNU AGPL-3.0](LICENSE).

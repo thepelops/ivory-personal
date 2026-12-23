@@ -127,9 +127,10 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await page.keyboard.press('Escape');
         await expect(palette).toBeHidden();
 
-        // 4. Note Editor (verifies <= 2-row toolbar)
+        // 4. Note Editor (verifies <= 2-row toolbar, clean left back-only topbar, full-screen NoteInspector, and ⋯ menu)
         await page.locator('.personal-quick-create').getByRole('button', { name: /Yeni Not/i }).click();
         await expect(page.locator('.studio-document-toolbar')).toBeVisible();
+        await expect(page.locator('.personal-topbar .personal-mobile-nav')).toBeHidden();
         const toolbarBox = await page.locator('.studio-document-toolbar').boundingBox();
         expect(toolbarBox, 'editor toolbar box').not.toBeNull();
         expect(toolbarBox!.height, `editor toolbar should stay 2 rows (got ${toolbarBox!.height}px)`).toBeLessThanOrEqual(100);
@@ -137,15 +138,58 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await assertTopbarNoCollision(page, 'note-editor');
         await maybeShot(page, device, '04-note-editor');
 
-        // 5. Canvas (verifies no header collision + FAB docked near edge)
+        // 4b. NoteInspector ("Not Özeti" / Ayrıntılar) opens full-screen above topbar
+        await page.locator('.studio-document-toolbar').getByRole('button', { name: /Bilgi|Not özeti|Ayrıntı|Özet/i }).click();
+        const inspector = page.getByRole('dialog', { name: 'Not özeti' });
+        await expect(inspector).toBeVisible();
+        await page.waitForTimeout(250);
+        const inspBox = await inspector.boundingBox();
+        expect(inspBox, 'inspector box').not.toBeNull();
+        expect(inspBox!.y, 'inspector starts at very top').toBeLessThanOrEqual(2);
+        expect(inspBox!.width, 'inspector is full-width on phone').toBeGreaterThanOrEqual(device.width - 2);
+        const inspZ = await page.evaluate(() => {
+          const el = document.querySelector('.studio-inspector');
+          const tb = document.querySelector('.personal-topbar');
+          return {
+            inspZ: el ? parseInt(getComputedStyle(el).zIndex || '0', 10) : 0,
+            topbarZ: tb ? parseInt(getComputedStyle(tb).zIndex || '0', 10) : 0,
+          };
+        });
+        expect(inspZ.inspZ, 'inspector sits above topbar').toBeGreaterThan(inspZ.topbarZ);
+        const snapBtn = inspector.getByRole('button', { name: /Anlık Kopya Al/i });
+        const snapBox = await snapBtn.boundingBox();
+        expect(snapBox!.height, 'Anlık Kopya Al stays single-line').toBeLessThanOrEqual(48);
+        await expect(inspector.getByRole('button', { name: 'Not özetini kapat' })).toBeVisible();
+        await maybeShot(page, device, '04b-note-inspector');
+        await inspector.getByRole('button', { name: 'Not özetini kapat' }).click();
+        await expect(inspector).toBeHidden();
+
+        // 4c. Mobile ⋯ overflow menu exposes secondary tools
+        await page.locator('.personal-topbar .personal-mobile-more-btn').click();
+        const moreMenu = page.getByRole('menu', { name: 'Diğer araçlar' });
+        await expect(moreMenu).toBeVisible();
+        await expect(moreMenu.getByRole('menuitem', { name: 'Şimdi kaydet' })).toBeVisible();
+        await expect(moreMenu.getByRole('menuitem', { name: 'Yerel Wi-Fi eşitleme' })).toBeVisible();
+        await expect(moreMenu.getByRole('menuitem', { name: 'Ayarlar' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(moreMenu).toBeHidden();
+
+        // Return to list via back button (since ≡ is hidden in detail mode)
+        await page.getByRole('button', { name: 'Listeye dön' }).click();
+
+        // 5. Canvas (verifies no header collision, back-only left, FAB docked near edge)
         await openDrawer(page);
         await page.locator('.personal-nav').getByRole('button', { name: 'Tuvaller', exact: true }).click();
         await page.locator('.personal-list header button').click();
         await expect(page.locator('.personal-topbar-title-input')).toBeVisible();
+        await expect(page.locator('.personal-topbar .personal-mobile-nav')).toBeHidden();
         await page.waitForTimeout(250);
         await assertNoHorizontalOverflow(page, 'canvas');
         await assertTopbarNoCollision(page, 'canvas');
         await maybeShot(page, device, '05-canvas');
+
+        // Return to canvases list
+        await page.getByRole('button', { name: 'Tuvallere dön' }).click();
 
         // 6. Notebook
         await openDrawer(page);
@@ -159,11 +203,15 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
           }
         }
         await expect(page.locator('.personal-topbar-ctx-title')).toBeVisible();
+        await expect(page.locator('.personal-topbar .personal-mobile-nav')).toBeHidden();
         await expect(page.getByText('Çalışma açılıyor')).toBeHidden({ timeout: 10000 });
         await page.waitForTimeout(350);
         await assertNoHorizontalOverflow(page, 'notebook');
         await assertTopbarNoCollision(page, 'notebook');
         await maybeShot(page, device, '06-notebook');
+
+        // Return to notebooks list
+        await page.getByRole('button', { name: 'Defterlere dön' }).click();
 
         // 7. Mind Network ("Bağlantılar")
         await openDrawer(page);

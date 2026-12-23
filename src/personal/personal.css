@@ -61,6 +61,11 @@ html[data-ivory-personal] .select-all { user-select: all; -webkit-user-select: a
 .personal-top-divider { width: 1px; height: 14px; background: #2c2c2c; margin: 0 6px; flex-shrink: 0; }
 .personal-top-actions button { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-secondary); background: transparent; border: 1px solid transparent; transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease; }
 .personal-top-actions button:hover { background: var(--bg-active); border-color: var(--border-subtle); color: var(--accent-primary); }
+.personal-mobile-more-btn { display: none; }
+.personal-mobile-more-shade { position: fixed; inset: 0; z-index: 164; background: rgb(0 0 0 / 35%); }
+.personal-mobile-more-menu { position: fixed; top: calc(48px + var(--safe-top) + 4px); right: max(10px, var(--safe-right)); z-index: 165; min-width: 216px; background: #181818; border: 1px solid var(--window-frame-border); box-shadow: inset 0 2px 0 0 var(--window-frame-accent), 0 18px 44px rgb(0 0 0 / 60%); padding: 6px; display: grid; gap: 2px; animation: ivory-pop-in 140ms var(--ease-out-expo) both; }
+.personal-mobile-more-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; text-align: left; font-size: 12.5px; color: var(--text-primary); background: transparent; border: 1px solid transparent; }
+.personal-mobile-more-menu > button:hover { background: var(--bg-hover); color: var(--accent-primary); }
 .personal-top-actions button[aria-pressed='true'],
 .personal-top-actions button.is-playing { background: var(--accent-light); border-color: var(--accent-primary); color: var(--accent-primary); }
 .personal-top-actions .app-system-button { border: 1px solid transparent; background: transparent; box-shadow: none; width: 28px; height: 28px; min-height: 28px; }
@@ -603,8 +608,18 @@ html[data-ivory-personal] .studio-document mark { background-color: rgba(245, 15
   .personal-global-search span,.personal-global-search kbd { display: none; }
   .personal-top-actions { gap: 0; }
   .personal-top-divider { display: none !important; }
-  .personal-top-actions button { width: 36px; height: 36px; }
-  .personal-top-actions .app-system-button { width: 36px; height: 36px; }
+  .personal-top-actions button { width: 38px; height: 38px; }
+  .personal-top-actions .app-system-button { width: 38px; height: 38px; }
+  .personal-mobile-more-btn { display: inline-grid; place-items: center; }
+  .personal-top-btn-save,
+  .personal-top-btn-lan,
+  .personal-top-btn-focus { display: none !important; }
+  .personal-app:not(.is-home) .personal-top-btn-settings { display: none !important; }
+  .personal-topbar .studio-sound-trigger:not(.is-playing) { display: none !important; }
+  .personal-app.personal-editor-open .personal-mobile-nav,
+  .personal-app.is-canvas-open .personal-mobile-nav,
+  .personal-app.is-notebook-open .personal-mobile-nav { display: none !important; }
+  .personal-app.personal-editor-open .personal-topbar .personal-brand { display: none !important; }
   .personal-mobile-nav,.personal-mobile-back { display: grid; place-items: center; min-width: 40px; min-height: 40px; }
   .personal-nav { top: calc(48px + var(--safe-top)); width: min(300px,85vw); padding-top: 14px; }
   .personal-nav nav button,.personal-folder-select-btn,.personal-nav-utility { min-height: 42px; font-size: 13.5px; }

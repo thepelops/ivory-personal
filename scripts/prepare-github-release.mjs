@@ -28,11 +28,13 @@ const manifest = {
   releaseUrl: `https://github.com/${REPO}/releases/tag/${tag}`,
 };
 
-const candidates = [
+const androidOnly = process.argv.includes('--android-only');
+const allCandidates = [
   { key: 'android', src: 'Ivory Personal Android.apk', dest: `ivory-personal-${version}-android.apk` },
   { key: 'linux', src: `Ivory Personal-${version}-1.x86_64.rpm`, dest: `ivory-personal-${version}-x86_64.rpm` },
   { key: 'windows', src: 'Ivory Personal Setup.exe', dest: `ivory-personal-${version}-setup.exe` },
 ];
+const candidates = androidOnly ? allCandidates.filter(c => c.key === 'android') : allCandidates;
 
 for (const item of candidates) {
   const srcPath = path.join(SETUP_DIR, item.src);

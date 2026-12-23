@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, Focus, FolderOpen, Headphones, Home, Menu, Minimize2, Minus, Network, PenTool, Plus, Save, Search, Settings, SlidersHorizontal, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, Focus, FolderOpen, Headphones, Home, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, SlidersHorizontal, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
@@ -205,7 +206,17 @@ export function PersonalApp() {
   const [busy, setBusy] = useState(false);
   const [navigating, setNavigating] = useState(false);
   const [report, setReport] = useState('');
+  const [mobileTopMenuOpen, setMobileTopMenuOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+
+  useEffect(() => {
+    if (!mobileTopMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileTopMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileTopMenuOpen]);
 
   useEffect(() => {
     if (!isTauriRuntime() || !getAutoCheckUpdates()) return;
@@ -1409,7 +1420,7 @@ export function PersonalApp() {
   const conflict = conflictId ? ws.states.get(conflictId) : undefined;
   const linksModalNote = linksModalNoteId ? allNotes.find(n => n.id === linksModalNoteId) || null : null;
 
-  return <div className={`personal-app ${hasList ? 'has-list' : ''} ${focused ? 'personal-focused' : ''} ${isDesktopWindow ? 'is-desktop-window' : ''} ${mobileEditor ? 'personal-editor-open' : ''} ${isStudyMode ? 'is-study-mode' : ''} ${isPdfOpen ? 'is-pdf-open' : ''} ${isNotebookOpen ? 'is-notebook-open' : ''} ${isCanvasImmersive ? 'is-canvas-open' : ''}`}>
+  return <div className={`personal-app ${view === 'home' ? 'is-home' : ''} ${hasList ? 'has-list' : ''} ${focused ? 'personal-focused' : ''} ${isDesktopWindow ? 'is-desktop-window' : ''} ${mobileEditor ? 'personal-editor-open' : ''} ${isStudyMode ? 'is-study-mode' : ''} ${isPdfOpen ? 'is-pdf-open' : ''} ${isNotebookOpen ? 'is-notebook-open' : ''} ${isCanvasImmersive ? 'is-canvas-open' : ''}`}>
     {resizeHandles}
     <header
       className="personal-topbar"
@@ -1425,8 +1436,9 @@ export function PersonalApp() {
             <span className="personal-top-divider" aria-hidden="true" />
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve ayarlar">
-                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
-                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
             {windowControls}
@@ -1453,10 +1465,11 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
-                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
-                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
-                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
             {windowControls}
@@ -1489,10 +1502,11 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
-                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
-                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
-                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
             {windowControls}
@@ -1512,17 +1526,18 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve eşitleme">
-                <button type="button" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
-                <button type="button" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-lan" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
               </div>
               <span className="personal-top-divider" aria-hidden="true" />
               <div className="personal-top-group" role="group" aria-label="Odak araçları">
-                <Suspense fallback={<button type="button" className="app-system-button" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
               </div>
               <span className="personal-top-divider" aria-hidden="true" />
               <div className="personal-top-group" role="group" aria-label="Ayarlar">
-                <button type="button" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
             {windowControls}
@@ -1530,6 +1545,34 @@ export function PersonalApp() {
         </>
       )}
     </header>
+    {mobileTopMenuOpen && createPortal(
+      <>
+        <div className="personal-mobile-more-shade" onMouseDown={() => setMobileTopMenuOpen(false)} aria-hidden="true" />
+        <div className="personal-mobile-more-menu" role="menu" aria-label="Diğer araçlar">
+          <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); triggerManualSave(); }}>
+            <Save size={15} aria-hidden="true" /><span>Şimdi kaydet</span>
+          </button>
+          {!isPdfOpen && (
+            <>
+              <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); window.dispatchEvent(new CustomEvent('ivory:open-focus-sounds')); }}>
+                <Headphones size={15} aria-hidden="true" /><span>Ortam sesleri</span>
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setLanSyncOpen(true); }}>
+                <Wifi size={15} aria-hidden="true" /><span>Yerel Wi-Fi eşitleme</span>
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setFocused(!focused); }}>
+                {focused ? <Minimize2 size={15} aria-hidden="true" /> : <Focus size={15} aria-hidden="true" />}
+                <span>{focused ? 'Odak görünümünü kapat' : 'Odak görünümü'}</span>
+              </button>
+            </>
+          )}
+          <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
+            <Settings size={15} aria-hidden="true" /><span>Ayarlar</span>
+          </button>
+        </div>
+      </>,
+      document.body
+    )}
     {navOpen && <button className="personal-nav-shade" aria-label="Gezinmeyi kapat" onClick={() => setNavOpen(false)} />}
     <aside className={`personal-nav ${navOpen ? 'is-open' : ''}`}>
       <div className="personal-nav-caption">Çalışma alanı<button aria-label="Gezinmeyi kapat" className="personal-mobile-nav" onClick={() => setNavOpen(false)}><X size={16} /></button></div>
@@ -1615,6 +1658,10 @@ export function PersonalApp() {
         <button className="personal-nav-utility" aria-label="Çöp kutusu" aria-current={view === 'trash' ? 'page' : undefined} onClick={() => protect(selectView('trash'))}>
           <Trash2 size={16} />
           <span>Çöp kutusu</span>
+        </button>
+        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi eşitleme" aria-pressed={lanSyncOpen} onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
+          <Wifi size={16} />
+          <span>Yerel Wi-Fi eşitleme</span>
         </button>
         <button type="button" className="personal-nav-utility" aria-label="Pencere ayarları" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
           <SlidersHorizontal size={16} />

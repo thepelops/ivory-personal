@@ -1563,11 +1563,17 @@
 }
 
 @media (max-width: 640px) {
+  .pdf-study-spread-btn {
+    display: none;
+  }
+  .pdf-timer-readout:not(.is-active) {
+    display: none;
+  }
   .pdf-view-popover,
   .pdf-timer-popover,
   .pdf-page-popover {
     position: fixed;
-    top: calc(48px + env(safe-area-inset-top, 0px));
+    top: calc(48px + var(--safe-top, env(safe-area-inset-top, 0px)));
     right: 8px;
     left: 8px;
     transform: none;
