@@ -156,6 +156,7 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
           };
         });
         expect(inspZ.inspZ, 'inspector sits above topbar').toBeGreaterThan(inspZ.topbarZ);
+        await inspector.locator('summary').filter({ hasText: 'Sürüm Geçmişi' }).click();
         const snapBtn = inspector.getByRole('button', { name: /Anlık Kopya Al/i });
         const snapBox = await snapBtn.boundingBox();
         expect(snapBox!.height, 'Anlık Kopya Al stays single-line').toBeLessThanOrEqual(48);
@@ -238,6 +239,32 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await page.waitForTimeout(220);
         await assertNoHorizontalOverflow(page, 'kanban');
         await maybeShot(page, device, '09-kanban');
+
+        // 10. Soft Light Theme verification & captures (Xiaomi 15T 412x915)
+        if (device.slug === '412x915') {
+          await openDrawer(page);
+          await page.locator('.personal-nav').getByRole('button', { name: 'Pencere ayarları' }).click();
+          const sDlg = page.getByRole('dialog', { name: 'Ayarlar' });
+          await expect(sDlg).toBeVisible();
+          await sDlg.getByRole('button', { name: 'Açık', exact: true }).click();
+          await page.waitForTimeout(200);
+          const mode = await page.evaluate(() => document.documentElement.dataset.colorMode);
+          expect(mode, 'light mode active').toBe('light');
+          await maybeShot(page, device, '10-light-settings');
+          await sDlg.getByRole('button', { name: 'Pencereyi kapat' }).click();
+          await openDrawer(page);
+          await page.locator('.personal-nav').getByRole('button', { name: 'Başlangıç', exact: true }).click();
+          await page.waitForTimeout(200);
+          await maybeShot(page, device, '11-light-home');
+          await page.locator('.personal-quick-create').getByRole('button', { name: /Yeni Not/i }).click();
+          await expect(page.locator('.studio-document-toolbar')).toBeVisible();
+          await page.waitForTimeout(200);
+          await maybeShot(page, device, '12-light-editor');
+          await page.locator('.studio-document-toolbar').getByRole('button', { name: /Bilgi|Not özeti|Ayrıntı|Özet/i }).click();
+          await expect(page.getByRole('dialog', { name: 'Not özeti' })).toBeVisible();
+          await page.waitForTimeout(200);
+          await maybeShot(page, device, '13-light-inspector');
+        }
       });
     });
   }

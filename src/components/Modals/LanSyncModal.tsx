@@ -299,9 +299,9 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
   return (
     <PersonalDialog
-      title="Yakındaki Cihazlarla Eşitle"
-      subtitle="Aynı Wi-Fi ağında internet veya hesap gerektirmeden tek dokunuşla eşitle."
-      ariaLabel="Yerel Ağ ve Wi-Fi Eşitleme"
+      title="Cihazları Eşitle"
+      subtitle="Aynı Wi-Fi’daki cihazlarınla tek dokunuşla eşitle."
+      ariaLabel="Cihazları Eşitle"
       icon={<Wifi size={17} />}
       size="sm"
       bodyClassName="is-flush"
@@ -384,35 +384,14 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                 )}
               </div>
 
-              {/* Discreet copyable endpoint chip */}
-              {localEndpoint && (
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#343434]/60">
-                  <span className="text-[11px] text-[#8a8d93]">Bağlantı adresi</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyLocalAddress}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#343434]/80 bg-[#121212] hover:border-[#d2d4d8]/40 text-[11px] font-mono text-[#a6a9b0] hover:text-[#d2d4d8] transition-colors cursor-pointer"
-                    title="Bağlantı adresini kopyala"
-                    aria-label="Bağlantı adresini kopyala"
-                  >
-                    <span className="select-all">{localEndpoint}</span>
-                    {copiedLocalAddr ? (
-                      <Check size={11} className="text-[#d2d4d8] shrink-0" />
-                    ) : (
-                      <Copy size={11} className="shrink-0 opacity-75" />
-                    )}
-                  </button>
-                </div>
-              )}
-
               {/* Accessible monochrome auto-sync pill toggle */}
               <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#343434]/60">
                 <div className="min-w-0 space-y-0.5 pr-1">
-                  <div className="text-[12.5px] font-medium text-[#e0e1e5]">
+                  <div className="text-[13px] font-medium text-[#e0e1e5]">
                     Otomatik eşitle
                   </div>
-                  <p className="!m-0 text-[11px] leading-snug text-[#8a8d93]">
-                    Aynı Wi-Fi&apos;deki açık Ivory cihazlarınla notları sessizce birleştirir
+                  <p className="!m-0 text-[11.5px] leading-snug text-[#8a8d93]">
+                    Aynı ağdaki cihazlarınla kendiliğinden eşitler
                   </p>
                 </div>
                 <button
@@ -539,6 +518,25 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
           {advancedOpen && (
             <div className="px-4 pb-4 pt-3.5 border-t border-[#343434]/60 space-y-4">
+              {localEndpoint && (
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#343434]/60">
+                  <span className="text-[11.5px] text-[#8a8d93]">Bu cihazın adresi</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyLocalAddress}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#343434]/80 bg-[#121212] hover:border-[#d2d4d8]/40 text-[11px] font-mono text-[#a6a9b0] hover:text-[#d2d4d8] transition-colors cursor-pointer"
+                    title="Bağlantı adresini kopyala"
+                    aria-label="Bağlantı adresini kopyala"
+                  >
+                    <span className="select-all">{localEndpoint}</span>
+                    {copiedLocalAddr ? (
+                      <Check size={11} className="text-[#d2d4d8] shrink-0" />
+                    ) : (
+                      <Copy size={11} className="shrink-0 opacity-75" />
+                    )}
+                  </button>
+                </div>
+              )}
               {nativeAvailable && onConnectManualIp && (
                 <div className="space-y-2">
                   <div className="text-[11.5px] font-medium text-[#c5c7cc]">

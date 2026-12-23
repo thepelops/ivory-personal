@@ -307,395 +307,53 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6" style={{ paddingBottom: 'max(28px, var(--safe-bottom, 0px))', overscrollBehavior: 'contain' }}>
-        {/* Calm Summary Card */}
-        <section aria-label="Özet bilgiler">
-          <div className="p-4 border space-y-2.5" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
-            {isCanvas ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                <span>{scene.length.toLocaleString('tr-TR')} nesne</span>
-                <span className="opacity-35">·</span>
-                <span>{drawingCount.toLocaleString('tr-TR')} çizim</span>
-                {pdfPageCount > 0 && (
-                  <>
-                    <span className="opacity-35">·</span>
-                    <span>{pdfPageCount} PDF sayfası</span>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                <span>{stats.words.toLocaleString('tr-TR')} kelime</span>
-                <span className="opacity-35">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 opacity-65" />
-                  ~{stats.readTimeMinutes} dk okuma
-                </span>
-                <span className="opacity-35">·</span>
-                <span>{stats.paragraphs} paragraf</span>
-              </div>
-            )}
-            <div className="text-[12.5px] flex items-center justify-between gap-2" style={{ color: 'var(--text-muted)' }}>
-              <span>Son düzenleme: {formatFriendlyTime(note.updatedAt)}</span>
-              {!isCanvas && <span>{stats.chars.toLocaleString('tr-TR')} karakter</span>}
-            </div>
-          </div>
-        </section>
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4" style={{ paddingBottom: 'max(28px, var(--safe-bottom, 0px))', overscrollBehavior: 'contain' }}>
+        <div
+          className="px-4 py-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[13px]"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+        >
+          <span className="font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+            {isCanvas
+              ? `${scene.length.toLocaleString('tr-TR')} nesne · ${drawingCount.toLocaleString('tr-TR')} çizim`
+              : `${stats.words.toLocaleString('tr-TR')} kelime · ~${stats.readTimeMinutes} dk`}
+          </span>
+          <span className="text-[12px] inline-flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+            <Clock className="w-3.5 h-3.5" />
+            {formatFriendlyTime(note.updatedAt)}
+          </span>
+        </div>
 
-        {/* Links Section */}
-        <section className="space-y-3" aria-label="Bağlantılar">
-          <div className="flex items-center justify-between">
-            <h4 className="text-[13px] font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-              <Link2 className="w-4 h-4 text-[var(--accent-primary)]" />
-              <span>Bu nota bağlananlar</span>
-            </h4>
-            <span className="text-[12px] px-2 py-0.5 border tabular-nums" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-              {backlinks.length}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {onManageLinks && (
-              <button
-                type="button"
-                onClick={onManageLinks}
-                className="w-full min-h-[42px] flex items-center justify-center gap-2 py-2 px-3.5 border text-[13px] font-semibold hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                <Link2 className="w-4 h-4 text-[var(--accent-primary)]" />
-                <span>Bağlantı ekle / yönet</span>
-              </button>
-            )}
-            {onOpenGraph && (
-              <button
-                onClick={() => {
-                  onOpenGraph();
-                  onClose();
-                }}
-                className="w-full min-h-[42px] flex items-center justify-center gap-2 py-2 px-3.5 border text-[13px] font-medium hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--accent-primary)' }}
-              >
-                <Network className="w-4 h-4" />
-                <span>Zihin Ağında Gör</span>
-              </button>
-            )}
-          </div>
-
-          {manualLinks.length > 0 && (
-            <div className="pt-1 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="text-[12.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                  Bağlı çalışmalar
-                </h4>
-                <span className="text-[11px] px-2 py-0.5 border tabular-nums" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                  {manualLinks.length}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {manualLinks.map((link) => {
-                  const kindLabel = getEntityLabel(getEntityKind(link));
-                  return (
-                    <button
-                      key={link.id}
-                      onClick={() => onSelectNote(link.id)}
-                      className="w-full min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 text-left border hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors group"
-                      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
-                    >
-                      <span className="min-w-0 flex items-center gap-2">
-                        <span className="text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border shrink-0" style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-primary)' }}>{kindLabel}</span>
-                        <span className="text-[13px] font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                          {getEntityDisplayTitle(link)}
-                        </span>
-                      </span>
-                      <ArrowUpRight className="w-4 h-4 opacity-60 group-hover:text-[var(--accent-primary)] shrink-0 transition-colors" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {backlinks.map((link) => (
-              <button
-                key={link.id}
-                onClick={() => onSelectNote(link.id)}
-                className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 text-left border hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors group"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
-              >
-                <span className="text-[13.5px] font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                  {link.title || 'Başlıksız not'}
-                </span>
-                <ArrowUpRight className="w-4 h-4 opacity-60 group-hover:text-[var(--accent-primary)] shrink-0 transition-colors" />
-              </button>
-            ))}
-
-            {backlinks.length === 0 && (
-              <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Başka bir notta <code className="px-1 py-0.5 text-[12px] border" style={{ borderColor: 'var(--border-subtle)' }}>[[{note.title || 'Not Adı'}]]</code> yazdığında burada görünür.
-              </p>
-            )}
-          </div>
-
-          {outboundLinks.length > 0 && (
-            <div className="pt-2 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                  Bağlı notlar
-                </h4>
-                <span className="text-[12px] px-2 py-0.5 border tabular-nums" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                  {outboundLinks.length}
-                </span>
-              </div>
-              <div className="space-y-2">
-                {outboundLinks.map((link) => (
-                  <button
-                    key={link.id}
-                    onClick={() => onSelectNote(link.id)}
-                    className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 text-left border hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors group"
-                    style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    <span className="text-[13.5px] font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                      {link.title || 'Başlıksız not'}
-                    </span>
-                    <ArrowUpRight className="w-4 h-4 opacity-60 group-hover:text-[var(--accent-primary)] shrink-0 transition-colors" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Version Snapshots & Timeline */}
-        <section className="space-y-3" aria-label="Anlık kopyalar ve geçmiş">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-[13px] font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-              <History className="w-4 h-4 text-[var(--accent-primary)]" />
-              <span>Anlık Kopyalar ({note.history?.length || 0}/{MAX_NOTE_SNAPSHOTS})</span>
-            </h4>
-            <button
-              onClick={handleCreateManualSnapshot}
-              disabled={note.isLocked}
-              className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
-                snapshotSuccess 
-                  ? 'bg-[#16231a] text-[#8cd9a1] border-[#2d5237]'
-                  : 'bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 border-transparent'
-              }`}
-              title="Notun şu anki halini anlık kopya olarak kaydet"
-            >
-              {snapshotSuccess ? <Check className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
-              <span>{snapshotSuccess ? 'Kaydedildi' : 'Anlık Kopya Al'}</span>
-            </button>
-          </div>
-          <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Otomatik kopyalar 15 dakikada bir alınır (en fazla {MAX_NOTE_SNAPSHOTS}).
-          </p>
-
-          {Boolean(note.history?.length) && (
-            <button
-              onClick={() => setTimeMachineOpen(true)}
-              className="w-full min-h-[40px] py-2 px-3.5 text-[13px] font-medium border flex items-center justify-center gap-2 hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-              style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent-primary)', borderColor: 'var(--border-subtle)' }}
-            >
-              <Columns className="w-4 h-4" />
-              <span>Sürümleri Karşılaştır</span>
-            </button>
-          )}
-
-          <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
-            {note.history && note.history.length > 0 ? (
-              note.history.map((hist, idx) => {
-                const isPreview = previewHistoryId === hist.id;
-                const isExpanded = expandedFullTextId === hist.id;
-                const isLockedEncrypted = hist.encrypted === true;
-                const displayContent = isLockedEncrypted ? '[Şifrelenmiş Not Sürümü]' : (hist.content || '');
-                const isLong = displayContent.length > 250;
-                const isManual = hist.label?.includes('Manuel');
-                const isBackup = hist.label?.includes('Geri');
-
-                return (
-                  <div
-                    key={hist.id}
-                    className={`border transition-colors ${
-                      isPreview 
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-light)]/20' 
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)]/50'
-                    }`}
-                  >
-                    <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex flex-col gap-0.5 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span 
-                            className="inline-flex items-center gap-1 text-[12px] font-semibold shrink-0"
-                            style={{ 
-                              color: isManual
-                                ? 'var(--accent-primary)'
-                                : isBackup
-                                  ? '#e2c9a0'
-                                  : 'var(--text-secondary)' 
-                            }}
-                          >
-                            {isManual ? <Camera className="w-3.5 h-3.5" /> : isBackup ? <Lock className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                            <span>{isManual ? 'Anlık Kopya' : isBackup ? 'Yedek' : (idx === 0 ? 'Son Kayıt' : 'Otomatik')}</span>
-                          </span>
-                        </div>
-                        <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                          {formatFriendlyTime(hist.timestamp)} · {(hist.charCount ?? hist.content?.length ?? 0).toLocaleString('tr-TR')} karakter
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          onClick={() => {
-                            setPreviewHistoryId(isPreview ? null : hist.id);
-                            if (isPreview) setExpandedFullTextId(null);
-                          }}
-                          className={`min-h-[34px] px-2.5 py-1 border text-[12px] font-medium transition-colors inline-flex items-center gap-1 ${
-                            isPreview
-                              ? 'bg-[var(--accent-button)] text-[var(--on-accent)] border-transparent'
-                              : 'border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]'
-                          }`}
-                          title={isPreview ? 'Önizlemeyi kapat' : 'İçeriği önizle'}
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>{isPreview ? 'Kapat' : 'Gör'}</span>
-                        </button>
-                        <button
-                          onClick={() => handleRestoreHistory(hist)}
-                          className="min-h-[34px] px-2.5 py-1 text-[12px] font-medium bg-[var(--bg-hover)] hover:bg-[var(--accent-button)] hover:text-[var(--on-accent)] border border-[var(--border-subtle)] hover:border-transparent text-[var(--text-primary)] transition-colors inline-flex items-center gap-1"
-                          title="Bu sürüme geri dön"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Geri Al</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {isPreview && (
-                      <div className="px-3 pb-3 pt-0.5 animate-fadeIn">
-                        <div 
-                          className="p-2.5 border text-[12.5px] leading-relaxed max-h-36 overflow-y-auto whitespace-pre-wrap select-text"
-                          style={{
-                            backgroundColor: 'var(--bg-main)',
-                            borderColor: 'var(--border-subtle)',
-                            color: 'var(--text-secondary)'
-                          }}
-                        >
-                          {displayContent ? (
-                            isExpanded || !isLong ? (
-                              displayContent
-                            ) : (
-                              `${displayContent.slice(0, 250)}…`
-                            )
-                          ) : (
-                            <em className="opacity-60">(Boş içerik)</em>
-                          )}
-                        </div>
-
-                        {isLong && !isLockedEncrypted && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedFullTextId(isExpanded ? null : hist.id)}
-                            className="mt-1.5 text-[12.5px] font-semibold text-[var(--accent-primary)] hover:underline inline-flex items-center gap-1"
-                          >
-                            {isExpanded ? (
-                              <>Kısalt <ChevronUp className="w-3.5 h-3.5" /></>
-                            ) : (
-                              <>Tamamını Göster ({displayContent.length.toLocaleString('tr-TR')} karakter) <ChevronDown className="w-3.5 h-3.5" /></>
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="p-4 text-center border border-dashed" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-                <p className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>Henüz kayıtlı sürüm yok</p>
-                <p className="text-[12.5px] mt-1 leading-relaxed">
-                  Önemli değişikliklerden önce “Anlık Kopya Al” ile bu notun kopyasını saklayabilirsin.
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Accent Color & Folder Organization */}
-        <section className="space-y-4 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }} aria-label="Düzenleme ve görünüm">
-          {!isCanvas && (
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <h4 className="text-[13px] font-semibold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-                  <Palette className="w-4 h-4 text-[var(--accent-primary)]" />
-                  <span>Vurgu Rengi</span>
-                </h4>
-                {note.accentColor && (
-                  <button
-                    type="button"
-                    onClick={handleClearColor}
-                    className="text-[12px] font-medium px-2 py-0.5 border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    style={{ color: 'var(--text-secondary)', backgroundColor: 'var(--bg-card)' }}
-                  >
-                    Rengi kaldır
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-2.5">
-                {accentColors.map((c) => (
-                  <button
-                    key={c.color}
-                    type="button"
-                    onClick={() => handleColorChange(c.color)}
-                    className={`w-7 h-7 border transition-transform hover:scale-105 ${
-                      note.accentColor === c.color ? 'scale-105 ring-2 ring-[var(--accent-primary)] ring-offset-2 ring-offset-[#1c1c1c]' : ''
-                    }`}
-                    style={{ backgroundColor: c.color, borderColor: 'var(--border-subtle)' }}
-                    title={note.accentColor === c.color ? `${c.label} (kaldırmak için tekrar tıkla)` : c.label}
-                    aria-label={`Vurgu rengi: ${c.label}`}
-                    aria-pressed={note.accentColor === c.color}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {(onMoveNote || onCreateFolder) && (
+        <div className="p-4 rounded-xl border space-y-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
+          {onMoveNote && (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="inspector-folder-select"
-                  className="text-[13px] font-semibold flex items-center gap-2"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <FolderOpen className="w-4 h-4" style={(() => { const f = folders.find(x => x.id === note.folderId); return f?.color ? { color: f.color } : { color: 'var(--accent-primary)' }; })()} />
-                  <span>Klasör / Koleksiyon</span>
+                <label htmlFor="inspector-folder-select" className="text-[13px] font-medium flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                  <FolderOpen className="w-4 h-4 opacity-70" />
+                  <span>Klasör</span>
                 </label>
-                {onCreateFolder && !creatingFolder && (
+                {onCreateFolder && (
                   <button
                     type="button"
-                    onClick={() => setCreatingFolder(true)}
-                    className="inline-flex items-center gap-1 text-[12px] font-medium px-2 py-0.5 border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-                    style={{ color: 'var(--accent-primary)', backgroundColor: 'var(--bg-card)' }}
+                    onClick={() => setCreatingFolder(open => !open)}
+                    className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[12px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+                    style={{ color: 'var(--text-secondary)' }}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Yeni klasör</span>
+                    <span>Yeni</span>
                   </button>
                 )}
               </div>
-              {onMoveNote && (
-                <select
-                  id="inspector-folder-select"
-                  aria-label="Çalışma koleksiyonu"
-                  value={note.folderId || ''}
-                  onChange={event => onMoveNote(note.id, event.target.value || null)}
-                  className="w-full min-h-[42px] px-3 py-2 border text-[13.5px] outline-none focus:border-[var(--accent-primary)]"
-                  style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                >
-                  <option value="">Klasörsüz</option>
-                  {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-                </select>
-              )}
+              <select
+                id="inspector-folder-select"
+                aria-label="Çalışma koleksiyonu"
+                value={note.folderId || ''}
+                onChange={event => onMoveNote(note.id, event.target.value || null)}
+                className="w-full min-h-[42px] px-3 py-2 rounded-lg border text-[13.5px] outline-none focus:border-[var(--accent-primary)]"
+                style={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                <option value="">Klasörsüz</option>
+                {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+              </select>
               {creatingFolder && onCreateFolder && (
                 <div className="space-y-2 pt-1">
                   <input
@@ -716,7 +374,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
                     placeholder="Klasör adı…"
                     disabled={folderBusy}
                     aria-label="Yeni klasör adı"
-                    className="w-full min-h-[38px] px-3 py-1.5 border text-[13px] outline-none focus:border-[var(--accent-primary)] select-text"
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border text-[13px] outline-none focus:border-[var(--accent-primary)] select-text"
                     style={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                   />
                   <div className="flex items-center justify-end gap-2">
@@ -727,7 +385,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
                         setCreatingFolder(false);
                         setNewFolderName('');
                       }}
-                      className="min-h-[32px] px-2.5 py-1 text-[12px] font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] transition-colors"
+                      className="min-h-[32px] px-3 py-1 rounded-lg text-[12px] font-medium border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] transition-colors"
                       style={{ color: 'var(--text-secondary)', backgroundColor: 'var(--bg-card)' }}
                     >
                       İptal
@@ -736,7 +394,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
                       type="button"
                       disabled={folderBusy || !newFolderName.trim()}
                       onClick={() => void handleCreateFolderSubmit()}
-                      className="min-h-[32px] px-3 py-1 text-[12px] font-semibold border border-transparent bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 disabled:opacity-50 transition-colors"
+                      className="min-h-[32px] px-3 py-1 rounded-lg text-[12px] font-semibold border border-transparent bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 disabled:opacity-50 transition-colors"
                     >
                       Oluştur
                     </button>
@@ -745,63 +403,224 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
               )}
             </div>
           )}
-        </section>
 
-        {/* Export, Screenshot & Security Actions */}
-        <section className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }} aria-label="Dışa aktarma ve güvenlik">
-          <button
-            onClick={onOpenLockModal}
-            disabled={note.mode === 'canvas'}
-            className={`w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 border text-[13.5px] font-medium transition-colors ${
-              note.mode === 'canvas'
-                ? 'opacity-50 cursor-not-allowed'
-                : 'hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)]'
-            }`}
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-            title={note.mode === 'canvas' ? 'Tuval modundaki notlar kilitlenemez' : undefined}
-          >
-            <span className="flex items-center gap-2.5">
-              {note.isLocked ? <Lock className="w-4 h-4 text-[var(--accent-primary)]" /> : <Unlock className="w-4 h-4 opacity-70" />}
-              <span>{note.isLocked ? 'Şifre Koruması Açık' : 'Şifre ile Koru'}</span>
+          <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span className="text-[13px] font-medium flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+              <Palette className="w-4 h-4 opacity-70" />
+              <span>Renk</span>
             </span>
-            {note.mode === 'canvas' && (
-              <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>Tuvalde kapalı</span>
-            )}
-          </button>
+            <div className="flex items-center gap-3">
+              {accentColors.map((ac) => {
+                const isSelected = note.accentColor === ac.color;
+                return (
+                  <button
+                    key={ac.color}
+                    type="button"
+                    onClick={() => onUpdateNote({ ...note, accentColor: isSelected ? undefined : ac.color })}
+                    title={ac.label}
+                    aria-label={ac.label}
+                    aria-pressed={isSelected}
+                    className={`w-8 h-8 rounded-full transition-transform ${isSelected ? 'scale-110 ring-2 ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--bg-card)]' : 'hover:scale-105 opacity-90 hover:opacity-100'}`}
+                    style={{ backgroundColor: ac.color }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
 
-          <button
-            onClick={() => { if (isCanvas) document.querySelector<HTMLElement>('[aria-label="Tuvali PNG olarak indir"]')?.click(); else exportNoteAsMarkdown(note); }}
-            className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 border text-[13.5px] font-medium hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-          >
-            <span className="flex items-center gap-2.5">
-              <Download className="w-4 h-4 opacity-75" />
-              <span>{isCanvas ? 'Ekran Görüntüsü İndir (PNG)' : 'Markdown İndir (.md)'}</span>
-            </span>
-          </button>
-
-          <button
-            onClick={handlePrint}
-            className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 border text-[13.5px] font-medium hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-          >
-            <span className="flex items-center gap-2.5">
-              <Printer className="w-4 h-4 opacity-75" />
-              <span>Yazdır veya PDF Kaydet</span>
-            </span>
-          </button>
-
-          {onDeleteNote && (
+        <div className="rounded-xl border overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
+          {onManageLinks && (
             <button
-              onClick={() => { onDeleteNote(note.id); onClose(); }}
-              className="w-full min-h-[42px] flex items-center gap-2.5 px-3.5 py-2.5 border text-[13.5px] font-medium transition-colors"
-              style={{ backgroundColor: '#261616', borderColor: '#6b3535', color: '#e4a19a' }}
+              type="button"
+              onClick={onManageLinks}
+              className="w-full min-h-[46px] flex items-center justify-between px-4 py-2.5 text-[13.5px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+              style={{ color: 'var(--text-primary)' }}
             >
-              <Trash2 className="w-4 h-4" />
-              <span>Çöpe Taşı</span>
+              <span className="flex items-center gap-2.5">
+                <Link2 className="w-4 h-4 opacity-70" />
+                <span>Bağlantılar</span>
+              </span>
+              <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {manualLinks.length + backlinks.length + outboundLinks.length}
+              </span>
             </button>
           )}
-        </section>
+          {onOpenGraph && (
+            <button
+              type="button"
+              onClick={() => { onOpenGraph(); onClose(); }}
+              className="w-full min-h-[46px] flex items-center justify-between px-4 py-2.5 text-[13.5px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <span className="flex items-center gap-2.5">
+                <Network className="w-4 h-4 opacity-70" />
+                <span>Zihin Ağında Gör</span>
+              </span>
+              <ArrowUpRight className="w-4 h-4 opacity-45" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenLockModal}
+            disabled={note.mode === 'canvas'}
+            className={`w-full min-h-[46px] flex items-center justify-between px-4 py-2.5 text-[13.5px] font-medium transition-colors ${
+              note.mode === 'canvas' ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[var(--bg-hover)]'
+            }`}
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <span className="flex items-center gap-2.5">
+              {note.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4 opacity-70" />}
+              <span>{note.isLocked ? 'Şifre Koruması Açık' : 'Şifre ile Koru'}</span>
+            </span>
+          </button>
+        </div>
+
+        {(manualLinks.length > 0 || backlinks.length > 0 || outboundLinks.length > 0) && (
+          <div className="space-y-1.5">
+            {[...manualLinks, ...backlinks, ...outboundLinks]
+              .filter((item, idx, arr) => arr.findIndex(x => x.id === item.id) === idx)
+              .map((link) => (
+                <button
+                  key={link.id}
+                  type="button"
+                  onClick={() => onSelectNote(link.id)}
+                  className="w-full min-h-[42px] flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border hover:bg-[var(--bg-hover)] transition-colors text-left"
+                  style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  <span className="text-[13px] font-medium truncate">{getEntityDisplayTitle(link)}</span>
+                  <ArrowUpRight className="w-4 h-4 opacity-45 shrink-0" />
+                </button>
+              ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => { if (isCanvas) document.querySelector<HTMLElement>('[aria-label="Tuvali PNG olarak indir"]')?.click(); else exportNoteAsMarkdown(note); }}
+            className="min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-xl border text-[13px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+          >
+            <Download className="w-4 h-4 opacity-70" />
+            <span>{isCanvas ? 'PNG İndir' : 'Markdown'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-xl border text-[13px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+          >
+            <Printer className="w-4 h-4 opacity-70" />
+            <span>Yazdır / PDF</span>
+          </button>
+        </div>
+
+        <details className="personal-advanced-details">
+          <summary>
+            <span className="inline-flex items-center gap-2">
+              <History className="w-4 h-4 opacity-70" />
+              <span>Sürüm Geçmişi ({note.history?.length || 0}/{MAX_NOTE_SNAPSHOTS})</span>
+            </span>
+          </summary>
+          <div className="personal-advanced-details-body">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCreateManualSnapshot}
+                disabled={note.isLocked}
+                className={`flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                  snapshotSuccess
+                    ? 'bg-[#16231a] text-[#8cd9a1] border-[#2d5237]'
+                    : 'bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 border-transparent'
+                }`}
+              >
+                {snapshotSuccess ? <Check className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
+                <span>{snapshotSuccess ? 'Kaydedildi' : 'Anlık Kopya Al'}</span>
+              </button>
+              {Boolean(note.history?.length) && (
+                <button
+                  type="button"
+                  onClick={() => setTimeMachineOpen(true)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg text-[12.5px] font-medium border inline-flex items-center gap-1.5 hover:bg-[var(--bg-hover)] transition-colors whitespace-nowrap shrink-0"
+                  style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-primary)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <Columns className="w-3.5 h-3.5" />
+                  <span>Karşılaştır</span>
+                </button>
+              )}
+            </div>
+
+            {note.history && note.history.length > 0 ? (
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {note.history.map((hist, idx) => {
+                  const isPreview = previewHistoryId === hist.id;
+                  const isLockedEncrypted = hist.encrypted === true;
+                  const displayContent = isLockedEncrypted ? '[Şifrelenmiş Not Sürümü]' : (hist.content || '');
+                  return (
+                    <div
+                      key={hist.id}
+                      className="p-2.5 rounded-lg border space-y-1.5"
+                      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12px]">
+                        <strong className="truncate" style={{ color: 'var(--text-primary)' }}>
+                          {hist.label || `Sürüm ${note.history!.length - idx}`}
+                        </strong>
+                        <span className="shrink-0 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                          {formatFriendlyTime(hist.timestamp)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewHistoryId(isPreview ? null : hist.id)}
+                          className="min-h-[30px] px-2.5 py-1 rounded-md text-[11.5px] border inline-flex items-center gap-1"
+                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>{isPreview ? 'Gizle' : 'Önizle'}</span>
+                        </button>
+                        {!isLockedEncrypted && (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreHistory(hist)}
+                            className="min-h-[30px] px-2.5 py-1 rounded-md text-[11.5px] border inline-flex items-center gap-1"
+                            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Geri Al</span>
+                          </button>
+                        )}
+                      </div>
+                      {isPreview && (
+                        <p className="text-[11.5px] whitespace-pre-wrap break-words pt-1 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                          {displayContent.slice(0, 320) || 'Boş içerik'}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[12px] m-0" style={{ color: 'var(--text-muted)' }}>
+                Henüz kayıtlı kopya yok.
+              </p>
+            )}
+          </div>
+        </details>
+
+        {onDeleteNote && (
+          <button
+            type="button"
+            onClick={() => { onDeleteNote(note.id); onClose(); }}
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border text-[13px] font-medium transition-colors"
+            style={{ backgroundColor: 'rgba(217, 107, 99, 0.08)', borderColor: 'rgba(217, 107, 99, 0.35)', color: '#c85a53' }}
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Çöpe Taşı</span>
+          </button>
+        )}
       </div>
       <TimeMachineModal
         isOpen={timeMachineOpen}

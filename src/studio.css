@@ -839,7 +839,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-document-kind svg,.studio-document-folder svg,.studio-document-lock svg { width:13px; height:13px; }
 .studio-document-folder::before { width:3px; height:3px; margin-right:1px; border-radius:50%; background:var(--border-strong); content:''; opacity:.5; }
 .studio-document-lock { margin-left:auto; color:var(--text-muted); }
-.studio-document-title { display:block; width:100%; min-width:0; min-height:1.15em; padding:0; resize:none; overflow:hidden; border:0; outline:0; background:transparent; color:var(--text-primary); font-size:clamp(34px,4.2vw,50px); font-weight:720; line-height:1.08; letter-spacing:-.045em; caret-color:var(--accent-primary); }
+.studio-document-title { display:block; width:100%; min-width:0; min-height:1.15em; padding:0; resize:none; overflow:hidden; border:0; outline:0; background:transparent; color:var(--text-primary); font-size:clamp(36px,4.4vw,52px); font-weight:700; line-height:1.14; letter-spacing:-.03em; caret-color:var(--accent-primary); }
 .studio-document-title::placeholder { color:color-mix(in oklab,var(--text-muted) 62%,transparent); }
 .studio-document-details { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:13px; color:var(--text-muted); font-size:10px; font-variant-numeric:tabular-nums; }
 .studio-document-details>i { width:3px; height:3px; border-radius:50%; background:currentColor; opacity:.38; }
@@ -963,7 +963,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   .studio-document-kicker { flex-wrap:nowrap; min-height:24px; margin-bottom:6px; gap:5px; }
   .studio-document-folder { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
   .studio-document-lock { margin-left:0; }
-  .studio-document-title { font-size:26px; letter-spacing:-.035em; }
+  .studio-document-title { font-size:30px; letter-spacing:-.025em; }
   .studio-document-details { gap:6px; margin-top:8px; }
   .studio-document-shortcuts { display:none; }
   .studio-document-editor,.studio-document-reading { min-height:0; padding-top:4px; }
@@ -1452,25 +1452,26 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   min-width: 0;
   flex-shrink: 0;
   margin: 0;
-  background: #161616;
-  border-bottom: 1px solid #2c2c2c;
+  background: var(--bg-main);
+  border-bottom: 0;
 }
 .studio-document-toolbar {
-  --ed-btn-h: 30px;
+  --ed-btn-h: 32px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: nowrap;
   gap: 6px;
-  width: 100%;
+  width: calc(100% - 20px);
   min-width: 0;
   min-height: 44px;
-  margin: 0;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: #161616;
+  margin: 8px 10px 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-card);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
 }
 .studio-editor-control-kicker {
   font-size: 10px;
@@ -1491,7 +1492,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   width: 1px;
   height: 18px;
   margin: 0 2px;
-  background: #2c2c2c;
+  background: var(--border-subtle);
   flex-shrink: 0;
 }
 .studio-editor-typography-group {
@@ -1531,11 +1532,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   min-height: var(--ed-btn-h);
   padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #cdcdcd;
-  font-size: 11.5px;
-  font-weight: 600;
+  color: var(--text-secondary);
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color .12s ease, color .12s ease, border-color .12s ease;
@@ -1548,14 +1550,14 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-mode-trigger:hover,
 .studio-editor-font-trigger:hover,
 .studio-editor-block-trigger:hover {
-  background: #242424;
-  color: #e6e7ea;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .studio-editor-mode-trigger.is-open,
 .studio-editor-font-trigger.is-open,
 .studio-editor-block-trigger.is-open {
-  background: #2c2c2c;
-  color: #e6e7ea;
+  background: var(--bg-active);
+  color: var(--text-primary);
 }
 .studio-editor-mode-trigger:focus-visible,
 .studio-editor-font-trigger:focus-visible,
@@ -1570,9 +1572,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-mode-icon,
 .studio-editor-font-icon,
 .studio-editor-block-icon {
-  width: 13.5px;
-  height: 13.5px;
-  color: #ababab;
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 .studio-editor-mode-trigger:hover .studio-editor-mode-icon,
@@ -1581,7 +1583,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-font-trigger.is-open .studio-editor-font-icon,
 .studio-editor-block-trigger:hover .studio-editor-block-icon,
 .studio-editor-block-trigger.is-open .studio-editor-block-icon {
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-mode-trigger.is-open .studio-editor-font-chevron,
 .studio-editor-block-trigger.is-open .studio-editor-font-chevron {
@@ -1599,9 +1601,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   gap: 2px;
   padding: 6px;
   border-radius: 0;
-  border: 1px solid var(--window-frame-border, #3d3d3d);
-  background: #1c1c1c;
-  box-shadow: inset 0 2px 0 0 var(--window-frame-accent, #d2d4d8), 0 18px 44px rgb(0 0 0 / 52%);
+  border: 1px solid var(--window-frame-border);
+  background: var(--bg-card);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
   animation: ivory-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .studio-editor-overflow-popover {
@@ -1612,12 +1614,12 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-block-head {
   padding: 4px 8px 6px;
   margin-bottom: 2px;
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
-  color: #919191;
+  color: var(--text-muted);
 }
 .studio-editor-block-option,
 .studio-editor-overflow-option {
@@ -1628,9 +1630,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   min-height: 34px;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #cdcdcd;
+  color: var(--text-primary);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
@@ -1639,22 +1641,22 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-block-option strong {
   font-size: 12px;
   font-weight: 600;
-  color: #d2d4d8;
+  color: var(--text-primary);
 }
 .studio-editor-block-option span {
   margin-left: auto;
   font-size: 10.5px;
-  color: #919191;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 .studio-editor-block-option:hover,
 .studio-editor-overflow-option:hover {
-  background: #292929;
-  color: #e6e7ea;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .studio-editor-overflow-option.is-active {
-  background: #2c2c2c;
-  color: #e6e7ea;
+  background: var(--bg-active);
+  color: var(--text-primary);
 }
 .studio-editor-mode-option {
   display: flex;
@@ -1664,21 +1666,21 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   min-height: 40px;
   padding: 6px 9px;
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #cdcdcd;
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
   transition: background-color .12s ease, border-color .12s ease, color .12s ease;
 }
 .studio-editor-mode-option:hover {
-  background: #292929;
-  color: #e6e7ea;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .studio-editor-mode-option.is-selected {
-  background: #2c2c2c;
+  background: var(--bg-active);
   border-color: #3d3d3d;
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-mode-copy {
   min-width: 0;
@@ -1690,11 +1692,11 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-mode-copy strong {
   font-size: 12px;
   font-weight: 600;
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-mode-copy small {
   font-size: 10.5px;
-  color: #919191;
+  color: var(--text-muted);
 }
 .studio-editor-font-name {
   min-width: 0;
@@ -1707,7 +1709,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-font-size-inline {
   display: none;
   flex-shrink: 0;
-  color: #919191;
+  color: var(--text-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -1990,9 +1992,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   align-items: center;
   height: var(--ed-btn-h);
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #cdcdcd;
+  color: var(--text-primary);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -2011,7 +2013,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 }
 .studio-editor-fontsize-btn:hover:not(:disabled) {
   background: #242424;
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-fontsize-btn:disabled {
   opacity: .3;
@@ -2024,9 +2026,9 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   height: var(--ed-btn-h);
   padding: 0 5px;
   border: 0;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #cdcdcd;
+  color: var(--text-primary);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -2035,16 +2037,16 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 }
 .studio-editor-fontsize-trigger:hover {
   background: #242424;
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-fontsize-trigger.is-open {
-  background: #2c2c2c;
-  color: #e6e7ea;
+  background: var(--bg-active);
+  color: var(--text-primary);
 }
 .studio-editor-fontsize-trigger svg {
   width: 11px;
   height: 11px;
-  color: #919191;
+  color: var(--text-muted);
   transition: transform .15s ease;
 }
 .studio-editor-fontsize-trigger.is-open svg {
@@ -2060,10 +2062,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   gap: 3px;
   padding: 8px;
   border-radius: 0;
-  border: 1px solid var(--window-frame-border, #3d3d3d);
+  border: 1px solid var(--window-frame-border);
   box-shadow: inset 0 2px 0 0 var(--window-frame-accent, #d2d4d8), 0 16px 36px rgb(0 0 0 / 48%);
-  background: #1c1c1c;
-  color: #cdcdcd;
+  background: var(--bg-card);
+  color: var(--text-primary);
   animation: ivory-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .studio-editor-fontsize-head {
@@ -2071,10 +2073,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   align-items: center;
   justify-content: space-between;
   padding: 4px 6px 6px;
-  border-bottom: 1px solid #2a2a2a;
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 10px;
   font-weight: 700;
-  color: #919191;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: .06em;
   font-variant-numeric: tabular-nums;
@@ -2087,26 +2089,26 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
   border-radius: 0;
   border: 1px solid transparent;
   background: transparent;
-  color: #cdcdcd;
+  color: var(--text-primary);
   font-size: 11.5px;
   text-align: left;
   cursor: pointer;
   transition: background-color .12s ease, color .12s ease;
 }
 .studio-editor-fontsize-option:hover {
-  background: #292929;
-  color: #e6e7ea;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .studio-editor-fontsize-option.is-selected {
-  background: #2c2c2c;
-  color: #e6e7ea;
+  background: var(--bg-active);
+  color: var(--text-primary);
   font-weight: 700;
   border-color: #3d3d3d;
 }
 .studio-editor-fontsize-option span {
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  color: #919191;
+  color: var(--text-muted);
 }
 
 /* Inline Formatting Strip & Right Note Actions (borderless unified groups) */
@@ -2140,14 +2142,14 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-format-btn:hover,
 .studio-editor-action-btn:hover {
   background: #242424;
-  color: #e6e7ea;
+  color: var(--text-primary);
 }
 .studio-editor-format-btn.is-active,
 .studio-editor-format-btn[aria-pressed="true"],
 .studio-editor-action-btn.is-active,
 .studio-editor-action-btn[aria-pressed="true"] {
-  background: #2c2c2c;
-  color: #e6e7ea;
+  background: var(--bg-active);
+  color: var(--text-primary);
 }
 .studio-editor-format-btn:active,
 .studio-editor-action-btn:active {
@@ -2161,7 +2163,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-editor-format-divider {
   width: 1px;
   height: 14px;
-  background: #2c2c2c;
+  background: var(--bg-active);
   margin: 0 2px;
   flex-shrink: 0;
 }
@@ -2248,7 +2250,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
     width: 100%;
     height: auto;
     padding-top: 4px;
-    border-top: 1px solid #262626;
+    border-top: 1px solid var(--border-subtle);
     justify-content: flex-start;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -2383,7 +2385,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
     width: 100%;
     height: auto;
     padding-top: 4px;
-    border-top: 1px solid #262626;
+    border-top: 1px solid var(--border-subtle);
     justify-content: flex-start;
     flex-wrap: nowrap;
     gap: 2px;

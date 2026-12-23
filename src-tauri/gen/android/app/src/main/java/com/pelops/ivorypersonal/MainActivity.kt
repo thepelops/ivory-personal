@@ -383,6 +383,25 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun setSystemBarTheme(isLight: Boolean) {
+      runOnUiThread {
+        try {
+          val bgHex = if (isLight) "#ECEAE4" else "#111113"
+          val bgColor = Color.parseColor(bgHex)
+          window.statusBarColor = bgColor
+          window.navigationBarColor = bgColor
+          window.decorView.setBackgroundColor(bgColor)
+          bridgeWebView?.setBackgroundColor(bgColor)
+          (bridgeWebView?.parent as? View)?.setBackgroundColor(bgColor)
+          val controller = WindowCompat.getInsetsController(window, window.decorView)
+          controller.isAppearanceLightStatusBars = isLight
+          controller.isAppearanceLightNavigationBars = isLight
+        } catch (_: Throwable) {
+        }
+      }
+    }
+
+    @JavascriptInterface
     fun installApk(apkPath: String): String {
       return try {
         val updatesDir = File(cacheDir, "updates").canonicalFile

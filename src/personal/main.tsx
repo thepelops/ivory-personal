@@ -6,6 +6,9 @@ import '../components/Notebook/notebook.css';
 import '../components/Pdf/pdf-study.css';
 import './personal.css';
 import { PersonalApp } from './PersonalApp';
+import { initThemeModeListener } from '../utils/themeMode';
+
+initThemeModeListener();
 
 try {
   const bridge = (window as unknown as { __IVORY_ANDROID__?: { getSafeInsets?: () => string } }).__IVORY_ANDROID__;

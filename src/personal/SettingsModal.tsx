@@ -18,6 +18,7 @@ import type { AppSettings } from '../types/note';
 import type { CurrencyCode, FxRatesCache, PaymentPreferences } from '../types/payment';
 import { getFontOption } from '../utils/fonts';
 import { setRecordStudyTime, useStudyStats } from '../utils/studyStats';
+import { getThemePreference, setThemePreference, type ThemePreference } from '../utils/themeMode';
 import {
   checkAppUpdate,
   downloadAndInstallUpdate,
@@ -33,11 +34,11 @@ const FontPicker = lazy(() => import('../components/FontPicker').then(m => ({ de
 export type SettingsTab = 'window' | 'editor' | 'canvas' | 'storage' | 'payments';
 
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string; Icon: typeof Monitor; desc: string }[] = [
-  { id: 'window', label: 'Genel & Pencere', Icon: Monitor, desc: 'Pencere, kayıt ve ses tercihleri' },
-  { id: 'editor', label: 'Editör & Görünüm', Icon: Type, desc: 'Yazı alanı ve varsayılan yazı tipi' },
-  { id: 'canvas', label: 'Tuval & Kalem', Icon: PenTool, desc: 'Kılavuz, dokunma ve kalem davranışı' },
-  { id: 'storage', label: 'Depolama & Eşitleme', Icon: HardDrive, desc: 'Klasör, yedek, bakım ve yerel Wi-Fi' },
-  { id: 'payments', label: 'Ödemeler & Kurlar', Icon: CreditCard, desc: 'Para birimi, bildirim ve döviz kurları' },
+  { id: 'window', label: 'Genel', Icon: Monitor, desc: 'Temel tercihler ve güncellemeler' },
+  { id: 'editor', label: 'Editör', Icon: Type, desc: 'Yazı alanı ve yazı tipi' },
+  { id: 'canvas', label: 'Tuval', Icon: PenTool, desc: 'Çizim ve kalem ayarları' },
+  { id: 'storage', label: 'Depolama', Icon: HardDrive, desc: 'Yedekleme ve cihaz eşitleme' },
+  { id: 'payments', label: 'Ödemeler', Icon: CreditCard, desc: 'Para birimi ve hatırlatmalar' },
 ];
 
 const FX_SOURCE_LABELS: Record<FxRatesCache['source'], string> = {
@@ -183,6 +184,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const studyStats = useStudyStats();
+  const [themePref, setThemePrefState] = useState<ThemePreference>(() => getThemePreference());
   const isCoarsePointer =
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState<boolean>(() => getAutoCheckUpdates());
@@ -243,7 +245,7 @@ export function SettingsModal({
   return (
     <PersonalDialog
       title="Ayarlar"
-      subtitle="Ivory Personal çalışma alanı tercihleri"
+      subtitle="Uygulama tercihleri"
       icon={<Settings size={17} />}
       size="xl"
       bodyClassName="is-flush"
@@ -282,6 +284,30 @@ export function SettingsModal({
 
             {tab === 'window' && (
               <>
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Görünüm</span>
+                  <div className="personal-theme-segment" role="group" aria-label="Tema seçimi">
+                    {([
+                      { id: 'system', label: 'Sistem' },
+                      { id: 'light', label: 'Açık' },
+                      { id: 'dark', label: 'Koyu' },
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={themePref === opt.id}
+                        className={themePref === opt.id ? 'is-active' : undefined}
+                        onClick={() => {
+                          setThemePrefState(opt.id);
+                          setThemePreference(opt.id);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {isDesktopWindow && (
                   <div className="personal-settings-section">
                     <span className="personal-settings-group-label">Pencere</span>
@@ -317,12 +343,8 @@ export function SettingsModal({
                   <div className="personal-setting-rows">
                     <label className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
-                        <strong>Otomatik kayıt sıklığı</strong>
-                        <small>
-                          {isCoarsePointer
-                            ? 'Değişiklikler arka planda sessizce kaydedilir.'
-                            : 'Değişiklikler arka planda sessizce kaydedilir. İstediğin an Ctrl+S ile kaydedebilirsin.'}
-                        </small>
+                        <strong>Otomatik kayıt</strong>
+                        <small>{isCoarsePointer ? 'Değişiklikler kendiliğinden kaydedilir.' : 'İstediğin an Ctrl+S ile de kaydedebilirsin.'}</small>
                       </span>
                       <select
                         aria-label="Otomatik kayıt sıklığı"
@@ -330,15 +352,15 @@ export function SettingsModal({
                         onChange={e => onUpdateAutoSaveMinutes(Number(e.target.value))}
                       >
                         <option value={2}>2 dakika</option>
-                        <option value={5}>5 dakika (Varsayılan)</option>
+                        <option value={5}>5 dakika</option>
                         <option value={10}>10 dakika</option>
                         <option value={15}>15 dakika</option>
                       </select>
                     </label>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
-                        <strong>Çalışma sürelerimi hatırla</strong>
-                        <small>Odaklanma ve Pomodoro dakikalarını Profil haftalık grafiğinde biriktirir.</small>
+                        <strong>Çalışma süremi takip et</strong>
+                        <small>Haftalık odak süresini Profil’de gösterir.</small>
                       </span>
                       <SharpSwitch
                         checked={studyStats.recordStudyTime}
@@ -349,7 +371,7 @@ export function SettingsModal({
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
                         <strong>Arayüz sesleri</strong>
-                        <small>Sayfa çevirme ve düğme tık sesleri. Kapalıyken uygulama boştayken sıfır ses akışı tutar.</small>
+                        <small>Sayfa çevirme ve dokunma sesleri.</small>
                       </span>
                       <SharpSwitch
                         checked={Boolean(settings.uiSoundsEnabled)}
@@ -366,7 +388,7 @@ export function SettingsModal({
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
                         <strong>Otomatik güncelleme kontrolü</strong>
-                        <small>Açılışta thepelops/ivory-personal üzerinden yeni sürüm kontrol edilir (SHA-256 doğrulamalı).</small>
+                        <small>Yeni sürüm varsa açılışta haber verir.</small>
                       </span>
                       <SharpSwitch
                         checked={autoCheckUpdates}
@@ -381,7 +403,7 @@ export function SettingsModal({
                       <span className="personal-setting-copy">
                         <strong>Sürüm durumu</strong>
                         <small style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.1' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
+                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.2' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
                         </small>
                       </span>
                       <div className="personal-settings-actions" style={{ marginTop: 0 }}>
@@ -429,7 +451,7 @@ export function SettingsModal({
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
                         <strong>Geniş yazı alanı</strong>
-                        <small>Metin sütununu daha geniş tutar. Araç çubuğu bu ayardan bağımsız olarak her zaman tam genişliktedir.</small>
+                        <small>Notları ekranda daha geniş gösterir.</small>
                       </span>
                       <SharpSwitch
                         checked={settings.fullWidthEditor}
@@ -462,8 +484,8 @@ export function SettingsModal({
                 <div className="personal-setting-rows">
                   <label className="personal-setting-row is-range-row">
                     <span className="personal-setting-copy">
-                      <strong>Kılavuz saydamlığı</strong>
-                      <small>Tuval üzerindeki nokta, çizgi ve kare ızgaranın görünürlük oranı.</small>
+                      <strong>Izgara görünürlüğü</strong>
+                      <small>Nokta ve çizgilerin koyuluğu.</small>
                     </span>
                     <div className="personal-settings-range">
                       <input
@@ -485,8 +507,8 @@ export function SettingsModal({
 
                   <div className="personal-setting-row">
                     <span className="personal-setting-copy">
-                      <strong>Avuç reddi (Yalnızca kalemle çiz)</strong>
-                      <small>Tablet ve dokunmatik ekranlarda parmak temasını çizim olarak algılamaz.</small>
+                      <strong>Sadece kalemle çiz</strong>
+                      <small>Avuç içi dokunmalarını yok sayar.</small>
                     </span>
                     <SharpSwitch
                       checked={stylusOnly}
@@ -500,8 +522,8 @@ export function SettingsModal({
 
                   <div className="personal-setting-row">
                     <span className="personal-setting-copy">
-                      <strong>Parmakla tuvali kaydır</strong>
-                      <small>Dokunmatik cihazlarda tek parmakla serbestçe gezinmeyi sağlar.</small>
+                      <strong>Parmakla kaydır</strong>
+                      <small>Tek parmakla tuvalde gezinmeni sağlar.</small>
                     </span>
                     <SharpSwitch
                       checked={fingerPan}
@@ -515,8 +537,8 @@ export function SettingsModal({
 
                   <div className="personal-setting-row">
                     <span className="personal-setting-copy">
-                      <strong>Kalemle çizgi ve şekil düzeltme</strong>
-                      <small>Çizgiyi sonunda kısa süre bekleterek düzgün geometriye dönüştürür.</small>
+                      <strong>Şekil düzeltme</strong>
+                      <small>Bekletilen çizgileri düzgün şekle çevirir.</small>
                     </span>
                     <SharpSwitch
                       checked={shapeAssist}
@@ -530,8 +552,8 @@ export function SettingsModal({
 
                   <div className="personal-setting-row">
                     <span className="personal-setting-copy">
-                      <strong>Kalem basınç hassasiyeti</strong>
-                      <small>Stylus basıncına göre çizgi kalınlığı ve koyuluğunu dinamik ayarlar.</small>
+                      <strong>Basınç hassasiyeti</strong>
+                      <small>Kalem baskısına göre çizgi kalınlığı değişir.</small>
                     </span>
                     <SharpSwitch
                       checked={penPressure}
@@ -549,33 +571,25 @@ export function SettingsModal({
             {tab === 'storage' && (
               <>
                 <div className="personal-settings-section">
-                  <span className="personal-settings-group-label">Çalışma Alanı</span>
-                  <div className="personal-settings-info-box">
-                    <strong>{workspaceName}</strong>
-                    <p>
-                      {isInternalVault
-                        ? 'Cihaz kasası aktif. Tüm verilerin uygulama içi güvenli alanda otomatik olarak saklanır.'
-                        : folderName || 'Klasör bağlı değil. Verilerin yalnızca bu cihazın uygulama deposunda.'}
-                    </p>
-                  </div>
+                  <span className="personal-settings-group-label">Yedekleme</span>
                   <div className="personal-settings-actions">
-                    <button type="button" disabled={busy} onClick={onAttachFolder}><FolderOpen size={14} />Klasör bağla</button>
-                    <button type="button" disabled={busy} onClick={onOpenFolder}>Başka klasör aç</button>
-                    {hasExternalFolder && (
-                      <button type="button" className="personal-btn-danger" disabled={busy} onClick={onDetachFolder}>
-                        Bağlantıyı kes
-                      </button>
-                    )}
+                    <button type="button" className="personal-btn-primary" disabled={busy} onClick={onBackupDownload}>
+                      <Download size={14} />
+                      Yedek Al
+                    </button>
+                    <button type="button" disabled={busy} onClick={onRestoreBackup}>
+                      Yedek Yükle
+                    </button>
                   </div>
                 </div>
 
                 <div className="personal-settings-section">
-                  <span className="personal-settings-group-label">Yerel Wi-Fi Eşitleme</span>
+                  <span className="personal-settings-group-label">Cihazları Eşitle</span>
                   <div className="personal-setting-rows">
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
-                        <strong>Otomatik yerel eşitleme</strong>
-                        <small>Aynı ağdaki eşleşmiş cihazlarla değişiklikleri arka planda eşitler.</small>
+                        <strong>Otomatik eşitle</strong>
+                        <small>Aynı Wi-Fi’daki cihazlarınla eşitler.</small>
                       </span>
                       <SharpSwitch
                         checked={lanAutoSync}
@@ -587,38 +601,41 @@ export function SettingsModal({
                   <div className="personal-settings-actions">
                     <button type="button" onClick={onOpenLanSync}>
                       <Wifi size={14} />
-                      Yerel Wi-Fi Eşitlemeyi Aç
+                      Cihazları Eşitle
                     </button>
                   </div>
                 </div>
 
-                <div className="personal-settings-section">
-                  <span className="personal-settings-group-label">Yedek ve Bakım</span>
-                  <div className="personal-settings-actions">
-                    <button type="button" className="personal-btn-primary" disabled={busy} onClick={onBackupDownload}>
-                      <Download size={14} />
-                      Tam cihaz yedeği al
-                    </button>
-                    <button type="button" disabled={busy} onClick={onRestoreBackup}>Yedeği yeni alana aç</button>
-                    <button type="button" disabled={busy} onClick={onImportLegacy}>
-                      <Upload size={14} />
-                      Eski veriyi aktar
-                    </button>
-                    <button type="button" disabled={busy} onClick={onOptimizeNotes}>
-                      <Sparkles size={14} />
-                      Notları Optimize Et
-                    </button>
-                  </div>
-                  {optimizeSummary && (
-                    <div className="personal-alert is-success" role="status" style={{ marginTop: 10 }}>
-                      <span>{optimizeSummary}</span>
+                <details className="personal-advanced-details">
+                  <summary>Gelişmiş seçenekler</summary>
+                  <div className="personal-advanced-details-body">
+                    <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      {workspaceName} · {isInternalVault ? 'Verilerin bu cihazda saklanıyor.' : folderName || 'Bu cihazda saklanıyor.'}
+                    </p>
+                    <div className="personal-settings-actions">
+                      <button type="button" disabled={busy} onClick={onAttachFolder}><FolderOpen size={14} />Klasör bağla</button>
+                      <button type="button" disabled={busy} onClick={onOpenFolder}>Başka klasör aç</button>
+                      {hasExternalFolder && (
+                        <button type="button" className="personal-btn-danger" disabled={busy} onClick={onDetachFolder}>
+                          Bağlantıyı kes
+                        </button>
+                      )}
+                      <button type="button" disabled={busy} onClick={onImportLegacy}>
+                        <Upload size={14} />
+                        Eski veriyi aktar
+                      </button>
+                      <button type="button" disabled={busy} onClick={onOptimizeNotes}>
+                        <Sparkles size={14} />
+                        Önbelleği Temizle
+                      </button>
                     </div>
-                  )}
-                  <div className="personal-optimize-hint">
-                    <p><strong>Temizlenenler:</strong> Sahipsiz PDF önizleme önbellekleri, boş çizimler ve eski taslak kopyaları.</p>
-                    <p className="personal-optimize-safe"><strong>Korunanlar:</strong> Notların, çizimlerin, PDF dosyaların, kilitli notların ve eşitleme geçmişin.</p>
+                    {optimizeSummary && (
+                      <div className="personal-alert is-success" role="status">
+                        <span>{optimizeSummary}</span>
+                      </div>
+                    )}
                   </div>
-                </div>
+                </details>
               </>
             )}
 
@@ -629,8 +646,8 @@ export function SettingsModal({
                   <div className="personal-setting-rows">
                     <label className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
-                        <strong>Varsayılan para birimi</strong>
-                        <small>Toplam aylık yük ve özet grafikler bu birime çevrilerek gösterilir.</small>
+                        <strong>Para birimi</strong>
+                        <small>Toplam tutarlar bu birimde görünür.</small>
                       </span>
                       <select
                         aria-label="Varsayılan para birimi"
@@ -645,8 +662,8 @@ export function SettingsModal({
                     </label>
                     <label className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
-                        <strong>Varsayılan hatırlatma günü</strong>
-                        <small>Yeni aboneliklerde ödeme tarihinden kaç gün önce uyarı verileceğini belirler.</small>
+                        <strong>Hatırlatma zamanı</strong>
+                        <small>Ödeme gününden kaç gün önce hatırlatılsın?</small>
                       </span>
                       <select
                         aria-label="Varsayılan hatırlatma günü"
@@ -661,8 +678,8 @@ export function SettingsModal({
                     </label>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
-                        <strong>Mobil ödeme bildirimleri</strong>
-                        <small>Telefon/tablette yaklaşan ödemeleri bildirir. Masaüstünde gereksiz ses olmaması için otomatik bildirim kapalı tutulur.</small>
+                        <strong>Ödeme bildirimleri</strong>
+                        <small>Yaklaşan ödemeleri telefonda bildirir.</small>
                       </span>
                       <SharpSwitch
                         checked={paymentPrefs.notificationsEnabled}
@@ -675,8 +692,8 @@ export function SettingsModal({
                     </div>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
-                        <strong>Site adından otomatik logo çek</strong>
-                        <small>Yeni abonelik eklerken alan adı simgesini yerel kasaya indirir.</small>
+                        <strong>Marka simgeleri</strong>
+                        <small>Abonelik eklerken simgeyi otomatik bulur.</small>
                       </span>
                       <SharpSwitch
                         checked={paymentPrefs.autoFetchLogos}
@@ -686,8 +703,8 @@ export function SettingsModal({
                     </div>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
-                        <strong>Otomatik döviz kuru güncelle</strong>
-                        <small>Uygulama açıldığında USD, EUR ve GBP kurlarını arka planda günceller.</small>
+                        <strong>Otomatik döviz kuru</strong>
+                        <small>Güncel USD, EUR ve GBP kurlarını çeker.</small>
                       </span>
                       <SharpSwitch
                         checked={paymentPrefs.autoFetchFxRates}

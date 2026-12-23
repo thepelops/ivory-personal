@@ -12,7 +12,7 @@ import { focusAudio } from '../utils/focusAudio';
 import { recordFocusAudioMinutes } from '../utils/studyStats';
 import { computeMonthlyBurden, findLatestCyclePaymentEntry, formatMinor, getHomeAlertPlans, getPlanUrgency, recordPlanPayment, rollbackPlanPayment, todayIso } from '../utils/paymentCore';
 import { DEFAULT_FX_RATES, loadFxRates, refreshFxRatesIfNeeded, saveFxRates } from '../utils/fxRates';
-import { checkAppUpdate, getAutoCheckUpdates, isTauriRuntime, type UpdateCheckResult } from '../utils/appUpdater';
+import { checkAppUpdate, downloadAndInstallUpdate, getAutoCheckUpdates, isTauriRuntime, type UpdateCheckResult } from '../utils/appUpdater';
 import { checkAndSendPaymentNotifications, loadPaymentPreferences, requestPaymentNotificationPermission, savePaymentPreferences, sendTestPaymentNotification } from '../utils/paymentNotifications';
 import { parseIvoryAssistantExport } from '../utils/importIvoryAssistant';
 import { makePage, updatePages } from '../components/Notebook/notebookModel';
@@ -208,6 +208,31 @@ export function PersonalApp() {
   const [report, setReport] = useState('');
   const [mobileTopMenuOpen, setMobileTopMenuOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+  const [updateDialogDismissed, setUpdateDialogDismissed] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateInstallMsg, setUpdateInstallMsg] = useState('');
+
+  const handleDirectUpdateInstall = async () => {
+    if (!availableUpdate) return;
+    setUpdateInstalling(true);
+    setUpdateInstallMsg('Güncelleme indiriliyor…');
+    try {
+      const res = await downloadAndInstallUpdate(availableUpdate);
+      if (res.ok) {
+        setUpdateInstallMsg(
+          /Android/i.test(navigator.userAgent)
+            ? 'Kurulum ekranı açıldı. Onaylayarak güncelleyebilirsin.'
+            : `İndirildi: ${res.downloadedPath || ''}`
+        );
+      } else {
+        setUpdateInstallMsg(res.error || 'Güncelleme başlatılamadı.');
+      }
+    } catch (e) {
+      setUpdateInstallMsg(e instanceof Error ? e.message : 'Güncelleme indirilemedi.');
+    } finally {
+      setUpdateInstalling(false);
+    }
+  };
 
   useEffect(() => {
     if (!mobileTopMenuOpen) return;
@@ -1754,41 +1779,19 @@ export function PersonalApp() {
         </button>
       )}
       {ws.error && <div className="personal-notice" role="alert"><span>{ws.error}</span><button aria-label="Uyarıyı kapat" onClick={() => ws.setError('')}><X size={16} /></button></div>}
-      {availableUpdate && (
-        <div className="personal-notice" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span>Yeni sürüm hazır: <strong>v{availableUpdate.latestVersion}</strong></span>
-          <button
-            type="button"
-            className="personal-btn-primary"
-            style={{ minHeight: 30, padding: '4px 10px', fontSize: 11.5 }}
-            onClick={() => {
-              setNavOpen(false);
-              setSettingsTab('window');
-              setSettingsOpen(true);
-            }}
-          >
-            Güncelle
-          </button>
-          <button type="button" aria-label="Güncelleme bildirimini kapat" onClick={() => setAvailableUpdate(null)}><X size={16} /></button>
-        </div>
-      )}
       {report && <div className="personal-notice"><span>{report}</span><button aria-label="Aktarım raporunu kapat" onClick={() => setReport('')}><X size={16} /></button></div>}
       {conflicts.length > 0 && <div className="personal-conflict-bar">{conflicts.length} kayıtta farklı sürümler var.<button onClick={() => setConflictId(conflicts[0][0])}>Sürümleri incele</button></div>}
       <Suspense fallback={<div className="personal-opening" role="status">Çalışma açılıyor…</div>}>
-      {navigating ? <div className='personal-opening' role='status'>Çalışma açılıyor…</div> : view === 'home' ? (() => {
+      {navigating ? <div className='personal-opening' role='status'>Açılıyor…</div> : view === 'home' ? (() => {
         const sortedLive = [...live].sort((a, b) => b.updatedAt - a.updatedAt);
-        const heroItem = sortedLive[0] || null;
-        const recentItems = sortedLive.slice(heroItem ? 1 : 0, 13);
+        const recentItems = sortedLive.slice(0, 14);
         return (
           <div className="personal-home">
             <header className="personal-home-header">
-              <div className="personal-home-accent" aria-hidden="true" />
               <div className="personal-home-meta">
                 <span>{HOME_DATE_FMT.format(today)}</span>
-                <span className="personal-home-stats">{docCount} not · {pdfNotes.length} PDF · {canvasCount} tuval{activePaymentPlansCount > 0 ? ` · Aylık ${formatMinor(monthlyBurdenMinor, paymentPrefs.defaultCurrency)}` : ''}</span>
               </div>
               <h1>{getHomeGreeting(today)}.</h1>
-              <div className="personal-home-intro">Düşün. Kaydet. Kaldığın yerden devam et.</div>
             </header>
 
             <div className="personal-quick-create">
@@ -1810,46 +1813,17 @@ export function PersonalApp() {
               onOpenPayments={() => protect(selectView('payments'))}
             />
 
-            {heroItem && (
-              <section className="personal-home-continue" aria-label="Kaldığın yerden devam et">
-                <div className="personal-section-heading">
-                  <h2>Kaldığın yerden devam et</h2>
-                  <span>{formatRelativeDate(heroItem.updatedAt)}</span>
-                </div>
-                <button type="button" className="personal-continue-card" onClick={() => protect(select(heroItem.id))}>
-                  <span className="personal-continue-icon">
-                    {heroItem.kind === 'notebook' ? <BookOpen size={18} /> : heroItem.kind === 'pdf' ? <FileUp size={18} /> : heroItem.mode === 'canvas' ? <PenTool size={18} /> : <FileText size={18} />}
-                  </span>
-                  <span className="personal-continue-body">
-                    <strong>{heroItem.title || 'Başlıksız not'}</strong>
-                    <small>
-                      {heroItem.isLocked
-                        ? 'Şifreli not'
-                        : heroItem.kind === 'pdf'
-                          ? `PDF · Sayfa ${heroItem.pdfLastPage || 1}`
-                          : heroItem.kind === 'notebook'
-                            ? 'Defter'
-                            : heroItem.mode === 'canvas'
-                              ? `Tuval · ${(heroItem.canvasElements?.length || 0)} öğe`
-                              : heroItem.content.replace(/[#*`[\]]/g, '').trim().slice(0, 110) || 'Boş not — yazmaya devam et'}
-                    </small>
-                  </span>
-                  <ArrowUpRight size={17} className="personal-continue-arrow" />
-                </button>
-              </section>
-            )}
-
-            <div className="personal-section-heading"><h2>Son çalışmalar</h2><span>{live.length} çalışma</span></div>
+            <div className="personal-section-heading"><h2>Son çalışmalar</h2><span>{live.length}</span></div>
             {live.length ? (
               <div className="personal-recent">
-                {(recentItems.length ? recentItems : sortedLive.slice(0, 1)).map(n => {
+                {recentItems.map(n => {
                   const kindLabel = n.kind === 'notebook' ? 'Defter' : n.kind === 'pdf' ? 'PDF' : n.mode === 'canvas' ? 'Tuval' : 'Not';
                   return (
                     <button key={n.id} type="button" onClick={() => protect(select(n.id))}>
                       {n.kind === 'notebook' ? <BookOpen /> : n.kind === 'pdf' ? <FileUp /> : n.mode === 'canvas' ? <PenTool /> : <FileText />}
                       <span>
-                        <strong>{n.title || 'Başlıksız not'}</strong>
-                        <small>{kindLabel}{n.isLocked ? ' · kilitli' : ''} <em className="personal-recent-inline-date">· {formatRelativeDate(n.updatedAt)}</em></small>
+                        <strong>{n.title || 'Başlıksız'}</strong>
+                        <small>{kindLabel}{n.isLocked ? ' · Kilitli' : ''} <em className="personal-recent-inline-date">· {formatRelativeDate(n.updatedAt)}</em></small>
                       </span>
                       <time>{formatRelativeDate(n.updatedAt)}</time>
                       <ChevronRight size={16} />
@@ -1858,9 +1832,8 @@ export function PersonalApp() {
                 })}
               </div>
             ) : (
-              <div className="personal-empty"><span className="personal-empty-symbol" aria-hidden="true">[ ]</span><h2>Henüz bir çalışma yok.</h2><p>İlk notunu yaz veya mevcut notlarını buraya aktar.</p><button onClick={() => importInput.current?.click()}><Upload size={15} />Eski veriyi aktar</button></div>
+              <div className="personal-empty"><span className="personal-empty-symbol" aria-hidden="true">·</span><h2>Henüz bir şey yok</h2><p>İlk notunu veya tuvalini oluşturarak başlayabilirsin.</p><button onClick={() => requestCreateWithFolder('document')}><Plus size={15} />Yeni not</button></div>
             )}
-            <div className="personal-home-storage"><FolderOpen size={18} /><div><strong>{isInternalVault ? 'Cihaz kasası aktif.' : ws.engine.folderName ? 'Dosya klasörün bağlı.' : 'Bu çalışma alanı cihazda saklanıyor.'}</strong><p>{isInternalVault ? 'Notların ve PDF’lerin uygulama içi güvenli kasada otomatik olarak saklanır.' : ws.engine.folderName ? 'Dosyaların başka cihaza aktarımını Syncthing yönetir.' : 'Bilgisayar ve telefon arasında kullanmak için ortak klasör bağla.'}</p></div><button onClick={() => { setSettingsTab('storage'); setSettingsOpen(true); }}>Depolama<ArrowUpRight size={14} /></button></div>
           </div>
         );
       })()
@@ -2022,6 +1995,45 @@ export function PersonalApp() {
     )}
     {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={() => protect(selectView('graph'))} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
     {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
+    {availableUpdate && !updateDialogDismissed && (
+      <PersonalDialog
+        title="Yeni Güncelleme Hazır"
+        subtitle={`Sürüm v${availableUpdate.latestVersion}`}
+        icon={<Download size={17} />}
+        size="sm"
+        onClose={() => setUpdateDialogDismissed(true)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            {availableUpdate.notes || 'Yeni iyileştirmeler ve hata düzeltmeleri içeren bir güncelleme hazır.'}
+          </p>
+          {updateInstallMsg && (
+            <div className="personal-alert" role="status">
+              <span>{updateInstallMsg}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
+            <button
+              type="button"
+              className="personal-btn-secondary"
+              disabled={updateInstalling}
+              onClick={() => setUpdateDialogDismissed(true)}
+            >
+              Daha Sonra
+            </button>
+            <button
+              type="button"
+              className="personal-btn-primary"
+              disabled={updateInstalling || !availableUpdate.downloadUrl}
+              onClick={() => void handleDirectUpdateInstall()}
+            >
+              <Download size={15} />
+              <span>{updateInstalling ? 'İndiriliyor…' : 'Şimdi Güncelle'}</span>
+            </button>
+          </div>
+        </div>
+      </PersonalDialog>
+    )}
     {settingsOpen && (
       <SettingsModal
         initialTab={settingsTab}

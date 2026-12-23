@@ -310,7 +310,7 @@ test('full device backup and restore preserves payment plans and payment entries
   await settingsDialog.getByRole('tab', { name: /Depolama/ }).click();
 
   const downloadPromise = page.waitForEvent('download');
-  await settingsDialog.getByRole('button', { name: 'Tam cihaz yedeği al' }).click();
+  await settingsDialog.getByRole('button', { name: 'Yedek Al' }).click();
   const download = await downloadPromise;
   const backupPath = await download.path();
   expect(backupPath).toBeTruthy();
@@ -401,11 +401,11 @@ test('window settings tabs, manual save toast auto-hide, profile SVG chart, and 
   await page.getByRole('button', { name: 'Pencere ayarları' }).click();
   const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' });
   await expect(settingsDialog).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Genel & Pencere' })).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Editör & Görünüm' })).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Tuval & Kalem' })).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Depolama & Eşitleme' })).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Ödemeler & Kurlar' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Genel' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Editör' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Tuval' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Depolama' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Ödemeler' })).toBeVisible();
   await settingsDialog.getByRole('button', { name: 'Pencereyi kapat' }).click();
   await expect(settingsDialog).toBeHidden();
 
