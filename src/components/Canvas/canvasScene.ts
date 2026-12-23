@@ -1810,46 +1810,116 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
         ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.fillStyle = options.background; ctx.fillRect(0, 0, options.width, options.height);
         const gridAlpha = Math.max(0.06, Math.min(1, options.gridOpacity ?? 0.34));
+        const zoom = Math.max(0.01, v.zoom);
+        const WORLD_STEP = 28;
+        const screenStep = WORLD_STEP * zoom;
+        const wLeft = -v.panX / zoom;
+        const wRight = (options.width - v.panX) / zoom;
+        const wTop = -v.panY / zoom;
+        const wBottom = (options.height - v.panY) / zoom;
+        const MAX_LINES = 240;
+
         if (options.paper === 'dots' || !options.paper) {
-          let spacing = 28 * Math.max(0.01, v.zoom);
-          while (spacing < 12) spacing *= 2;
-          const tilePx = Math.max(12, Math.round(spacing * dpr));
-          const effectiveSpacing = tilePx / dpr;
-          const wrap = (value: number) => ((value % effectiveSpacing) + effectiveSpacing) % effectiveSpacing;
           const dotColor = options.gridColor || 'rgba(127,127,127,.36)';
-          const pattern = getDotGridPattern(ctx, tilePx, dpr, dotColor);
-          if (pattern) {
-            ctx.globalAlpha = gridAlpha;
-            const ox = wrap(v.panX) - effectiveSpacing * 0.5;
-            const oy = wrap(v.panY) - effectiveSpacing * 0.5;
-            if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
-              pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(1 / dpr, 1 / dpr));
-              ctx.fillStyle = pattern;
-              ctx.fillRect(0, 0, options.width, options.height);
-            } else {
-              ctx.save();
-              ctx.translate(ox, oy);
-              ctx.scale(1 / dpr, 1 / dpr);
-              ctx.fillStyle = pattern;
-              ctx.fillRect(-ox * dpr, -oy * dpr, (options.width - ox) * dpr, (options.height - oy) * dpr);
-              ctx.restore();
+          ctx.fillStyle = dotColor;
+          // Draw minor dots locked strictly to world coordinates (0, 0) so they scale identically to ink.
+          if (screenStep >= 6) {
+            const fade = Math.min(1, Math.max(0, (screenStep - 6) / 8));
+            const startX = Math.floor(wLeft / WORLD_STEP) * WORLD_STEP;
+            const startY = Math.floor(wTop / WORLD_STEP) * WORLD_STEP;
+            const cols = (wRight - startX) / WORLD_STEP;
+            const rows = (wBottom - startY) / WORLD_STEP;
+            if (cols * rows <= 12000) {
+              const r = Math.max(0.65, Math.min(2.6, 1.15 * Math.sqrt(Math.max(0.2, zoom))));
+              ctx.globalAlpha = gridAlpha * fade;
+              ctx.beginPath();
+              for (let wx = startX; wx <= wRight + WORLD_STEP; wx += WORLD_STEP) {
+                const sx = wx * zoom + v.panX;
+                for (let wy = startY; wy <= wBottom + WORLD_STEP; wy += WORLD_STEP) {
+                  const sy = wy * zoom + v.panY;
+                  ctx.rect(sx - r, sy - r, r * 2, r * 2);
+                }
+              }
+              ctx.fill();
             }
           }
-        } else if (options.paper === 'ruled' || options.paper === 'grid') {
-          let spacing = 28 * Math.max(0.01, v.zoom);
-          while (spacing < 12) spacing *= 2;
-          const wrap = (value: number) => ((value % spacing) + spacing) % spacing;
-          const snap = (coord: number) => (Math.round(coord * dpr) + 0.5) / dpr;
-          ctx.globalAlpha = gridAlpha;
-          ctx.strokeStyle = options.gridColor || 'rgba(127,127,127,.34)';
-          ctx.lineWidth = Math.max(1 / dpr, 0.85);
-          ctx.beginPath();
-          const firstX = wrap(v.panX), firstY = wrap(v.panY);
-          if (options.paper === 'grid') {
-            for (let x = firstX; x < options.width; x += spacing) { const sx = snap(x); ctx.moveTo(sx, 0); ctx.lineTo(sx, options.height); }
+          // Gently fade in 4x major world dots when zoomed far out so spatial scale never jumps or disappears.
+          const majorStep = WORLD_STEP * 4;
+          const majorScreenStep = majorStep * zoom;
+          if (screenStep < 12 && majorScreenStep >= 6) {
+            const majorFade = Math.min(1, Math.max(0, (12 - screenStep) / 6)) * Math.min(1, Math.max(0, (majorScreenStep - 6) / 6));
+            const startX = Math.floor(wLeft / majorStep) * majorStep;
+            const startY = Math.floor(wTop / majorStep) * majorStep;
+            const r = Math.max(0.9, Math.min(2.0, 1.3));
+            ctx.globalAlpha = gridAlpha * majorFade * 0.75;
+            ctx.beginPath();
+            for (let wx = startX; wx <= wRight + majorStep; wx += majorStep) {
+              const sx = wx * zoom + v.panX;
+              for (let wy = startY; wy <= wBottom + majorStep; wy += majorStep) {
+                const sy = wy * zoom + v.panY;
+                ctx.rect(sx - r, sy - r, r * 2, r * 2);
+              }
+            }
+            ctx.fill();
           }
-          for (let y = firstY; y < options.height; y += spacing) { const sy = snap(y); ctx.moveTo(0, sy); ctx.lineTo(options.width, sy); }
-          ctx.stroke();
+        } else if (options.paper === 'ruled' || options.paper === 'grid') {
+          const snap = (coord: number) => (Math.round(coord * dpr) + 0.5) / dpr;
+          const lineColor = options.gridColor || 'rgba(127,127,127,.34)';
+          const scaledLineW = Math.max(0.75 / dpr, Math.min(2.2, 0.9 * Math.sqrt(Math.max(0.35, zoom))));
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = scaledLineW;
+
+          if (screenStep >= 5) {
+            const fade = Math.min(1, Math.max(0, (screenStep - 5) / 7));
+            const startX = Math.floor(wLeft / WORLD_STEP) * WORLD_STEP;
+            const startY = Math.floor(wTop / WORLD_STEP) * WORLD_STEP;
+            const xCount = Math.ceil((wRight - startX) / WORLD_STEP);
+            const yCount = Math.ceil((wBottom - startY) / WORLD_STEP);
+            ctx.globalAlpha = gridAlpha * fade;
+            ctx.beginPath();
+            if (options.paper === 'grid' && xCount <= MAX_LINES) {
+              for (let wx = startX; wx <= wRight + WORLD_STEP; wx += WORLD_STEP) {
+                const sx = snap(wx * zoom + v.panX);
+                ctx.moveTo(sx, 0);
+                ctx.lineTo(sx, options.height);
+              }
+            }
+            if (yCount <= MAX_LINES) {
+              for (let wy = startY; wy <= wBottom + WORLD_STEP; wy += WORLD_STEP) {
+                const sy = snap(wy * zoom + v.panY);
+                ctx.moveTo(0, sy);
+                ctx.lineTo(options.width, sy);
+              }
+            }
+            ctx.stroke();
+          }
+
+          const majorStep = WORLD_STEP * 4;
+          const majorScreenStep = majorStep * zoom;
+          if (screenStep < 10 && majorScreenStep >= 5) {
+            const majorFade = Math.min(1, Math.max(0, (10 - screenStep) / 5)) * Math.min(1, Math.max(0, (majorScreenStep - 5) / 6));
+            const startX = Math.floor(wLeft / majorStep) * majorStep;
+            const startY = Math.floor(wTop / majorStep) * majorStep;
+            const xCount = Math.ceil((wRight - startX) / majorStep);
+            const yCount = Math.ceil((wBottom - startY) / majorStep);
+            ctx.globalAlpha = gridAlpha * majorFade * 0.72;
+            ctx.beginPath();
+            if (options.paper === 'grid' && xCount <= MAX_LINES) {
+              for (let wx = startX; wx <= wRight + majorStep; wx += majorStep) {
+                const sx = snap(wx * zoom + v.panX);
+                ctx.moveTo(sx, 0);
+                ctx.lineTo(sx, options.height);
+              }
+            }
+            if (yCount <= MAX_LINES) {
+              for (let wy = startY; wy <= wBottom + majorStep; wy += majorStep) {
+                const sy = snap(wy * zoom + v.panY);
+                ctx.moveTo(0, sy);
+                ctx.lineTo(options.width, sy);
+              }
+            }
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }

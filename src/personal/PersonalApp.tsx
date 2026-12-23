@@ -156,7 +156,7 @@ function parseRateInput(raw: string): number | null {
 }
 function makeNote(mode: Note['mode'] = 'document', title = '', font: Note['font'] = 'mono'): Note {
   const now = Date.now();
-  return { id: crypto.randomUUID(), title, content: '', mode, font, tags: [], isFavorite: false, isPinned: false, isLocked: false, createdAt: now, updatedAt: now, ...(mode === 'canvas' ? { canvasElements: [], canvasPaper: 'dots', canvasBackgroundColor: '#121212', canvasRuleColor: '#343434' } : {}) };
+  return { id: crypto.randomUUID(), title, content: '', mode, font, tags: [], isFavorite: false, isPinned: false, isLocked: false, createdAt: now, updatedAt: now, ...(mode === 'canvas' ? { canvasElements: [], canvasPaper: 'dots' } : {}) };
 }
 async function downloadBackup(data: unknown) {
   const date = new Date();

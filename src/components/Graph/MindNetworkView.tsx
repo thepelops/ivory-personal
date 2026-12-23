@@ -94,6 +94,17 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   const [hoveredNode, setHoveredNode] = useState<GraphNode | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [connectionTab, setConnectionTab] = useState<'incoming' | 'outgoing'>('incoming');
+  const [resolvedColorMode, setResolvedColorMode] = useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark'
+  );
+  useEffect(() => {
+    const onTheme = (e: Event) => {
+      const mode = (e as CustomEvent<{ resolved?: 'light' | 'dark' }>).detail?.resolved;
+      setResolvedColorMode(mode === 'light' ? 'light' : 'dark');
+    };
+    window.addEventListener('ivory:theme-mode-changed', onTheme);
+    return () => window.removeEventListener('ivory:theme-mode-changed', onTheme);
+  }, []);
 
   // Sync activeNoteId if it changes from external navigation
   useEffect(() => {
@@ -167,8 +178,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   }, [colorMode]);
 
   const themeConfig = useMemo(
-    () => (personalTheme ? getPersonalGraphTheme(personalTheme) : getGraphTheme(theme, themeMode)),
-    [personalTheme, theme, themeMode]
+    () => (personalTheme ? getPersonalGraphTheme(personalTheme, resolvedColorMode) : getGraphTheme(theme, themeMode)),
+    [personalTheme, theme, themeMode, resolvedColorMode]
   );
 
   // Build filter options
@@ -798,7 +809,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
     >
       {/* 1. TOP COCKPIT HEADER BAR */}
       <header
-        className="sticky top-0 z-30 px-2.5 sm:px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 safe-top overflow-x-hidden"
+        className="sticky top-0 z-30 px-3 sm:px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 safe-top overflow-x-hidden"
         style={{
           backgroundColor: 'var(--bg-sidebar)',
           borderColor: 'var(--border-subtle)',
@@ -809,23 +820,23 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           {!isSidebarOpen && (
             <button
               onClick={onToggleSidebar}
-              className="min-w-[40px] min-h-[40px] p-2 rounded-none border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center shrink-0"
               title="Menüyü Aç (Ctrl+B)"
             >
-              <PanelLeft className="w-4 h-4" />
+              <PanelLeft className="w-4 h-4" strokeWidth={1.8} />
             </button>
           )}
 
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="w-9 h-9 rounded-none flex items-center justify-center border shrink-0"
+              className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--accent-primary)',
               }}
             >
-              <Network className="w-4 h-4 stroke-[2]" />
+              <Network className="w-4 h-4" strokeWidth={1.8} />
             </div>
             <div className="shrink-0">
               <div className="flex items-center gap-1.5 leading-none">
@@ -836,7 +847,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   Zihin Ağı
                 </span>
                 <span
-                  className="hidden sm:inline-flex text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-none border whitespace-nowrap"
+                  className="hidden sm:inline-flex text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full border whitespace-nowrap"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-subtle)',
@@ -854,7 +865,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
           {/* Mode Switcher: Kozmos vs. Yerel Ağ */}
           <div
-            className="flex rounded-none border shrink-0"
+            className="inline-flex items-center p-0.5 rounded-lg border shrink-0"
             style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}
           >
             <button
@@ -863,14 +874,14 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 alphaRef.current = 1.0;
                 soundEngine.playActionChime('high');
               }}
-              className={`min-h-[40px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-none text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 !isLocalMode
-                  ? 'bg-[var(--accent-light)] text-[var(--accent-primary)]'
+                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
               title="Tüm bağlantıları kapsayan genel görünüm"
             >
-              <Compass className="w-3.5 h-3.5 shrink-0" />
+              <Compass className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
               <span className="hidden sm:inline">Kozmos</span>
             </button>
             <button
@@ -884,14 +895,14 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 alphaRef.current = 1.0;
                 soundEngine.playActionChime('high');
               }}
-              className={`min-h-[40px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-none border-l border-[var(--border-subtle)] text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 isLocalMode
-                  ? 'bg-[var(--accent-light)] text-[var(--accent-primary)]'
+                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
               title="Seçili nota odaklanan yerel sinir ağı"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
               <span className="hidden sm:inline">Yerel Ağ</span>
             </button>
           </div>
@@ -900,7 +911,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           {isLocalMode && (
             <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               <div
-                className="min-h-[40px] flex items-center gap-1.5 px-2.5 py-1 rounded-none border text-xs max-w-[160px] sm:max-w-[210px] min-w-0"
+                className="h-9 flex items-center gap-1.5 px-2.5 rounded-lg border text-xs max-w-[160px] sm:max-w-[210px] min-w-0"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: 'var(--border-subtle)',
@@ -934,7 +945,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </div>
 
               <div
-                className="hidden sm:flex items-center rounded-none border text-[11px] font-semibold"
+                className="hidden sm:flex items-center p-0.5 rounded-lg border text-[11px] font-semibold"
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
               >
                 {[1, 2, 3].map((d, idx) => (
@@ -945,11 +956,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                       alphaRef.current = 1.0;
                       soundEngine.playActionChime('high');
                     }}
-                    className={`min-h-[40px] px-2.5 py-1 rounded-none transition-colors ${
+                    className={`h-8 px-2.5 rounded-md transition-colors ${
                       idx > 0 ? 'border-l border-[var(--border-subtle)]' : ''
                     } ${
                       localHopDepth === d
-                        ? 'bg-[var(--accent-light)] text-[var(--accent-primary)]'
+                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                     }`}
                     title={`${d} adım derinlikteki sinaptik komşular`}
@@ -973,16 +984,16 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Kavram veya etiket ara..."
-            className="w-full min-h-[40px] pl-9 pr-9 py-1.5 text-xs rounded-none border bg-[var(--bg-card)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
+            className="w-full h-9 pl-9 pr-9 text-xs rounded-lg border bg-[var(--bg-card)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
             style={{ borderColor: 'var(--border-subtle)' }}
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-none"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg"
               aria-label="Aramayı temizle"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={1.8} />
             </button>
           )}
         </div>
@@ -993,60 +1004,60 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenCreateLink(selectedNode?.noteId || effectiveLocalId || null)}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-none border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap"
+              className="h-9 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap"
               title="İki çalışma (Not, Tuval, Defter, PDF) arasında bağlantı kur"
               aria-label="Bağlantı kur"
             >
-              <Link2 className="w-3.5 h-3.5" />
+              <Link2 className="w-3.5 h-3.5" strokeWidth={1.8} />
               <span className="hidden sm:inline">Bağlantı kur</span>
             </button>
           )}
           <button
             onClick={() => setIsPaused(!isPaused)}
-            className="min-w-[40px] min-h-[40px] p-2 rounded-none border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
+            className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
             title={isPaused ? 'Fiziği Devam Ettir' : 'Fiziği Dondur'}
           >
-            {isPaused ? <Play className="w-4 h-4 text-[var(--accent-primary)]" /> : <Pause className="w-4 h-4" />}
+            {isPaused ? <Play className="w-4 h-4 text-[var(--accent-primary)]" /> : <Pause className="w-4 h-4" strokeWidth={1.8} />}
           </button>
 
           <button
             onClick={handleReshuffle}
-            className="min-w-[40px] min-h-[40px] p-2 rounded-none border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
+            className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
             title="Yeniden Dağıt (Organik Titreşim)"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-4 h-4" strokeWidth={1.8} />
           </button>
 
           <button
             onClick={handleFitView}
-            className="hidden sm:flex min-w-[40px] min-h-[40px] p-2 rounded-none border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors items-center justify-center"
+            className="hidden sm:flex w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors items-center justify-center"
             title="Görünümü Odakla (Sığdır)"
           >
-            <Maximize2 className="w-4 h-4" />
+            <Maximize2 className="w-4 h-4" strokeWidth={1.8} />
           </button>
 
           <button
             onClick={() => setIsStatsOpen(!isStatsOpen)}
-            className={`hidden sm:flex min-w-[40px] min-h-[40px] p-2 rounded-none border transition-colors items-center justify-center ${
+            className={`hidden sm:flex w-9 h-9 rounded-lg border transition-colors items-center justify-center ${
               isStatsOpen
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-light)] text-[var(--accent-primary)]'
+                ? 'border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)]'
             }`}
             title="Telemetri & İkinci Beyin İstatistikleri"
           >
-            <Activity className="w-4 h-4" />
+            <Activity className="w-4 h-4" strokeWidth={1.8} />
           </button>
 
           <button
             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-            className={`min-w-[40px] min-h-[40px] p-2 rounded-none border transition-colors flex items-center justify-center ${
+            className={`w-9 h-9 rounded-lg border transition-colors flex items-center justify-center ${
               isSettingsOpen
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-light)] text-[var(--accent-primary)]'
+                ? 'border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)]'
             }`}
             title="Fizik & Ağ Filtre Ayarları"
           >
-            <Sliders className="w-4 h-4" />
+            <Sliders className="w-4 h-4" strokeWidth={1.8} />
           </button>
         </div>
       </header>
@@ -1072,7 +1083,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             aria-live="polite"
           >
             <div
-              className="pointer-events-auto max-w-md w-full border p-6 text-center rounded-none"
+              className="pointer-events-auto max-w-md w-full border p-6 text-center rounded-lg"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-subtle)',
@@ -1097,7 +1108,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </p>
               {notes.some((note) => !note.isTrashed && !note.isLocked) ? (
                 <button
-                  className="min-h-[40px] px-4 py-2 rounded-none text-xs font-semibold border transition-colors"
+                  className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-colors"
                   style={{
                     backgroundColor: 'var(--accent-button)',
                     borderColor: 'var(--accent-button)',
@@ -1115,7 +1126,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 </button>
               ) : (
                 <button
-                  className="min-h-[40px] px-4 py-2 rounded-none text-xs font-semibold border transition-colors"
+                  className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-colors"
                   style={{
                     backgroundColor: 'var(--accent-button)',
                     borderColor: 'var(--accent-button)',
@@ -1133,7 +1144,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         {/* 2b. FLOATING HINT BANNER FOR ISOLATED / SINGLE-NODE THOUGHTS */}
         {graphData.nodes.length > 0 && graphData.links.length === 0 && (isLocalMode || graphData.nodes.length === 1) && (
           <div
-            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2.5 rounded-none border flex items-center gap-2.5 w-[calc(100%-24px)] max-w-md pointer-events-auto"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2.5 rounded-lg border flex items-center gap-2.5 w-[calc(100%-24px)] max-w-md pointer-events-auto"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1155,7 +1166,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
         {/* 3. FLOATING HUD ZOOM CONTROLS (Bottom-Left) */}
         <div
-          className="absolute bottom-4 left-4 z-20 flex items-center rounded-none border"
+          className="absolute bottom-4 left-4 z-20 flex items-center rounded-lg border"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
         >
           <button
@@ -1163,7 +1174,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               transformRef.current.zoom = Math.min(4.0, transformRef.current.zoom * 1.25);
               scheduleRenderRef.current?.();
             }}
-            className="min-w-[40px] min-h-[40px] p-2 rounded-none hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors flex items-center justify-center"
+            className="min-w-[40px] min-h-[40px] p-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors flex items-center justify-center"
             title="Yakınlaştır"
           >
             <ZoomIn className="w-4 h-4" />
@@ -1173,7 +1184,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               transformRef.current.zoom = Math.max(0.15, transformRef.current.zoom * 0.8);
               scheduleRenderRef.current?.();
             }}
-            className="min-w-[40px] min-h-[40px] p-2 rounded-none border-l border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors flex items-center justify-center"
+            className="min-w-[40px] min-h-[40px] p-2 rounded-lg border-l border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors flex items-center justify-center"
             title="Uzaklaştır"
           >
             <ZoomOut className="w-4 h-4" />
@@ -1181,7 +1192,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           <button
             ref={zoomLabelRef}
             onClick={handleFitView}
-            className="min-w-[52px] min-h-[40px] px-2.5 py-1.5 rounded-none border-l border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] text-xs font-mono font-medium transition-colors flex items-center justify-center tabular-nums"
+            className="min-w-[52px] min-h-[40px] px-2.5 py-1.5 rounded-lg border-l border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] text-xs font-mono font-medium transition-colors flex items-center justify-center tabular-nums"
             title="Görünümü Ortala"
           >
             100%
@@ -1191,7 +1202,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         {/* 4. FLOATING TELEMETRY RADAR (Top-Right / When Stats Open) */}
         {isStatsOpen && (
           <div
-            className="absolute top-3 right-3 z-20 w-72 max-w-[calc(100vw-24px)] rounded-none border p-4"
+            className="absolute top-3 right-3 z-20 w-72 max-w-[calc(100vw-24px)] rounded-lg border p-4"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1206,7 +1217,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </div>
               <button
                 onClick={() => setIsStatsOpen(false)}
-                className="min-w-[40px] min-h-[40px] -mr-2 -my-1 flex items-center justify-center rounded-none text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                className="min-w-[40px] min-h-[40px] -mr-2 -my-1 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 aria-label="Telemetriyi kapat"
               >
                 <X className="w-4 h-4" />
@@ -1214,25 +1225,25 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-center mb-3">
-              <div className="p-2.5 rounded-none border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
+              <div className="p-2.5 rounded-lg border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
                 <span className="text-[10px] text-[var(--text-muted)] block">Toplam Düğüm</span>
                 <span className="text-base font-bold font-mono text-[var(--accent-primary)]">
                   {graphData.stats.totalNodes}
                 </span>
               </div>
-              <div className="p-2.5 rounded-none border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
+              <div className="p-2.5 rounded-lg border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
                 <span className="text-[10px] text-[var(--text-muted)] block">Sinaptik Bağ</span>
                 <span className="text-base font-bold font-mono text-[var(--accent-primary)]">
                   {graphData.stats.totalLinks}
                 </span>
               </div>
-              <div className="p-2.5 rounded-none border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
+              <div className="p-2.5 rounded-lg border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
                 <span className="text-[10px] text-[var(--text-muted)] block">Ağ Yoğunluğu</span>
                 <span className="text-base font-bold font-mono text-[var(--accent-primary)]">
                   %{graphData.stats.density}
                 </span>
               </div>
-              <div className="p-2.5 rounded-none border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
+              <div className="p-2.5 rounded-lg border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
                 <span className="text-[10px] text-[var(--text-muted)] block">Yalnız Fikir</span>
                 <span className="text-base font-bold font-mono text-[var(--text-primary)]">
                   {graphData.stats.totalOrphans}
@@ -1240,7 +1251,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-none border mb-2" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
+            <div className="p-2.5 rounded-lg border mb-2" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}>
               <span className="text-[10px] font-semibold text-[var(--text-muted)] block mb-0.5">
                 EN MERKEZİ DÜŞÜNCE (GRAVİTE):
               </span>
@@ -1258,7 +1269,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         {/* 5. FLOATING PHYSICS & FILTERS DRAWER */}
         {isSettingsOpen && (
           <div
-            className="absolute top-3 right-3 z-20 w-80 max-w-[calc(100vw-24px)] rounded-none border p-4 max-h-[calc(100%-24px)] overflow-y-auto"
+            className="absolute top-3 right-3 z-20 w-80 max-w-[calc(100vw-24px)] rounded-lg border p-4 max-h-[calc(100%-24px)] overflow-y-auto"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1273,7 +1284,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </div>
               <button
                 onClick={() => setIsSettingsOpen(false)}
-                className="min-w-[40px] min-h-[40px] -mr-2 -my-1 flex items-center justify-center rounded-none text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                className="min-w-[40px] min-h-[40px] -mr-2 -my-1 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 aria-label="Ayarları kapat"
               >
                 <X className="w-4 h-4" />
@@ -1292,13 +1303,13 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Kavram veya etiket ara..."
-                  className="w-full min-h-[40px] pl-9 pr-9 py-1.5 text-xs rounded-none border bg-[var(--bg-sidebar)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  className="w-full min-h-[40px] pl-9 pr-9 py-1.5 text-xs rounded-lg border bg-[var(--bg-sidebar)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-none"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg"
                     aria-label="Aramayı temizle"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1321,7 +1332,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   <button
                     key={m.id}
                     onClick={() => setColorMode(m.id as any)}
-                    className={`min-h-[40px] py-1.5 px-2 rounded-none text-xs font-semibold border transition-colors ${
+                    className={`min-h-[40px] py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
                       colorMode === m.id
                         ? 'border-[var(--accent-primary)] bg-[var(--accent-light)] text-[var(--accent-primary)]'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -1344,7 +1355,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   setSelectedFolderId(e.target.value || null);
                   alphaRef.current = 1.0;
                 }}
-                className="w-full min-h-[40px] text-xs px-2.5 py-2 rounded-none border bg-[var(--bg-sidebar)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
+                className="w-full min-h-[40px] text-xs px-2.5 py-2 rounded-lg border bg-[var(--bg-sidebar)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <option value="">Tüm Klasörler ({notes.filter((n) => !n.isTrashed).length} Not)</option>
@@ -1361,7 +1372,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               <label className="text-[10.5px] font-bold uppercase tracking-wider block mb-1 text-[var(--text-muted)]">
                 Görünüm Filtreleri
               </label>
-              <label htmlFor="graph-orphans-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-none border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
+              <label htmlFor="graph-orphans-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
                 <span className="text-[var(--text-primary)] font-medium">Bağlantısız (Yalnız) Düğümler</span>
                 <input
                   id="graph-orphans-checkbox"
@@ -1375,7 +1386,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   className="w-4 h-4 accent-[var(--accent-primary)]"
                 />
               </label>
-              <label htmlFor="graph-ghosts-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-none border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
+              <label htmlFor="graph-ghosts-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
                 <span className="text-[var(--text-primary)] font-medium">Gelecek (Yazılmamış) Notlar</span>
                 <input
                   id="graph-ghosts-checkbox"
@@ -1389,7 +1400,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   className="w-4 h-4 accent-[var(--accent-primary)]"
                 />
               </label>
-              <label htmlFor="graph-tags-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-none border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
+              <label htmlFor="graph-tags-checkbox" className="min-h-[40px] flex items-center justify-between px-2.5 py-2 rounded-lg border text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-subtle)' }}>
                 <span className="text-[var(--text-primary)] font-medium">Etiketleri Düğüm Olarak Göster</span>
                 <input
                   id="graph-tags-checkbox"
@@ -1502,7 +1513,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         {/* 6. SECOND BRAIN COGNITIVE CAPSULE */}
         {selectedNode && (
           <div
-            className="absolute bottom-4 right-4 z-25 w-80 max-w-[calc(100vw-24px)] rounded-none border p-3.5 select-text"
+            className="absolute bottom-4 right-4 z-25 w-80 max-w-[calc(100vw-24px)] rounded-lg border p-3.5 select-text"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1513,7 +1524,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                   <span
-                    className="w-2 h-2 rounded-none shrink-0"
+                    className="w-2 h-2 rounded-lg shrink-0"
                     style={{ backgroundColor: colorMode === 'theme' ? themeConfig.accentPrimary : selectedNode.color }}
                   />
                   <span className="text-[10px] font-semibold text-[var(--text-muted)] truncate">
@@ -1522,7 +1533,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   {selectedNode.tags.slice(0, 2).map((t) => (
                     <span
                       key={t}
-                      className="text-[9.5px] px-1.5 py-0.5 rounded-none font-medium border"
+                      className="text-[9.5px] px-1.5 py-0.5 rounded-lg font-medium border"
                       style={{
                         backgroundColor: 'var(--bg-sidebar)',
                         borderColor: 'var(--border-subtle)',
@@ -1558,7 +1569,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 {selectedNode.noteId && (
                   <button
                     onClick={() => onSelectNote(selectedNode.noteId!)}
-                    className="min-w-[40px] min-h-[40px] p-1.5 rounded-none text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
+                    className="min-w-[40px] min-h-[40px] p-1.5 rounded-lg text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
                     title="Notu Aç (Enter)"
                   >
                     <ArrowUpRight className="w-4 h-4" />
@@ -1566,7 +1577,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 )}
                 <button
                   onClick={() => setSelectedNode(null)}
-                  className="min-w-[40px] min-h-[40px] p-1.5 rounded-none text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
+                  className="min-w-[40px] min-h-[40px] p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
                   title="Kapat (Esc)"
                 >
                   <X className="w-4 h-4" />
@@ -1586,32 +1597,32 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             {/* İkinci Beyin Sinapsları */}
             <div className="my-2.5">
               <div
-                className="flex rounded-none border text-[10px] mb-2 font-medium"
+                className="flex rounded-lg border text-[10px] mb-2 font-medium"
                 style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
               >
                 <button
                   onClick={() => setConnectionTab('incoming')}
-                  className={`flex-1 min-h-[38px] py-1.5 px-2 rounded-none flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`flex-1 min-h-[38px] py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
                     connectionTab === 'incoming'
                       ? 'bg-[var(--accent-light)] font-bold text-[var(--accent-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <span>← Bağlananlar</span>
-                  <span className="font-mono text-[9px] px-1 rounded-none border opacity-80" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <span className="font-mono text-[9px] px-1 rounded-lg border opacity-80" style={{ borderColor: 'var(--border-subtle)' }}>
                     {selectedConnections.incoming.length}
                   </span>
                 </button>
                 <button
                   onClick={() => setConnectionTab('outgoing')}
-                  className={`flex-1 min-h-[38px] py-1.5 px-2 rounded-none border-l border-[var(--border-subtle)] flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`flex-1 min-h-[38px] py-1.5 px-2 rounded-lg border-l border-[var(--border-subtle)] flex items-center justify-center gap-1.5 transition-colors ${
                     connectionTab === 'outgoing'
                       ? 'bg-[var(--accent-light)] font-bold text-[var(--accent-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <span>→ Bahsedilenler</span>
-                  <span className="font-mono text-[9px] px-1 rounded-none border opacity-80" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <span className="font-mono text-[9px] px-1 rounded-lg border opacity-80" style={{ borderColor: 'var(--border-subtle)' }}>
                     {selectedConnections.outgoing.length}
                   </span>
                 </button>
@@ -1627,7 +1638,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                       if (theme === 'kitty') soundEngine.playCuteChime();
                       else soundEngine.playActionChime('high');
                     }}
-                    className="min-h-[32px] text-[10px] px-2 py-1 rounded-none border transition-colors hover:bg-[var(--bg-hover)] flex items-center gap-1.5 truncate max-w-[170px]"
+                    className="min-h-[32px] text-[10px] px-2 py-1 rounded-lg border transition-colors hover:bg-[var(--bg-hover)] flex items-center gap-1.5 truncate max-w-[170px]"
                     style={{
                       backgroundColor: 'var(--bg-sidebar)',
                       borderColor: 'var(--border-subtle)',
@@ -1636,7 +1647,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                     title={`"${target.title}" düğümüne odaklan`}
                   >
                     <span
-                      className="w-1.5 h-1.5 rounded-none shrink-0"
+                      className="w-1.5 h-1.5 rounded-lg shrink-0"
                       style={{ backgroundColor: colorMode === 'theme' ? themeConfig.accentPrimary : target.color }}
                     />
                     <span className="truncate font-medium">{target.title}</span>
@@ -1663,7 +1674,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   alphaRef.current = 1.0;
                   soundEngine.playActionChime('high');
                 }}
-                className={`flex-1 min-h-[40px] py-1.5 px-2 rounded-none border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`flex-1 min-h-[40px] py-1.5 px-2 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   isLocalMode && selectedNode.hopDistance === 0
                     ? 'bg-[var(--accent-light)] border-[var(--accent-primary)] text-[var(--accent-primary)] font-bold'
                     : 'bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1687,7 +1698,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                     onCreateNoteWithTitle(selectedNode.title);
                     soundEngine.playTaskComplete();
                   }}
-                  className="flex-1 min-h-[40px] py-1.5 px-3 rounded-none text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors hover:brightness-105"
+                  className="flex-1 min-h-[40px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors hover:brightness-105"
                   style={{ backgroundColor: 'var(--accent-button)', color: 'var(--on-accent)' }}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1699,7 +1710,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenCreateLink(selectedNode.noteId!)}
-                      className="min-h-[40px] py-1.5 px-2.5 rounded-none border text-xs font-semibold flex items-center justify-center gap-1 transition-colors hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                      className="min-h-[40px] py-1.5 px-2.5 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 transition-colors hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-sidebar)' }}
                       title="Bu çalışmanın bağlantılarını yönet"
                     >
@@ -1712,7 +1723,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                       onSelectNote(selectedNode.noteId!);
                       soundEngine.playActionChime('high');
                     }}
-                    className="flex-1 min-h-[40px] py-1.5 px-3 rounded-none text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors hover:brightness-105"
+                    className="flex-1 min-h-[40px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors hover:brightness-105"
                     style={{ backgroundColor: 'var(--accent-button)', color: 'var(--on-accent)' }}
                     title="Çalışmayı aç (Enter)"
                   >

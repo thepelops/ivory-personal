@@ -30,6 +30,9 @@ export function applyThemePreference(pref: ThemePreference = getThemePreference(
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', resolved === 'light' ? '#eceae4' : '#111113');
   }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ivory:theme-mode-changed', { detail: { resolved } }));
+  }
   try {
     const bridge = (window as unknown as {
       __IVORY_ANDROID__?: { setSystemBarTheme?: (isLight: boolean) => void };

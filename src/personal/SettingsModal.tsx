@@ -403,7 +403,7 @@ export function SettingsModal({
                       <span className="personal-setting-copy">
                         <strong>Sürüm durumu</strong>
                         <small style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.2' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
+                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.3' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
                         </small>
                       </span>
                       <div className="personal-settings-actions" style={{ marginTop: 0 }}>

@@ -51,6 +51,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [plotWidth, setPlotWidth] = useState(560);
+  const [resolvedColorMode, setResolvedColorMode] = useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark'
+  );
+  useEffect(() => {
+    const onTheme = (e: Event) => {
+      const mode = (e as CustomEvent<{ resolved?: 'light' | 'dark' }>).detail?.resolved;
+      setResolvedColorMode(mode === 'light' ? 'light' : 'dark');
+    };
+    window.addEventListener('ivory:theme-mode-changed', onTheme);
+    return () => window.removeEventListener('ivory:theme-mode-changed', onTheme);
+  }, []);
+  const isLight = resolvedColorMode === 'light';
 
   useEffect(() => {
     const el = chartContainerRef.current;
@@ -182,29 +194,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
 
   return (
     <section
-      className="h-full overflow-y-auto px-4 py-6 sm:px-7 sm:py-8 lg:px-10 text-[#d2d4d8]"
+      className="h-full overflow-y-auto px-4 py-6 sm:px-7 sm:py-8 lg:px-10 text-[var(--text-primary)]"
       aria-label="Profil ve çalışma özeti"
     >
       <div className="max-w-4xl mx-auto space-y-6 pb-4">
         {/* 1. Personal Companion Hero Card */}
-        <header className="relative rounded-2xl border border-[var(--border-subtle)] bg-[#181818] p-5 sm:p-7 overflow-hidden">
+        <header className="relative rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 sm:p-7 overflow-hidden">
           <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 sm:gap-7">
-            {/* Owl Mascot blended seamlessly into #181818 */}
-            <div className="relative shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-[#181818] flex items-center justify-center overflow-hidden">
+            {/* Owl Mascot framed cleanly as a dark medallion */}
+            <div className="relative shrink-0 w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-[#181818] border border-[var(--border-subtle)] flex items-center justify-center overflow-hidden shadow-sm">
               <img
                 src="/brand/ivory-owl.png"
                 alt="Ivory baykuş çalışma arkadaşı"
-                className="w-full h-full object-contain select-none pointer-events-none"
-                style={{
-                  maskImage: 'radial-gradient(circle at center, black 58%, transparent 100%)',
-                  WebkitMaskImage: 'radial-gradient(circle at center, black 58%, transparent 100%)',
-                }}
+                className="w-full h-full object-cover select-none pointer-events-none"
               />
             </div>
 
             <div className="flex-1 min-w-0 text-center sm:text-left space-y-3">
               <div className="space-y-1">
-                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#d2d4d8] !m-0">
+                <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] !m-0">
                   {greeting}
                 </h1>
                 <p className="text-sm sm:text-[15px] text-[var(--text-secondary)] !m-0 leading-relaxed">
@@ -224,40 +232,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                   role="switch"
                   aria-checked={stats.recordStudyTime}
                   onClick={() => setRecordStudyTime(!stats.recordStudyTime)}
-                  className="inline-flex items-center justify-between gap-2.5 sm:gap-4 border border-[#343434] bg-[#141414] hover:border-[#3d3d3d] hover:bg-[#1a1a1a] px-2.5 sm:px-3 py-2 min-h-[38px] [@media(pointer:coarse)]:min-h-[44px] w-full sm:w-auto sm:min-w-[290px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#d2d4d8]"
+                  className="inline-flex items-center justify-between gap-2.5 sm:gap-4 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--window-frame-border)] hover:bg-[var(--bg-hover)] px-2.5 sm:px-3 py-2 min-h-[38px] [@media(pointer:coarse)]:min-h-[44px] w-full sm:w-auto sm:min-w-[290px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--accent-primary)]"
                 >
                   <span className="inline-flex items-center gap-2 min-w-0 text-left">
                     <span
                       aria-hidden="true"
                       className={`w-2 h-2 shrink-0 border transition-colors ${
                         stats.recordStudyTime
-                          ? 'bg-[#d2d4d8] border-[#d2d4d8]'
-                          : 'bg-transparent border-[#595959]'
+                          ? 'bg-[var(--accent-button)] border-[var(--accent-button)]'
+                          : 'bg-transparent border-[var(--border-subtle)]'
                       }`}
                     />
-                    <span className="text-[11px] sm:text-xs text-[#d2d4d8] truncate">
+                    <span className="text-[11px] sm:text-xs text-[var(--text-primary)] truncate">
                       Çalışma sürelerimi hatırla
                     </span>
                   </span>
                   <span
                     aria-hidden="true"
-                    className="inline-flex shrink-0 border border-[#343434] bg-[#141414] text-[10px] font-medium tracking-wide"
+                    className="inline-flex shrink-0 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[10px] font-medium tracking-wide"
                   >
                     <span
                       className={`px-1.5 sm:px-2 py-0.5 transition-colors ${
                         stats.recordStudyTime
-                          ? 'bg-[#d2d4d8] text-[#121212]'
-                          : 'bg-transparent text-[#6f6f6f]'
+                          ? 'bg-[var(--accent-button)] text-[var(--on-accent)]'
+                          : 'bg-transparent text-[var(--text-muted)]'
                       }`}
                     >
                       Açık
                     </span>
-                    <span className="w-px bg-[#343434]" />
+                    <span className="w-px bg-[var(--border-subtle)]" />
                     <span
                       className={`px-1.5 sm:px-2 py-0.5 transition-colors ${
                         !stats.recordStudyTime
-                          ? 'bg-[#222222] text-[#919191]'
-                          : 'bg-transparent text-[#6f6f6f]'
+                          ? 'bg-[var(--bg-hover)] text-[var(--text-muted)]'
+                          : 'bg-transparent text-[var(--text-muted)]'
                       }`}
                     >
                       Kapalı
@@ -276,18 +284,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
             return (
               <div
                 key={card.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[#181818] p-5 flex flex-col justify-between gap-4 transition-colors hover:bg-[#1c1c1c] hover:border-[#2a2a2e]"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 flex flex-col justify-between gap-4 transition-colors hover:bg-[var(--bg-hover)] hover:border-[var(--window-frame-border)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
                     {card.label}
                   </span>
-                  <span className="w-8 h-8 rounded-lg bg-[#1c1c1c] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] shrink-0">
+                  <span className="w-8 h-8 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] shrink-0">
                     <Icon size={15} />
                   </span>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-2xl sm:text-[26px] font-semibold tabular-nums tracking-tight text-[#d2d4d8] leading-none">
+                  <div className="text-2xl sm:text-[26px] font-semibold tabular-nums tracking-tight text-[var(--text-primary)] leading-none">
                     {card.value}
                   </div>
                   <p className="text-xs text-[var(--text-muted)] !m-0 leading-snug">
@@ -302,7 +310,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
         {/* 3. Library Shortcuts Row */}
         <section aria-label="Kütüphane kısayolları" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <h2 className="text-sm font-medium text-[#d2d4d8] !m-0">
+            <h2 className="text-sm font-medium text-[var(--text-primary)] !m-0">
               Çalışma Alanların
             </h2>
             <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
@@ -325,10 +333,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                   key={tile.id}
                   type="button"
                   onClick={() => onNavigate(tile.target)}
-                  className="group rounded-xl border border-[var(--border-subtle)] bg-[#181818] hover:bg-[#1c1c1c] hover:border-[#2a2a2e] p-4 text-left transition-all duration-150 cursor-pointer flex flex-col justify-between gap-3"
+                  className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] hover:border-[var(--window-frame-border)] p-4 text-left transition-all duration-150 cursor-pointer flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="w-8 h-8 rounded-lg bg-[#121212] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] group-hover:text-[#d2d4d8] transition-colors">
+                    <span className="w-8 h-8 rounded-lg bg-[var(--bg-main)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors">
                       <Icon size={15} />
                     </span>
                     <ArrowUpRight
@@ -337,7 +345,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                     />
                   </div>
                   <div className="space-y-0.5">
-                    <div className="text-xl font-semibold tabular-nums tracking-tight text-[#d2d4d8] leading-tight">
+                    <div className="text-xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)] leading-tight">
                       {tile.count}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
@@ -352,23 +360,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
 
         {/* 4. Interactive Last-7-Days Rhythm SVG Chart */}
         <section
-          className="border border-[#343434] bg-[#181818] p-4 sm:p-6 space-y-4"
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 sm:p-6 space-y-4"
           aria-label="Haftalık çalışma ritmi"
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-[#262626]">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-[var(--border-subtle)]">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-medium text-[#d2d4d8] !m-0">
+                <h2 className="text-sm font-medium text-[var(--text-primary)] !m-0">
                   Haftalık Ritmin
                 </h2>
                 {selectedDay && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] leading-none border border-[#3d3d44] bg-[#242428] text-[#e6e7ea] tabular-nums">
+                  <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] leading-none border border-[var(--window-frame-border)] bg-[var(--bg-active)] text-[var(--text-primary)] tabular-nums">
                     {selectedDay.label}
                     {selectedDay.isToday ? ' · Bugün' : ''}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[#919191] !m-0">
+              <p className="text-xs text-[var(--text-muted)] !m-0">
                 Son 7 gündeki odaklanma ve ortam sesi dengen
               </p>
             </div>
@@ -376,30 +384,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
               className="grid grid-cols-3 md:flex md:items-stretch gap-2 tabular-nums shrink-0"
               aria-live="polite"
             >
-              <div className="bg-[#141414] border border-[#2a2a2a] px-2.5 py-1.5 min-w-[78px] flex flex-col justify-between gap-1">
-                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[#919191]">
-                  <span className="w-2 h-2 bg-[#d2d4d8] inline-block shrink-0" aria-hidden="true" />
+              <div className="bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-1.5 min-w-[78px] flex flex-col justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[var(--text-muted)]">
+                  <span className="w-2 h-2 bg-[var(--accent-button)] inline-block shrink-0" aria-hidden="true" />
                   <span className="truncate">Odak</span>
                 </span>
-                <strong className="text-xs font-medium text-[#e6e7ea] leading-none">
+                <strong className="text-xs font-medium text-[var(--text-primary)] leading-none">
                   {formatDuration(readoutStudyMin)}
                 </strong>
               </div>
-              <div className="bg-[#141414] border border-[#2a2a2a] px-2.5 py-1.5 min-w-[88px] flex flex-col justify-between gap-1">
-                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[#919191]">
-                  <span className="w-2 h-2 bg-[#565b66] inline-block shrink-0" aria-hidden="true" />
+              <div className="bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-1.5 min-w-[88px] flex flex-col justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[var(--text-muted)]">
+                  <span className="w-2 h-2 bg-[var(--text-muted)] inline-block shrink-0" aria-hidden="true" />
                   <span className="truncate">Ortam Sesi</span>
                 </span>
-                <strong className="text-xs font-medium text-[#e6e7ea] leading-none">
+                <strong className="text-xs font-medium text-[var(--text-primary)] leading-none">
                   {formatDuration(readoutAudioMin)}
                 </strong>
               </div>
-              <div className="bg-[#141414] border border-[#2a2a2a] px-2.5 py-1.5 min-w-[78px] flex flex-col justify-between gap-1">
-                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[#919191]">
-                  <span className="w-2 h-2 bg-[#ffffff] border border-[#7c828d] inline-block shrink-0" aria-hidden="true" />
+              <div className="bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-1.5 min-w-[78px] flex flex-col justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none text-[var(--text-muted)]">
+                  <span className="w-2 h-2 bg-[var(--accent-primary)] border border-[var(--border-subtle)] inline-block shrink-0" aria-hidden="true" />
                   <span className="truncate">Toplam</span>
                 </span>
-                <strong className="text-xs font-medium text-[#e6e7ea] leading-none">
+                <strong className="text-xs font-medium text-[var(--text-primary)] leading-none">
                   {formatDuration(readoutTotalMin)}
                 </strong>
               </div>
@@ -409,7 +417,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
           <div className="flex items-stretch gap-1.5 sm:gap-2 pt-1">
             {/* Y-axis minute labels aligned to 0%, 50%, 100% gridlines */}
             <div
-              className="relative w-7 sm:w-8 shrink-0 text-[10px] leading-none tabular-nums text-[#919191] select-none"
+              className="relative w-7 sm:w-8 shrink-0 text-[10px] leading-none tabular-nums text-[var(--text-muted)] select-none"
               style={{ height: `${CHART_HEIGHT}px` }}
               aria-hidden="true"
             >
@@ -449,7 +457,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                     y1={y100}
                     x2={plotWidth}
                     y2={y100}
-                    stroke="#222222"
+                    stroke={isLight ? '#dedbd2' : '#222222'}
                     strokeWidth={1}
                     strokeDasharray="2 4"
                   />
@@ -458,7 +466,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                     y1={y50}
                     x2={plotWidth}
                     y2={y50}
-                    stroke="#222222"
+                    stroke={isLight ? '#dedbd2' : '#222222'}
                     strokeWidth={1}
                     strokeDasharray="2 4"
                   />
@@ -467,7 +475,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                     y1={y0}
                     x2={plotWidth}
                     y2={y0}
-                    stroke="#222222"
+                    stroke={isLight ? '#dedbd2' : '#222222'}
                     strokeWidth={1}
                     strokeDasharray="2 4"
                   />
@@ -477,17 +485,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                     const isSelected = selectedDayIndex === p.idx;
                     const isToday = p.day.isToday;
                     const trackFill = isSelected
-                      ? '#191a1e'
+                      ? (isLight ? '#e5e2da' : '#191a1e')
                       : isToday
-                        ? '#151518'
-                        : '#131313';
+                        ? (isLight ? '#eceae4' : '#151518')
+                        : (isLight ? '#f4f3ef' : '#131313');
                     const trackStroke = isSelected
                       ? isToday
-                        ? '#8f949e'
-                        : '#5c6069'
+                        ? (isLight ? '#222228' : '#8f949e')
+                        : (isLight ? '#9b9890' : '#5c6069')
                       : isToday
-                        ? '#4a4e57'
-                        : '#232323';
+                        ? (isLight ? '#b4b0a5' : '#4a4e57')
+                        : (isLight ? '#dedbd2' : '#232323');
                     return (
                       <rect
                         key={`track-${p.day.dateKey}`}
@@ -514,7 +522,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                             y={p.studyY}
                             width={barWidth}
                             height={p.studyH}
-                            fill={isSelected ? '#e6e7ea' : '#d2d4d8'}
+                            fill={isLight ? (isSelected ? '#1f1f24' : '#3a3a44') : (isSelected ? '#e6e7ea' : '#d2d4d8')}
                           />
                         )}
                         {p.audioH > 0 && (
@@ -523,7 +531,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                             y={p.audioY}
                             width={barWidth}
                             height={p.audioH}
-                            fill={isSelected ? '#6a707d' : '#565b66'}
+                            fill={isLight ? (isSelected ? '#63636c' : '#9b9890') : (isSelected ? '#6a707d' : '#565b66')}
                           />
                         )}
                         {p.studyH > 0 && p.audioH > 0 && (
@@ -532,7 +540,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                             y1={p.studyY}
                             x2={p.barX + barWidth}
                             y2={p.studyY}
-                            stroke="#131313"
+                            stroke={isLight ? '#faf9f6' : '#131313'}
                             strokeWidth={1}
                           />
                         )}
@@ -542,7 +550,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                             y={p.totalY}
                             width={barWidth}
                             height={Math.min(2, p.totalH)}
-                            fill="#ffffff"
+                            fill={isLight ? '#1f1f24' : '#ffffff'}
                           />
                         )}
                       </g>
@@ -555,7 +563,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                       <polyline
                         points={trendPolylinePoints}
                         fill="none"
-                        stroke="#7c828d"
+                        stroke={isLight ? '#6e6c75' : '#7c828d'}
                         strokeWidth={1.25}
                         strokeLinejoin="miter"
                         strokeLinecap="square"
@@ -572,7 +580,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                                 width={8}
                                 height={8}
                                 fill="none"
-                                stroke="#d2d4d8"
+                                stroke={isLight ? '#1f1f24' : '#d2d4d8'}
                                 strokeWidth={1}
                               />
                             )}
@@ -581,8 +589,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                               y={p.totalY - 2}
                               width={4}
                               height={4}
-                              fill={isActive ? (isSelected ? '#ffffff' : '#e6e7ea') : '#2e3138'}
-                              stroke="#131313"
+                              fill={isActive ? (isLight ? '#1f1f24' : (isSelected ? '#ffffff' : '#e6e7ea')) : (isLight ? '#cbc7bc' : '#2e3138')}
+                              stroke={isLight ? '#faf9f6' : '#131313'}
                               strokeWidth={0.75}
                             />
                           </g>
@@ -602,7 +610,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                         y={Math.max(10, p.totalY - 7)}
                         textAnchor="middle"
                         fontSize={10}
-                        fill={isSelected ? '#e6e7ea' : '#919191'}
+                        fill={isLight ? (isSelected ? '#1f1f24' : '#63636c') : (isSelected ? '#e6e7ea' : '#919191')}
                         style={{ fontVariantNumeric: 'tabular-nums' }}
                       >
                         {showMinUnit ? `${p.day.totalMin} dk` : p.day.totalMin}
@@ -653,17 +661,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
                       onFocus={() => setSelectedDayIndex(idx)}
                       onBlur={() => setSelectedDayIndex(null)}
                       onClick={() => setSelectedDayIndex(prev => (prev === idx ? null : idx))}
-                      className="flex items-center justify-center px-0.5 py-1 text-[10px] sm:text-[11px] tracking-wide cursor-pointer transition-colors bg-transparent border-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#d2d4d8] min-h-[28px] [@media(pointer:coarse)]:min-h-[36px]"
+                      className="flex items-center justify-center px-0.5 py-1 text-[10px] sm:text-[11px] tracking-wide cursor-pointer transition-colors bg-transparent border-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--accent-primary)] min-h-[28px] [@media(pointer:coarse)]:min-h-[36px]"
                     >
                       <span
                         className={`inline-flex items-center justify-center px-1.5 py-0.5 leading-none border transition-colors truncate max-w-full ${
                           day.isToday
                             ? isSelected
-                              ? 'bg-[#2a2a30] border-[#5b5e68] text-[#ffffff] font-medium'
-                              : 'bg-[#242428] border-[#3d3d44] text-[#e6e7ea] font-medium'
+                              ? 'bg-[var(--bg-active)] border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
+                              : 'bg-[var(--bg-active)] border-[var(--window-frame-border)] text-[var(--text-primary)] font-medium'
                             : isSelected
-                              ? 'bg-[#1c1c1c] border-[#343434] text-[#e6e7ea]'
-                              : 'bg-transparent border-transparent text-[#919191] hover:text-[#d2d4d8]'
+                              ? 'bg-[var(--bg-sidebar)] border-[var(--border-subtle)] text-[var(--text-primary)]'
+                              : 'bg-transparent border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {day.label}
@@ -676,23 +684,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ notes, onNavigate }) =
           </div>
 
           {!hasWeeklyActivity && (
-            <p className="text-center text-xs text-[#919191] !m-0 pt-3 border-t border-[#262626]">
+            <p className="text-center text-xs text-[var(--text-muted)] !m-0 pt-3 border-t border-[var(--border-subtle)]">
               Henüz kayıtlı bir oturum yok — kısa bir 15 dakikalık başlangıç bile ritmini canlandırmaya yeter.
             </p>
           )}
         </section>
 
         {/* 5. Quiet Architectural Footer Strip */}
-        <footer className="border-t border-[#262626] bg-[#151515] px-4 py-3 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-xs text-[#919191] !m-0 leading-relaxed">
+        <footer className="rounded-b-2xl border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-3 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-[var(--text-muted)] !m-0 leading-relaxed">
             Bir sonraki oturumun için PDF çalışma alanında Pomodoro sayacını başlatabilirsin.
           </p>
           <button
             type="button"
             onClick={() => onNavigate('pdfs')}
-            className="shrink-0 inline-flex items-center justify-center gap-2 border border-[#3d3d3d] bg-transparent hover:bg-[#242424] text-[#d2d4d8] font-medium text-xs px-3.5 py-2 min-h-[36px] [@media(pointer:coarse)]:min-h-[40px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#d2d4d8]"
+            className="shrink-0 inline-flex items-center justify-center gap-2 border border-[var(--window-frame-border)] bg-transparent hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium text-xs px-3.5 py-2 min-h-[36px] [@media(pointer:coarse)]:min-h-[40px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--accent-primary)]"
           >
-            <FileUp size={13} className="text-[#919191]" />
+            <FileUp size={13} className="text-[var(--text-muted)]" />
             <span>PDF Çalışma Alanına Git</span>
           </button>
         </footer>

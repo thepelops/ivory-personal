@@ -469,7 +469,16 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       setPenPressure(readCanvasPreference('pen-pressure', true));
     };
     window.addEventListener('ivory:canvas-prefs-changed', syncCanvasPrefs);
-    return () => window.removeEventListener('ivory:canvas-prefs-changed', syncCanvasPrefs);
+    const syncThemeColors = () => {
+      syncContainerMetrics();
+      layerKeysRef.current.background = '';
+      requestDraw();
+    };
+    window.addEventListener('ivory:theme-mode-changed', syncThemeColors);
+    return () => {
+      window.removeEventListener('ivory:canvas-prefs-changed', syncCanvasPrefs);
+      window.removeEventListener('ivory:theme-mode-changed', syncThemeColors);
+    };
   }, []);
   const [showPenSettings, setShowPenSettings] = useState(false);
   const [openDockMenu, setOpenDockMenu] = useState<CanvasBarMenu>(null);
@@ -1691,11 +1700,14 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const targetW = Math.floor(width * dpr), targetH = Math.floor(height * dpr);
     const layersSized = liveCanvas.width === targetW && liveCanvas.height === targetH && canvas.width === targetW && canvas.height === targetH;
     const theme = themeColorsRef.current;
+    const isLegacyDefaultCanvas = note.canvasBackgroundColor?.toLowerCase() === '#121212' && (!note.canvasRuleColor || note.canvasRuleColor.toLowerCase() === '#343434');
+    const resolvedCanvasBg = isLegacyDefaultCanvas ? theme.bg : (note.canvasBackgroundColor || theme.bg);
+    const resolvedCanvasRule = isLegacyDefaultCanvas ? theme.border : (note.canvasRuleColor || theme.border);
     const isDarkBg = note.kind === 'notebook'
       ? isDarkColor(note.notebookPaperColor || '#FFFEFA', false)
       : pdfStudyMode
         ? false
-        : isDarkColor(note.canvasBackgroundColor || theme.bg, false);
+        : isDarkColor(resolvedCanvasBg, false);
     if (g?.kind === 'draw' && g.draft && !g.ruler && layersSized && layerKeysRef.current.background && contentCacheRef.current?.elements === elementsRef.current) {
       const ctx = liveCanvas.getContext('2d', { desynchronized: true }) || liveCanvas.getContext('2d');
       if (ctx) {
@@ -1739,7 +1751,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const pdfs = (note.localPdfs || []).map(pdf => pdfPositionPreview?.pdfId === pdf.id ? { ...pdf, x: pdfPositionPreview.x, y: pdfPositionPreview.y } : pdf);
     const isSpreadView = pdfStudyMode && pdfPageLayout === 'spread';
     const pdfPages = visiblePdfPages(pdfs, v, width, height, bookMode && activePdf ? { id: activePdf, page: activePdfPage, spread: isSpreadView } : null);
-    const options = { isDarkBg, viewport: v, dpr, width, height, textColor: theme.text, background: note.kind === 'notebook' ? theme.bg : pdfStudyMode ? (note.canvasBackgroundColor || '#121212') : (note.canvasBackgroundColor || theme.bg), gridColor: note.canvasRuleColor || theme.border, gridOpacity: canvasGridOpacity, paper: (note.kind === 'notebook' || pdfStudyMode) ? 'blank' as const : note.canvasPaper || 'dots', pdfPages, notebookPages: spreadPages, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id };
+    const options = { isDarkBg, viewport: v, dpr, width, height, textColor: theme.text, background: note.kind === 'notebook' ? theme.bg : resolvedCanvasBg, gridColor: resolvedCanvasRule, gridOpacity: canvasGridOpacity, paper: (note.kind === 'notebook' || pdfStudyMode) ? 'blank' as const : note.canvasPaper || 'dots', pdfPages, notebookPages: spreadPages, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id };
     const vpKey = `${width}|${height}|${dpr}|${v.zoom}|${v.panX}|${v.panY}`;
     const backgroundKey = `${vpKey}|${options.background}|${options.gridColor}|${canvasGridOpacity.toFixed(2)}|${options.paper}|${note.notebookVisiblePageCount || 0}|${note.notebookPaperColor || ''}|${note.notebookRuleColor || ''}|${note.notebookPaper || ''}|${options.notebookStart || 0}|${paperTexture ? 1 : 0}|${options.notebookCoverColor || ''}|${options.notebookTotalPages}`;
     if (layerKeysRef.current.background !== backgroundKey) {

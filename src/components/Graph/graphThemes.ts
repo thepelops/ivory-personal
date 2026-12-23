@@ -23,27 +23,57 @@ export interface GraphThemeConfig {
   crtScanlines?: boolean;
 }
 
-const CANVAS_MONO_FONT = "'Ivory Iosevka', 'Iosevka Extended', 'Cascadia Code', Consolas, monospace";
+const CANVAS_UI_FONT = "'Inter', system-ui, -apple-system, sans-serif";
 
-export function getPersonalGraphTheme(_personalTheme: 'monochrome' | 'matrix' = 'monochrome'): GraphThemeConfig {
+export function getPersonalGraphTheme(
+  _personalTheme: 'monochrome' | 'matrix' = 'monochrome',
+  colorMode?: 'light' | 'dark'
+): GraphThemeConfig {
+  const mode =
+    colorMode ||
+    (typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light'
+      ? 'light'
+      : 'dark');
+  if (mode === 'light') {
+    return {
+      bgCanvas: '#f4f3ef',
+      gridColor: '#d9d6cd',
+      gridType: 'dots',
+      edgeColor: '#ccc8be',
+      edgeActiveColor: '#1f1f24',
+      pulseColor: '#1f1f24',
+      nodeDefaultFill: '#faf9f6',
+      nodeBorder: '#9b9890',
+      nodeText: '#1f1f24',
+      nodeTextMuted: '#63636c',
+      nodeGhostFill: '#eceae4',
+      nodeGhostBorder: '#c8c5bc',
+      haloColor: '#e4e2da',
+      fontFamily: CANVAS_UI_FONT,
+      fontFamilySub: CANVAS_UI_FONT,
+      tagNodeColor: '#e4e2da',
+      accentPrimary: '#1f1f24',
+      crtScanlines: false,
+    };
+  }
   return {
-    bgCanvas: '#121212',
-    gridColor: '#242424',
+    bgCanvas: '#111113',
+    gridColor: '#24242a',
     gridType: 'dots',
-    edgeColor: '#343434',
-    edgeActiveColor: '#d2d4d8',
-    pulseColor: '#d2d4d8',
-    nodeDefaultFill: '#1c1c1c',
-    nodeBorder: '#5a5a5a',
-    nodeText: '#e6e6e6',
-    nodeTextMuted: '#919191',
-    nodeGhostFill: '#181818',
-    nodeGhostBorder: '#5a5a5a',
-    haloColor: '#2a2a2a',
-    fontFamily: CANVAS_MONO_FONT,
-    fontFamilySub: CANVAS_MONO_FONT,
-    tagNodeColor: '#2a2a2a',
-    accentPrimary: '#d2d4d8',
+    edgeColor: '#34343c',
+    edgeActiveColor: '#d8dae0',
+    pulseColor: '#d8dae0',
+    nodeDefaultFill: '#1c1c20',
+    nodeBorder: '#5a5a64',
+    nodeText: '#e6e6eb',
+    nodeTextMuted: '#91919c',
+    nodeGhostFill: '#17171a',
+    nodeGhostBorder: '#4e4e58',
+    haloColor: '#26262c',
+    fontFamily: CANVAS_UI_FONT,
+    fontFamilySub: CANVAS_UI_FONT,
+    tagNodeColor: '#26262c',
+    accentPrimary: '#d8dae0',
     crtScanlines: false,
   };
 }
@@ -51,7 +81,7 @@ export function getPersonalGraphTheme(_personalTheme: 'monochrome' | 'matrix' = 
 export function getGraphTheme(id: ThemeType, mode?: ThemeMode): GraphThemeConfig {
   const theme = getStudioThemeVariant(id, mode);
   const c = theme.colors;
-  return { bgCanvas: c['bg-main'], gridColor: c['border-subtle'], gridType: theme.dark ? 'dots' : 'dots', edgeColor: c['border-subtle'], edgeActiveColor: c['accent-primary'], pulseColor: c['accent-primary'], nodeDefaultFill: c['bg-card'], nodeBorder: c['accent-primary'], nodeText: c['text-primary'], nodeTextMuted: c['text-secondary'], nodeGhostFill: c['bg-hover'], nodeGhostBorder: c['border-subtle'], haloColor: c['accent-light'], fontFamily: CANVAS_MONO_FONT, fontFamilySub: CANVAS_MONO_FONT, tagNodeColor: c['accent-primary'], accentPrimary: c['accent-primary'], crtScanlines: false };
+  return { bgCanvas: c['bg-main'], gridColor: c['border-subtle'], gridType: theme.dark ? 'dots' : 'dots', edgeColor: c['border-subtle'], edgeActiveColor: c['accent-primary'], pulseColor: c['accent-primary'], nodeDefaultFill: c['bg-card'], nodeBorder: c['accent-primary'], nodeText: c['text-primary'], nodeTextMuted: c['text-secondary'], nodeGhostFill: c['bg-hover'], nodeGhostBorder: c['border-subtle'], haloColor: c['accent-light'], fontFamily: CANVAS_UI_FONT, fontFamilySub: CANVAS_UI_FONT, tagNodeColor: c['accent-primary'], accentPrimary: c['accent-primary'], crtScanlines: false };
 }
 
 export const GRAPH_THEMES = Object.fromEntries(STUDIO_THEMES.map(theme => [theme.id, getGraphTheme(theme.id)])) as Record<ThemeType, GraphThemeConfig>;

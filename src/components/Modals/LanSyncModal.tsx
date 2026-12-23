@@ -330,35 +330,35 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
         {nativeAvailable && (
           <div className="space-y-4">
             {/* Top "Bu Cihaz" card */}
-            <div className="rounded-2xl border border-[#343434]/80 bg-[#181818] p-4 space-y-3.5">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="relative w-11 h-11 shrink-0 rounded-xl border border-[#343434] bg-[#1c1c1c] flex items-center justify-center text-[#d2d4d8]">
+                  <div className="relative w-11 h-11 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-center text-[var(--text-primary)]">
                     {localLanInfo?.active && (
                       <span
-                        className="absolute -inset-1 rounded-[14px] border border-[#d2d4d8]/25 animate-pulse pointer-events-none"
+                        className="absolute -inset-1 rounded-[14px] border border-[var(--accent-primary)]/25 animate-pulse pointer-events-none"
                         aria-hidden="true"
                       />
                     )}
                     {isMobileSelf ? <Smartphone size={19} strokeWidth={1.75} /> : <Laptop size={19} strokeWidth={1.75} />}
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#181818] ${
-                        localLanInfo?.active ? 'bg-[#d2d4d8]' : 'bg-[#666666]'
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[var(--bg-card)] ${
+                        localLanInfo?.active ? 'bg-[var(--accent-button)]' : 'bg-[var(--text-muted)]'
                       }`}
                       aria-hidden="true"
                     />
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#8a8d93]">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       Bu Cihaz
                     </div>
-                    <div className="text-[13.5px] font-semibold text-[#e6e7ea] truncate">
+                    <div className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">
                       {deviceName}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#9a9da3]">
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
                       <span
                         className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
-                          localLanInfo?.active ? 'bg-[#d2d4d8]' : 'bg-[#666666]'
+                          localLanInfo?.active ? 'bg-[var(--accent-button)]' : 'bg-[var(--text-muted)]'
                         }`}
                         aria-hidden="true"
                       />
@@ -376,7 +376,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                     type="button"
                     disabled={rescanning || busy}
                     onClick={handleRescan}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 rounded-full bg-[#d2d4d8] text-[#121212] hover:bg-[#e5e7eb] active:scale-[0.98] transition-all text-[12px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 rounded-full bg-[var(--accent-button)] text-[var(--on-accent)] hover:opacity-90 active:scale-[0.98] transition-all text-[12px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw size={13} className={rescanning ? 'animate-spin' : ''} />
                     <span>{rescanning ? 'Taranıyor…' : 'Cihazları Tara'}</span>
@@ -385,12 +385,12 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
               </div>
 
               {/* Accessible monochrome auto-sync pill toggle */}
-              <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#343434]/60">
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
                 <div className="min-w-0 space-y-0.5 pr-1">
-                  <div className="text-[13px] font-medium text-[#e0e1e5]">
+                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
                     Otomatik eşitle
                   </div>
-                  <p className="!m-0 text-[11.5px] leading-snug text-[#8a8d93]">
+                  <p className="!m-0 text-[11.5px] leading-snug text-[var(--text-muted)]">
                     Aynı ağdaki cihazlarınla kendiliğinden eşitler
                   </p>
                 </div>
@@ -400,17 +400,17 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                   aria-checked={autoSync}
                   aria-label="Otomatik eşitle"
                   onClick={() => onToggleAutoSync?.(!autoSync)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d2d4d8]/50 ${
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/40 ${
                     autoSync
-                      ? 'bg-[#d2d4d8] border-[#d2d4d8]'
-                      : 'bg-[#121212] border-[#343434]'
+                      ? 'bg-[var(--accent-button)] border-[var(--accent-button)]'
+                      : 'bg-[var(--bg-main)] border-[var(--border-subtle)]'
                   }`}
                 >
                   <span
                     className={`inline-block h-4 w-4 rounded-full transition-transform ${
                       autoSync
-                        ? 'translate-x-[22px] bg-[#121212]'
-                        : 'translate-x-[3px] bg-[#787b82]'
+                        ? 'translate-x-[22px] bg-[var(--bg-main)]'
+                        : 'translate-x-[3px] bg-[var(--text-muted)]'
                     }`}
                   />
                 </button>
@@ -420,44 +420,44 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
             {/* Nearby Devices Section */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[#8a8d93]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   <Radio
                     size={12}
-                    className={localLanInfo?.active ? 'text-[#d2d4d8]' : 'text-[#666666]'}
+                    className={localLanInfo?.active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}
                   />
                   <span>Yakındaki Cihazlar</span>
                 </span>
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#1c1c1c] border border-[#343434]/70 text-[10.5px] font-medium tabular-nums text-[#a6a9b0]">
+                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-[10.5px] font-medium tabular-nums text-[var(--text-secondary)]">
                   {peers.length}
                 </span>
               </div>
 
               {peers.length === 0 ? (
-                <div className="rounded-2xl border border-[#343434]/70 bg-[#181818]/80 px-6 py-8 text-center flex flex-col items-center gap-4">
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-8 text-center flex flex-col items-center gap-4">
                   <div className="relative w-20 h-20 flex items-center justify-center" aria-hidden="true">
                     <span
-                      className={`absolute inset-0 rounded-full border border-[#d2d4d8]/10 ${
+                      className={`absolute inset-0 rounded-full border border-[var(--accent-primary)]/12 ${
                         localLanInfo?.active || rescanning ? 'animate-ping' : ''
                       }`}
                       style={{ animationDuration: '2.8s' }}
                     />
-                    <span className="absolute inset-2.5 rounded-full border border-[#d2d4d8]/15" />
-                    <span className="absolute inset-5 rounded-full border border-[#d2d4d8]/25 bg-[#1c1c1c]" />
+                    <span className="absolute inset-2.5 rounded-full border border-[var(--accent-primary)]/18" />
+                    <span className="absolute inset-5 rounded-full border border-[var(--accent-primary)]/25 bg-[var(--bg-sidebar)]" />
                     <Radio
                       size={18}
                       strokeWidth={1.75}
                       className={`relative z-10 ${
                         localLanInfo?.active || rescanning
-                          ? 'text-[#d2d4d8]'
-                          : 'text-[#787b82]'
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     />
                   </div>
                   <div className="space-y-1 max-w-[260px]">
-                    <p className="!m-0 text-[13px] font-medium text-[#d2d4d8]">
+                    <p className="!m-0 text-[13px] font-medium text-[var(--text-primary)]">
                       {rescanning ? 'Yakındaki cihazlar taranıyor…' : 'Cihaz aranıyor'}
                     </p>
-                    <p className="!m-0 text-[11.5px] leading-relaxed text-[#8a8d93]">
+                    <p className="!m-0 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
                       Aynı Wi-Fi ağındaki diğer cihazda Ivory&apos;yi açman yeterli.
                     </p>
                   </div>
@@ -473,22 +473,22 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                         type="button"
                         disabled={busy || !onSyncPeerNow}
                         onClick={() => void handlePeerSync(peer)}
-                        className="group w-full rounded-2xl p-3.5 border border-[#343434]/80 bg-[#1c1c1c] hover:border-[#d2d4d8]/45 hover:bg-[#222222] transition-all flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-60"
+                        className="group w-full rounded-2xl p-3.5 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/45 hover:bg-[var(--bg-hover)] transition-all flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-60"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-10 h-10 shrink-0 rounded-xl grid place-items-center border border-[#343434] bg-[#141414] text-[#d2d4d8]">
+                          <span className="w-10 h-10 shrink-0 rounded-xl grid place-items-center border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
                             {isMobilePeer ? <Smartphone size={18} strokeWidth={1.75} /> : <Laptop size={18} strokeWidth={1.75} />}
                           </span>
                           <div className="min-w-0 space-y-0.5">
-                            <div className="text-[13px] font-semibold text-[#e6e7ea] truncate">
+                            <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
                               {peer.deviceName}
                             </div>
-                            <div className="text-[11px] text-[#8a8d93] truncate">
+                            <div className="text-[11px] text-[var(--text-muted)] truncate">
                               Aynı ağda · <span className="font-mono text-[10.5px]">{peer.ip}:{peer.port}</span>
                             </div>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded-full border border-[#343434] bg-[#121212] group-hover:bg-[#d2d4d8] group-hover:border-[#d2d4d8] group-hover:text-[#121212] text-[11.5px] font-semibold text-[#d2d4d8] transition-colors shrink-0">
+                        <span className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] group-hover:bg-[var(--accent-button)] group-hover:border-[var(--accent-button)] group-hover:text-[var(--on-accent)] text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors shrink-0">
                           <RefreshCw size={12} className={isSyncing ? 'animate-spin' : ''} />
                           <span>{isSyncing ? 'Eşitleniyor…' : 'Eşitle'}</span>
                         </span>
@@ -502,12 +502,12 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
         )}
 
         {/* Collapsible Advanced / Manual Connection Section */}
-        <div className="rounded-2xl border border-[#343434]/70 bg-[#181818]/60 overflow-hidden">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] overflow-hidden">
           <button
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen(prev => !prev)}
-            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left text-[#a6a9b0] hover:text-[#e6e7ea] transition-colors cursor-pointer"
+            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2 font-medium text-[12px]">
               <SlidersHorizontal size={14} className="opacity-80" />
@@ -517,20 +517,20 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
           </button>
 
           {advancedOpen && (
-            <div className="px-4 pb-4 pt-3.5 border-t border-[#343434]/60 space-y-4">
+            <div className="px-4 pb-4 pt-3.5 border-t border-[var(--border-subtle)] space-y-4">
               {localEndpoint && (
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#343434]/60">
-                  <span className="text-[11.5px] text-[#8a8d93]">Bu cihazın adresi</span>
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+                  <span className="text-[11.5px] text-[var(--text-muted)]">Bu cihazın adresi</span>
                   <button
                     type="button"
                     onClick={handleCopyLocalAddress}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#343434]/80 bg-[#121212] hover:border-[#d2d4d8]/40 text-[11px] font-mono text-[#a6a9b0] hover:text-[#d2d4d8] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] hover:border-[var(--accent-primary)]/40 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     title="Bağlantı adresini kopyala"
                     aria-label="Bağlantı adresini kopyala"
                   >
                     <span className="select-all">{localEndpoint}</span>
                     {copiedLocalAddr ? (
-                      <Check size={11} className="text-[#d2d4d8] shrink-0" />
+                      <Check size={11} className="text-[var(--text-primary)] shrink-0" />
                     ) : (
                       <Copy size={11} className="shrink-0 opacity-75" />
                     )}
@@ -539,7 +539,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
               )}
               {nativeAvailable && onConnectManualIp && (
                 <div className="space-y-2">
-                  <div className="text-[11.5px] font-medium text-[#c5c7cc]">
+                  <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
                     Manuel IP ile Bağlan
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -555,13 +555,13 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                           void handleManualConnect();
                         }
                       }}
-                      className="flex-1 min-h-[40px] rounded-xl font-mono text-xs px-3.5 py-2 border border-[#343434] bg-[#121212] text-[#e6e7ea] placeholder:text-[#666970] outline-none focus:border-[#d2d4d8]/60 transition-colors"
+                      className="flex-1 min-h-[40px] rounded-xl font-mono text-xs px-3.5 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
                     />
                     <button
                       type="button"
                       disabled={busy || !manualAddress.trim()}
                       onClick={() => void handleManualConnect()}
-                      className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl border border-[#343434] bg-[#1c1c1c] hover:border-[#d2d4d8]/50 hover:text-[#ffffff] text-[#d2d4d8] text-xs font-semibold transition-colors shrink-0 cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--text-primary)] text-[var(--text-primary)] text-xs font-semibold transition-colors shrink-0 cursor-pointer disabled:opacity-45"
                     >
                       <span>Bağlan</span>
                     </button>
@@ -569,8 +569,8 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                 </div>
               )}
 
-              <div className={nativeAvailable ? 'pt-3.5 border-t border-[#343434]/60 space-y-3.5' : 'space-y-3.5'}>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#343434]/80 p-1 bg-[#121212]">
+              <div className={nativeAvailable ? 'pt-3.5 border-t border-[var(--border-subtle)] space-y-3.5' : 'space-y-3.5'}>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] p-1 bg-[var(--bg-main)]">
                   <button
                     type="button"
                     aria-pressed={codeTab === 'send'}
@@ -579,10 +579,10 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       setErrorMessage(null);
                       setResultMessage(null);
                     }}
-                    className={`min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    className={`justify-center min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
                       codeTab === 'send'
-                        ? 'bg-[#242424] text-[#e6e7ea] font-semibold'
-                        : 'text-[#8a8d93] hover:text-[#d2d4d8]'
+                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Kodla Gönder
@@ -595,10 +595,10 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       setErrorMessage(null);
                       setResultMessage(null);
                     }}
-                    className={`min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    className={`justify-center min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
                       codeTab === 'receive'
-                        ? 'bg-[#242424] text-[#e6e7ea] font-semibold'
-                        : 'text-[#8a8d93] hover:text-[#d2d4d8]'
+                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Kodla Al
@@ -607,17 +607,17 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
                 {codeTab === 'send' ? (
                   <div className="space-y-3">
-                    <label className="block space-y-1.5 text-[#a6a9b0]">
+                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
                       <span className="text-[11px] font-medium">Cihaz Adı</span>
                       <input
                         type="text"
                         value={deviceName}
                         onChange={e => setDeviceName(e.target.value)}
-                        className="w-full min-h-[38px] rounded-xl px-3.5 py-2 border border-[#343434] bg-[#121212] text-[#e6e7ea] outline-none focus:border-[#d2d4d8]/60 transition-colors"
+                        className="w-full min-h-[38px] rounded-xl px-3.5 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
                       />
                     </label>
                     <div className="space-y-1.5">
-                      <span className="block text-[11px] font-medium text-[#a6a9b0]">
+                      <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
                         Güvenlik PIN Kodu (6 Hane)
                       </span>
                       <div className="flex gap-2">
@@ -627,12 +627,12 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                           value={pin}
                           maxLength={6}
                           onChange={e => setPin(e.target.value)}
-                          className="flex-1 min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[#343434] bg-[#121212] text-[#e6e7ea] outline-none focus:border-[#d2d4d8]/60 transition-colors"
+                          className="flex-1 min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setPin(String(Math.floor(100000 + Math.random() * 900000)))}
-                          className="inline-flex items-center justify-center min-h-[40px] px-3.5 rounded-xl border border-[#343434] bg-[#1c1c1c] hover:border-[#d2d4d8]/50 text-[#d2d4d8] transition-colors cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-[40px] px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/50 text-[var(--text-primary)] transition-colors cursor-pointer"
                           title="Yeni PIN üret"
                           aria-label="Yeni PIN üret"
                         >
@@ -645,7 +645,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={handleGenerate}
-                      className="w-full min-h-[40px] rounded-xl bg-[#d2d4d8] hover:bg-[#e5e7eb] text-[#121212] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="justify-center w-full min-h-[40px] rounded-xl bg-[var(--accent-button)] hover:opacity-90 text-[var(--on-accent)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {busy
                         ? 'Hazırlanıyor…'
@@ -655,26 +655,26 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                     </button>
 
                     {syncToken && (
-                      <div className="rounded-xl p-3.5 border border-[#343434] bg-[#1c1c1c] space-y-2.5">
+                      <div className="rounded-xl p-3.5 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#e6e7ea] flex items-center gap-1.5">
+                          <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
                             <ShieldCheck size={14} />
                             <span>Aktarım Hazır</span>
                           </span>
                           <button
                             type="button"
                             onClick={handleCopy}
-                            className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full border border-[#343434] bg-[#121212] hover:border-[#d2d4d8]/50 text-[11px] font-medium text-[#d2d4d8] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] hover:border-[var(--accent-primary)]/50 text-[11px] font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
                           >
                             {copied ? <Check size={12} /> : <Copy size={12} />}
                             <span>{copied ? 'Kopyalandı' : 'Kopyala'}</span>
                           </button>
                         </div>
-                        <div className="rounded-lg py-2.5 px-3 border border-[#343434]/80 bg-[#121212] text-center font-mono text-base font-bold tracking-[0.2em] text-[#e6e7ea] select-all break-all">
+                        <div className="rounded-lg py-2.5 px-3 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-center font-mono text-base font-bold tracking-[0.2em] text-[var(--text-primary)] select-all break-all">
                           {syncToken}
                         </div>
                         {syncAddress && (
-                          <p className="text-[10.5px] text-[#8a8d93] font-mono text-center !m-0">
+                          <p className="text-[10.5px] text-[var(--text-muted)] font-mono text-center !m-0">
                             {syncAddress}
                           </p>
                         )}
@@ -683,7 +683,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <label className="block space-y-1.5 text-[#a6a9b0]">
+                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
                       <span className="text-[11px] font-medium">Gönderen Cihazın PIN Kodu</span>
                       <input
                         type="text"
@@ -691,24 +691,24 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                         placeholder="Örn: 749201"
                         value={receivePin}
                         onChange={e => setReceivePin(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[#343434] bg-[#121212] text-[#e6e7ea] placeholder:text-[#666970] outline-none focus:border-[#d2d4d8]/60 transition-colors"
+                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
                       />
                     </label>
-                    <label className="block space-y-1.5 text-[#a6a9b0]">
+                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
                       <span className="text-[11px] font-medium">Aktarım Kodu</span>
                       <input
                         type="text"
                         placeholder="Örn: 3kP9mQ2x"
                         value={inputToken}
                         onChange={e => setInputToken(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.18em] text-center text-sm font-bold px-3 py-2 border border-[#343434] bg-[#121212] text-[#e6e7ea] placeholder:text-[#666970] outline-none focus:border-[#d2d4d8]/60 transition-colors"
+                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.18em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
                       />
                     </label>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={handleReceive}
-                      className="inline-flex items-center justify-center gap-2 w-full min-h-[40px] rounded-xl bg-[#d2d4d8] hover:bg-[#e5e7eb] text-[#121212] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-2 w-full min-h-[40px] rounded-xl bg-[var(--accent-button)] hover:opacity-90 text-[var(--on-accent)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Download size={14} />
                       <span>{busy ? 'Alınıyor…' : 'Verileri Al ve Birleştir'}</span>
