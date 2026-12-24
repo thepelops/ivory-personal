@@ -62,17 +62,25 @@ const SCOPED_STYLES = `
   .fs-spin {
     animation: fs-spin 1s linear infinite;
   }
+  .studio-sound-panel {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-top: 2px solid var(--accent-primary);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--shadow-elevated);
+  }
   .fs-eq-bar {
     width: 2.5px;
     border-radius: 9999px;
-    background: #d2d4d8;
+    background: var(--accent-primary);
     transform-origin: bottom;
     animation: fs-eq 1.15s ease-in-out infinite;
   }
   .fs-wave-bar {
     width: 2.5px;
     border-radius: 9999px;
-    background: #d2d4d8;
+    background: var(--accent-primary);
     transform-origin: center;
     animation: fs-wave 1.3s ease-in-out infinite;
   }
@@ -99,10 +107,10 @@ const SCOPED_STYLES = `
     border-radius: 9999px;
     background: linear-gradient(
       to right,
-      #d2d4d8 0%,
-      #d2d4d8 var(--fs-fill, 50%),
-      #343434 var(--fs-fill, 50%),
-      #343434 100%
+      var(--accent-primary) 0%,
+      var(--accent-primary) var(--fs-fill, 50%),
+      var(--border-strong) var(--fs-fill, 50%),
+      var(--border-strong) 100%
     );
   }
   .fs-slider::-webkit-slider-thumb {
@@ -111,39 +119,39 @@ const SCOPED_STYLES = `
     width: 12px;
     height: 12px;
     border-radius: 9999px;
-    background: #d2d4d8;
-    border: 2px solid #121212;
+    background: var(--accent-primary);
+    border: 2px solid var(--bg-card);
     margin-top: -5px;
     transition: transform 0.15s ease, background-color 0.15s ease;
-    box-shadow: 0 0 0 1px rgba(210, 212, 216, 0.2);
+    box-shadow: 0 0 0 1px var(--accent-border);
   }
   .fs-slider:hover::-webkit-slider-thumb,
   .fs-slider:focus-visible::-webkit-slider-thumb {
     transform: scale(1.18);
-    background: #ffffff;
+    background: var(--text-strong);
   }
   .fs-slider::-moz-range-track {
     height: 2px;
     border-radius: 9999px;
-    background: #343434;
+    background: var(--border-strong);
   }
   .fs-slider::-moz-range-progress {
     height: 2px;
     border-radius: 9999px;
-    background: #d2d4d8;
+    background: var(--accent-primary);
   }
   .fs-slider::-moz-range-thumb {
     width: 12px;
     height: 12px;
     border-radius: 9999px;
-    background: #d2d4d8;
-    border: 2px solid #121212;
+    background: var(--accent-primary);
+    border: 2px solid var(--bg-card);
     transition: transform 0.15s ease, background-color 0.15s ease;
   }
   .fs-slider:hover::-moz-range-thumb,
   .fs-slider:focus-visible::-moz-range-thumb {
     transform: scale(1.18);
-    background: #ffffff;
+    background: var(--text-strong);
   }
   .fs-credits-summary {
     list-style: none;
@@ -283,13 +291,21 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
               aria-labelledby={titleId}
               tabIndex={-1}
               onClick={event => event.stopPropagation()}
+              style={{
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-strong)',
+                borderTop: '2px solid var(--accent-primary)',
+                borderRadius: 'var(--panel-radius)',
+                boxShadow: 'var(--shadow-elevated)',
+              }}
             >
               {/* Header */}
               <header className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
                     className="flex items-center justify-center shrink-0 rounded-full"
-                    style={{ width: 30, height: 30, background: '#1c1c1c', border: '1px solid #2a2a2e', color: '#d2d4d8' }}
+                    style={{ width: 30, height: 30, background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--accent-primary)' }}
                     aria-hidden="true"
                   >
                     <Headphones size={14} />
@@ -297,7 +313,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   <h2
                     id={titleId}
                     className="truncate"
-                    style={{ margin: 0, fontSize: '15px', fontWeight: 600, letterSpacing: '-0.015em', color: '#d2d4d8' }}
+                    style={{ margin: 0, fontSize: '15px', fontWeight: 600, letterSpacing: '-0.015em', color: 'var(--text-strong)' }}
                   >
                     Ortam Sesleri
                   </h2>
@@ -308,17 +324,17 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   onClick={() => setOpen(false)}
                   className="studio-sound-close-btn flex items-center justify-center shrink-0 rounded-full transition-colors cursor-pointer"
                   style={{
-                    color: '#8f9298',
+                    color: 'var(--text-muted)',
                     background: 'transparent',
                     border: '1px solid transparent',
                   }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.background = '#1c1c1c';
-                    e.currentTarget.style.color = '#d2d4d8';
+                    e.currentTarget.style.background = 'var(--bg-hover)';
+                    e.currentTarget.style.color = 'var(--text-primary)';
                   }}
                   onMouseLeave={e => {
                     e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.color = '#8f9298';
+                    e.currentTarget.style.color = 'var(--text-muted)';
                   }}
                 >
                   <X size={16} />
@@ -330,7 +346,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                 role="tablist"
                 aria-label="Ses paneli sekmeleri"
                 className="grid grid-cols-2 p-1 rounded-xl mb-4"
-                style={{ background: '#181818', border: '1px solid #2a2a2e' }}
+                style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
               >
                 <button
                   type="button"
@@ -338,11 +354,11 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   aria-selected={tab === 'ambient'}
                   aria-controls={ambientPanelId}
                   onClick={() => setTab('ambient')}
-                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer"
+                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
                   style={{
-                    background: tab === 'ambient' ? '#2a2a2e' : 'transparent',
-                    color: tab === 'ambient' ? '#d2d4d8' : '#85888e',
-                    border: 'none',
+                    background: tab === 'ambient' ? 'var(--accent-soft)' : 'transparent',
+                    color: tab === 'ambient' ? 'var(--accent-primary)' : 'var(--text-muted)',
+                    border: tab === 'ambient' ? '1px solid var(--accent-border)' : '1px solid transparent',
                   }}
                 >
                   <span>Ortam</span>
@@ -350,7 +366,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     <span
                       aria-hidden="true"
                       className="rounded-full"
-                      style={{ width: 5, height: 5, background: '#d2d4d8' }}
+                      style={{ width: 5, height: 5, background: 'var(--accent-primary)' }}
                     />
                   )}
                 </button>
@@ -360,11 +376,11 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   aria-selected={tab === 'rhythm'}
                   aria-controls={rhythmPanelId}
                   onClick={() => setTab('rhythm')}
-                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer"
+                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
                   style={{
-                    background: tab === 'rhythm' ? '#2a2a2e' : 'transparent',
-                    color: tab === 'rhythm' ? '#d2d4d8' : '#85888e',
-                    border: 'none',
+                    background: tab === 'rhythm' ? 'var(--accent-soft)' : 'transparent',
+                    color: tab === 'rhythm' ? 'var(--accent-primary)' : 'var(--text-muted)',
+                    border: tab === 'rhythm' ? '1px solid var(--accent-border)' : '1px solid transparent',
                   }}
                 >
                   <span>Ritim</span>
@@ -372,7 +388,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     <span
                       aria-hidden="true"
                       className="rounded-full"
-                      style={{ width: 5, height: 5, background: '#d2d4d8' }}
+                      style={{ width: 5, height: 5, background: 'var(--accent-primary)' }}
                     />
                   )}
                 </button>
@@ -385,13 +401,13 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   <div
                     className="flex items-center gap-3 p-3.5 rounded-2xl"
                     style={{
-                      background: '#181818',
-                      border: ambientPlaying ? '1px solid #343434' : '1px solid #232326',
+                      background: 'var(--bg-elevated)',
+                      border: ambientPlaying ? '1px solid var(--accent-border)' : '1px solid var(--border-subtle)',
                     }}
                   >
                     <div
                       className="flex items-center justify-center gap-[3px] shrink-0 rounded-xl"
-                      style={{ width: 42, height: 42, background: '#121212', border: '1px solid #2a2a2e' }}
+                      style={{ width: 42, height: 42, background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
                       aria-hidden="true"
                     >
                       {ambientPlaying ? (
@@ -402,23 +418,23 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                           <span className="fs-wave-bar" style={{ height: 10, animationDelay: '0.54s' }} />
                         </>
                       ) : state.loading ? (
-                        <LoaderCircle size={17} className="fs-spin" style={{ color: '#d2d4d8' }} />
+                        <LoaderCircle size={17} className="fs-spin" style={{ color: 'var(--accent-primary)' }} />
                       ) : (
-                        <currentMeta.Icon size={17} style={{ color: '#9c9fa6' }} />
+                        <currentMeta.Icon size={17} style={{ color: 'var(--text-secondary)' }} />
                       )}
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div
                         className="truncate"
-                        style={{ fontSize: '13.5px', fontWeight: 600, color: '#d2d4d8', lineHeight: 1.3 }}
+                        style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)', lineHeight: 1.3 }}
                       >
                         {currentMeta.title}
                       </div>
                       <div
                         role="status"
                         className="truncate mt-0.5"
-                        style={{ fontSize: '11.5px', color: ambientPlaying ? '#a7aab1' : '#787b82', lineHeight: 1.3 }}
+                        style={{ fontSize: '11.5px', color: ambientPlaying ? 'var(--text-secondary)' : 'var(--text-muted)', lineHeight: 1.3 }}
                       >
                         {heroSubtitle}
                       </div>
@@ -432,9 +448,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       style={{
                         width: 40,
                         height: 40,
-                        background: state.ambientPlaying ? '#d2d4d8' : '#2a2a2e',
-                        color: state.ambientPlaying ? '#121212' : '#d2d4d8',
-                        border: state.ambientPlaying ? '1px solid #d2d4d8' : '1px solid #343434',
+                        background: state.ambientPlaying ? 'var(--accent-primary)' : 'var(--bg-hover)',
+                        color: state.ambientPlaying ? 'var(--on-accent)' : 'var(--text-primary)',
+                        border: state.ambientPlaying ? '1px solid var(--accent-primary)' : '1px solid var(--border-strong)',
                       }}
                     >
                       {state.loading ? (
@@ -463,16 +479,16 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                           type="button"
                           aria-pressed={isPlayingThis || isSelected}
                           onClick={() => handleCardClick(track.id)}
-                          className="flex flex-col items-start text-left p-3.5 rounded-2xl transition-all cursor-pointer"
+                          className="flex flex-col items-start text-left p-3.5 rounded-2xl transition-colors cursor-pointer"
                           style={{
                             minHeight: 92,
-                            background: isHighlighted ? '#1c1c1c' : '#181818',
+                            background: isPlayingThis ? 'var(--accent-soft)' : isHighlighted ? 'var(--bg-hover)' : 'var(--bg-elevated)',
                             border: isPlayingThis
-                              ? '1px solid #d2d4d8'
+                              ? '1px solid var(--accent-primary)'
                               : isSelected
-                                ? '1px solid rgba(210, 212, 216, 0.45)'
-                                : '1px solid #2a2a2e',
-                            boxShadow: isPlayingThis ? '0 0 0 1px rgba(210, 212, 216, 0.18)' : 'none',
+                                ? '1px solid var(--accent-border)'
+                                : '1px solid var(--border-subtle)',
+                            boxShadow: isPlayingThis ? '0 0 0 1px var(--accent-border)' : 'none',
                           }}
                         >
                           <div className="flex items-center justify-between w-full mb-3">
@@ -481,9 +497,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                               style={{
                                 width: 30,
                                 height: 30,
-                                background: isPlayingThis ? '#d2d4d8' : '#121212',
-                                color: isPlayingThis ? '#121212' : isSelected ? '#d2d4d8' : '#8d9096',
-                                border: isPlayingThis ? '1px solid #d2d4d8' : '1px solid #2a2a2e',
+                                background: isPlayingThis ? 'var(--accent-primary)' : 'var(--bg-card)',
+                                color: isPlayingThis ? 'var(--on-accent)' : isSelected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                                border: isPlayingThis ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
                               }}
                             >
                               {isLoadingThis ? <LoaderCircle size={15} className="fs-spin" /> : <Icon size={15} />}
@@ -500,13 +516,13 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
 
                           <strong
                             className="block w-full truncate"
-                            style={{ fontSize: '13px', fontWeight: 600, color: '#d2d4d8', lineHeight: 1.25 }}
+                            style={{ fontSize: '13px', fontWeight: 600, color: isPlayingThis ? 'var(--text-strong)' : 'var(--text-primary)', lineHeight: 1.25 }}
                           >
                             {meta.title}
                           </strong>
                           <span
                             className="block w-full mt-1"
-                            style={{ fontSize: '11px', color: '#7e8187', lineHeight: 1.35 }}
+                            style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.35 }}
                           >
                             {meta.caption}
                           </span>
@@ -518,9 +534,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   {/* Minimal Master Volume Control */}
                   <div
                     className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl"
-                    style={{ background: '#181818', border: '1px solid #232326' }}
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                   >
-                    <span className="shrink-0" style={{ color: currentVolumePct === 0 ? '#66686e' : '#9c9fa6' }}>
+                    <span className="shrink-0" style={{ color: currentVolumePct === 0 ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
                       <VolumeIcon value={settings.ambientVolume} />
                     </span>
                     <input
@@ -535,7 +551,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     />
                     <output
                       className="shrink-0 text-right tabular-nums"
-                      style={{ width: 34, fontSize: '11.5px', fontWeight: 500, color: '#d2d4d8' }}
+                      style={{ width: 34, fontSize: '11.5px', fontWeight: 500, color: 'var(--text-primary)' }}
                     >
                       {currentVolumePct}%
                     </output>
@@ -550,8 +566,8 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   <div
                     className="flex items-center justify-between gap-3 p-4 rounded-2xl"
                     style={{
-                      background: '#181818',
-                      border: metronomePlaying ? '1px solid #343434' : '1px solid #232326',
+                      background: 'var(--bg-elevated)',
+                      border: metronomePlaying ? '1px solid var(--accent-border)' : '1px solid var(--border-subtle)',
                     }}
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
@@ -563,7 +579,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         {metronomePlaying && (
                           <span
                             className="fs-beat-ring absolute inset-0 rounded-full"
-                            style={{ border: '1px solid #d2d4d8' }}
+                            style={{ border: '1px solid var(--accent-primary)' }}
                           />
                         )}
                         <span
@@ -571,7 +587,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                           style={{
                             width: 18,
                             height: 18,
-                            background: metronomePlaying ? '#d2d4d8' : '#343434',
+                            background: metronomePlaying ? 'var(--accent-primary)' : 'var(--border-strong)',
                             transition: 'background-color 0.2s ease',
                           }}
                         />
@@ -581,18 +597,18 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         <div className="flex items-baseline gap-1.5">
                           <span
                             className="tabular-nums"
-                            style={{ fontSize: '26px', fontWeight: 600, color: '#d2d4d8', lineHeight: 1, letterSpacing: '-0.03em' }}
+                            style={{ fontSize: '26px', fontWeight: 600, color: 'var(--text-strong)', lineHeight: 1, letterSpacing: '-0.03em' }}
                           >
                             {bpm}
                           </span>
-                          <span style={{ fontSize: '11px', fontWeight: 500, color: '#7e8187', letterSpacing: '0.04em' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
                             BPM
                           </span>
                         </div>
                         <div
                           role="status"
                           className="mt-1 truncate"
-                          style={{ fontSize: '11px', color: metronomePlaying ? '#a7aab1' : '#787b82' }}
+                          style={{ fontSize: '11px', color: metronomePlaying ? 'var(--text-secondary)' : 'var(--text-muted)' }}
                         >
                           {state.metronomeLoading
                             ? 'Ritim hazırlanıyor…'
@@ -612,9 +628,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       style={{
                         width: 42,
                         height: 42,
-                        background: state.metronomePlaying ? '#d2d4d8' : '#2a2a2e',
-                        color: state.metronomePlaying ? '#121212' : '#d2d4d8',
-                        border: state.metronomePlaying ? '1px solid #d2d4d8' : '1px solid #343434',
+                        background: state.metronomePlaying ? 'var(--accent-primary)' : 'var(--bg-hover)',
+                        color: state.metronomePlaying ? 'var(--on-accent)' : 'var(--text-primary)',
+                        border: state.metronomePlaying ? '1px solid var(--accent-primary)' : '1px solid var(--border-strong)',
                       }}
                     >
                       {state.metronomeLoading ? (
@@ -630,7 +646,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   {/* Quick BPM Presets + Slider */}
                   <div
                     className="flex flex-col gap-3 p-3.5 rounded-2xl"
-                    style={{ background: '#181818', border: '1px solid #232326' }}
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                   >
                     <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Hızlı tempo seçimi">
                       {BPM_PRESETS.map(preset => {
@@ -643,9 +659,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                             onClick={() => update({ metronomeBpm: preset })}
                             className="py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer"
                             style={{
-                              background: isCurrent ? '#d2d4d8' : '#121212',
-                              color: isCurrent ? '#121212' : '#9c9fa6',
-                              border: isCurrent ? '1px solid #d2d4d8' : '1px solid #2a2a2e',
+                              background: isCurrent ? 'var(--accent-primary)' : 'var(--bg-card)',
+                              color: isCurrent ? 'var(--on-accent)' : 'var(--text-secondary)',
+                              border: isCurrent ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
                             }}
                           >
                             {preset}
@@ -655,7 +671,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     </div>
 
                     <div className="flex items-center gap-2.5">
-                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: '#6e7177' }}>40</span>
+                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>40</span>
                       <input
                         aria-label="Metronom temposu"
                         type="range"
@@ -666,7 +682,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         className="fs-slider flex-1"
                         style={{ '--fs-fill': `${bpmFillPct}%` } as CSSProperties}
                       />
-                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: '#6e7177' }}>140</span>
+                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>140</span>
                     </div>
                   </div>
 
@@ -676,7 +692,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       role="group"
                       aria-label="Metronom tonu"
                       className="grid grid-cols-3 p-1 rounded-xl"
-                      style={{ background: '#181818', border: '1px solid #2a2a2e' }}
+                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                     >
                       {METRONOME_TONES.map(tone => {
                         const isCurrent = metronomeTone === tone.id;
@@ -686,11 +702,11 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                             type="button"
                             aria-pressed={isCurrent}
                             onClick={() => update({ metronomeTone: safeMetronomeTone(tone.id) })}
-                            className="py-2 px-1 rounded-lg text-xs font-medium transition-all cursor-pointer truncate"
+                            className="py-2 px-1 rounded-lg text-xs font-medium transition-colors cursor-pointer truncate"
                             style={{
-                              background: isCurrent ? '#2a2a2e' : 'transparent',
-                              color: isCurrent ? '#d2d4d8' : '#7e8187',
-                              border: 'none',
+                              background: isCurrent ? 'var(--accent-soft)' : 'transparent',
+                              color: isCurrent ? 'var(--accent-primary)' : 'var(--text-muted)',
+                              border: isCurrent ? '1px solid var(--accent-border)' : '1px solid transparent',
                             }}
                           >
                             {tone.label}
@@ -699,7 +715,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       })}
                     </div>
                     {activeToneObj && (
-                      <p className="px-1 m-0" style={{ fontSize: '11px', color: '#787b82' }}>
+                      <p className="px-1 m-0" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                         {activeToneObj.description}
                       </p>
                     )}
@@ -708,9 +724,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   {/* Metronome Volume Slider */}
                   <div
                     className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl"
-                    style={{ background: '#181818', border: '1px solid #232326' }}
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                   >
-                    <span className="shrink-0" style={{ color: metronomeVolumePct === 0 ? '#66686e' : '#9c9fa6' }}>
+                    <span className="shrink-0" style={{ color: metronomeVolumePct === 0 ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
                       <VolumeIcon value={metronomeVolume} />
                     </span>
                     <input
@@ -725,7 +741,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     />
                     <output
                       className="shrink-0 text-right tabular-nums"
-                      style={{ width: 34, fontSize: '11.5px', fontWeight: 500, color: '#d2d4d8' }}
+                      style={{ width: 34, fontSize: '11.5px', fontWeight: 500, color: 'var(--text-primary)' }}
                     >
                       {metronomeVolumePct}%
                     </output>
@@ -738,14 +754,14 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                 <div
                   role="status"
                   className="flex items-center justify-between gap-2 flex-wrap mt-3 px-3 py-2.5 rounded-xl"
-                  style={{ background: '#1c1c1c', border: '1px solid #343434', fontSize: '11.5px', color: '#d2d4d8' }}
+                  style={{ background: 'var(--warn-soft)', border: '1px solid var(--warn-border)', fontSize: '11.5px', color: 'var(--text-primary)' }}
                 >
                   <span className="min-w-0">Tarayıcı sesi duraklattı.</span>
                   <button
                     type="button"
                     onClick={() => void focusAudio.resume()}
                     className="shrink-0 px-2.5 py-1 rounded-lg font-medium cursor-pointer"
-                    style={{ background: '#d2d4d8', color: '#121212', fontSize: '11px', border: 'none' }}
+                    style={{ background: 'var(--accent-primary)', color: 'var(--on-accent)', fontSize: '11px', border: 'none' }}
                   >
                     Sesi sürdür
                   </button>
@@ -758,10 +774,10 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   role="alert"
                   className="mt-3 px-3 py-2 rounded-xl m-0"
                   style={{
-                    background: '#1c1c1c',
-                    border: '1px solid #343434',
+                    background: 'var(--bad-soft)',
+                    border: '1px solid var(--bad-border)',
                     fontSize: '11.5px',
-                    color: '#d2d4d8',
+                    color: 'var(--bad-strong)',
                     lineHeight: 1.45,
                   }}
                 >
@@ -771,8 +787,8 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
 
               {/* Subtle Stop All when playing */}
               {anyActiveOrLoading && (
-                <div className="flex items-center justify-between mt-3.5 pt-3" style={{ borderTop: '1px solid #222225' }}>
-                  <span style={{ fontSize: '11px', color: '#6e7177' }}>
+                <div className="flex items-center justify-between mt-3.5 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                     Panel kapansa da çalmaya devam eder
                   </span>
                   <button
@@ -780,9 +796,9 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     onClick={focusAudio.stopAll}
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer shrink-0"
                     style={{
-                      background: '#1c1c1c',
-                      border: '1px solid #2a2a2e',
-                      color: '#d2d4d8',
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--text-primary)',
                       fontSize: '11px',
                     }}
                   >
@@ -795,20 +811,20 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
               {/* Discreet License / Credits Footer */}
               <details
                 className="mt-3 pt-2.5"
-                style={{ borderTop: anyActiveOrLoading ? 'none' : '1px solid #1e1e21' }}
+                style={{ borderTop: anyActiveOrLoading ? 'none' : '1px solid var(--border-subtle)' }}
               >
                 <summary
                   className="fs-credits-summary flex items-center justify-center gap-1 cursor-pointer select-none py-1"
-                  style={{ fontSize: '10.5px', color: '#63666c' }}
+                  style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}
                 >
                   <span>Ses kaynakları</span>
                   <ChevronDown size={11} className="fs-credits-chevron transition-transform" />
                 </summary>
                 <div
                   className="flex flex-col gap-1.5 mt-2 p-2.5 rounded-xl"
-                  style={{ background: '#181818', border: '1px solid #232326', fontSize: '10.5px', color: '#82858c', lineHeight: 1.5 }}
+                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', fontSize: '10.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}
                 >
-                  <p className="m-0" style={{ color: '#9c9fa6' }}>
+                  <p className="m-0" style={{ color: 'var(--text-secondary)' }}>
                     Ortam kayıtları Freesound’dan (CC0). Metronom örnekleri biner88/metronome projesinden (BSD-3-Clause).
                   </p>
                   {AMBIENT_TRACKS.map(track => (
@@ -818,7 +834,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="underline-offset-2 hover:underline"
-                      style={{ color: '#a7aab1' }}
+                      style={{ color: 'var(--text-secondary)' }}
                     >
                       {TRACK_META[track.id].title} · {track.author}
                     </a>
@@ -830,7 +846,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="underline-offset-2 hover:underline"
-                      style={{ color: '#a7aab1' }}
+                      style={{ color: 'var(--text-secondary)' }}
                     >
                       Metronom / {track.label} · {track.author}
                     </a>
@@ -840,7 +856,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline-offset-2 hover:underline"
-                    style={{ color: '#a7aab1' }}
+                    style={{ color: 'var(--text-secondary)' }}
                   >
                     Metronom örneklerinin lisansı
                   </a>

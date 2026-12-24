@@ -1,0 +1,7 @@
+{
+  "default": "ivory-app-icon.png",
+  "bg_color": "#0d0d11",
+  "android_fg": "ivory-android-fg.png",
+  "android_fg_scale": 100,
+  "android_monochrome": "ivory-android-monochrome.png"
+}

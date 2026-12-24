@@ -34,6 +34,7 @@ yedek/
 # Tauri build output
 src-tauri/target/
 src-tauri/C:/
+crates/*/target/
 
 # Release artifacts & compiled installers (publish via GitHub Releases, not git)
 dist-releases/
@@ -64,3 +65,4 @@ GEMINI.md
 .claude/
 .cursor/
 docs/superpowers/
+_yedek/

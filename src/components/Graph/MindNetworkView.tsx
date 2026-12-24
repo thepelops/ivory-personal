@@ -36,6 +36,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { getEntityLabel, getEntityOpenLabel } from '../../personal/entityMeta';
+import { PersonalSelect } from '../PersonalSelect';
 
 export interface MindNetworkViewProps {
   notes: Note[];
@@ -98,12 +99,28 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
     typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark'
   );
   useEffect(() => {
+    const syncResolvedMode = () => {
+      const next = document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark';
+      setResolvedColorMode(next);
+    };
     const onTheme = (e: Event) => {
       const mode = (e as CustomEvent<{ resolved?: 'light' | 'dark' }>).detail?.resolved;
-      setResolvedColorMode(mode === 'light' ? 'light' : 'dark');
+      if (mode === 'light' || mode === 'dark') {
+        setResolvedColorMode(mode);
+      } else {
+        syncResolvedMode();
+      }
     };
     window.addEventListener('ivory:theme-mode-changed', onTheme);
-    return () => window.removeEventListener('ivory:theme-mode-changed', onTheme);
+    const observer =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(syncResolvedMode)
+        : null;
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    return () => {
+      window.removeEventListener('ivory:theme-mode-changed', onTheme);
+      observer?.disconnect();
+    };
   }, []);
 
   // Sync activeNoteId if it changes from external navigation
@@ -811,8 +828,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
       <header
         className="sticky top-0 z-30 px-3 sm:px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 safe-top overflow-x-hidden"
         style={{
-          backgroundColor: 'var(--bg-sidebar)',
-          borderColor: 'var(--border-subtle)',
+          backgroundColor: 'var(--chrome)',
+          borderColor: 'var(--border-strong)',
         }}
       >
         {/* Left: Brand & View Switcher */}
@@ -876,8 +893,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               }}
               className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 !isLocalMode
-                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
               }`}
               title="Tüm bağlantıları kapsayan genel görünüm"
             >
@@ -897,8 +914,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               }}
               className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 isLocalMode
-                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
               }`}
               title="Seçili nota odaklanan yerel sinir ağı"
             >
@@ -920,28 +937,24 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 <span className="text-[10px] text-[var(--accent-primary)] font-bold uppercase tracking-wider shrink-0">
                   Odak:
                 </span>
-                <select
+                <PersonalSelect
                   value={effectiveLocalId || ''}
-                  onChange={(e) => {
-                    setLocalFocusId(e.target.value);
+                  ariaLabel="Yerel ağ odak notu"
+                  className="personal-select-inline"
+                  placeholder="Not seç..."
+                  onChange={(value) => {
+                    setLocalFocusId(value);
                     const targetNode = graphData.nodes.find(
-                      (n) => n.noteId === e.target.value || n.id === e.target.value
+                      (n) => n.noteId === value || n.id === value
                     );
                     if (targetNode) setSelectedNode(targetNode);
                     alphaRef.current = 1.0;
                     soundEngine.playActionChime('high');
                   }}
-                  className="bg-transparent font-semibold text-[var(--text-primary)] text-xs focus:outline-none truncate cursor-pointer w-full min-w-0"
-                  title="Yerel ağın odaklandığı merkezi düşünce"
-                >
-                  {notes
+                  options={notes
                     .filter((n) => !n.isTrashed)
-                    .map((n) => (
-                      <option key={n.id} value={n.id} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
-                        {n.title}
-                      </option>
-                    ))}
-                </select>
+                    .map((n) => ({ value: n.id, label: n.title }))}
+                />
               </div>
 
               <div
@@ -960,7 +973,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                       idx > 0 ? 'border-l border-[var(--border-subtle)]' : ''
                     } ${
                       localHopDepth === d
-                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-bold'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                     }`}
                     title={`${d} adım derinlikteki sinaptik komşular`}
@@ -1086,7 +1099,10 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               className="pointer-events-auto max-w-md w-full border p-6 text-center rounded-lg"
               style={{
                 backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-subtle)',
+                borderColor: 'var(--border-strong)',
+                borderTopColor: 'var(--accent-primary)',
+                borderTopWidth: '2px',
+                boxShadow: 'var(--shadow-elevated)',
               }}
             >
               <Network
@@ -1146,8 +1162,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           <div
             className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2.5 rounded-lg border flex items-center gap-2.5 w-[calc(100%-24px)] max-w-md pointer-events-auto"
             style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--chrome)',
+              borderColor: 'var(--border-strong)',
+              borderTopColor: 'var(--accent-primary)',
+              borderTopWidth: '2px',
+              boxShadow: 'var(--shadow-elevated)',
             }}
           >
             <Sparkles className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" />
@@ -1167,7 +1186,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         {/* 3. FLOATING HUD ZOOM CONTROLS (Bottom-Left) */}
         <div
           className="absolute bottom-4 left-4 z-20 flex items-center rounded-lg border"
-          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+          style={{
+            backgroundColor: 'var(--chrome)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-subtle)',
+          }}
         >
           <button
             onClick={() => {
@@ -1204,8 +1227,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           <div
             className="absolute top-3 right-3 z-20 w-72 max-w-[calc(100vw-24px)] rounded-lg border p-4"
             style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--chrome)',
+              borderColor: 'var(--border-strong)',
+              borderTopColor: 'var(--accent-primary)',
+              borderTopWidth: '2px',
+              boxShadow: 'var(--shadow-elevated)',
             }}
           >
             <div className="flex items-center justify-between border-b pb-2 mb-3" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1271,8 +1297,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           <div
             className="absolute top-3 right-3 z-20 w-80 max-w-[calc(100vw-24px)] rounded-lg border p-4 max-h-[calc(100%-24px)] overflow-y-auto"
             style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--chrome)',
+              borderColor: 'var(--border-strong)',
+              borderTopColor: 'var(--accent-primary)',
+              borderTopWidth: '2px',
+              boxShadow: 'var(--shadow-elevated)',
             }}
           >
             <div className="flex items-center justify-between border-b pb-2 mb-3" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1346,25 +1375,28 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
             {/* Klasör Filtresi */}
             <div className="mb-4">
-              <label className="text-[10.5px] font-bold uppercase tracking-wider block mb-1.5 text-[var(--text-muted)]">
+              <label
+                htmlFor="graph-folder-filter-select"
+                className="text-[10.5px] font-bold uppercase tracking-wider block mb-1.5 text-[var(--text-muted)]"
+              >
                 Klasöre Göre Odaklan
               </label>
-              <select
+              <PersonalSelect
+                id="graph-folder-filter-select"
+                ariaLabel="Klasöre göre odaklan"
                 value={selectedFolderId || ''}
-                onChange={(e) => {
-                  setSelectedFolderId(e.target.value || null);
+                onChange={(value) => {
+                  setSelectedFolderId(value || null);
                   alphaRef.current = 1.0;
                 }}
-                className="w-full min-h-[40px] text-xs px-2.5 py-2 rounded-lg border bg-[var(--bg-sidebar)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <option value="">Tüm Klasörler ({notes.filter((n) => !n.isTrashed).length} Not)</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  {
+                    value: '',
+                    label: `Tüm Klasörler (${notes.filter((n) => !n.isTrashed).length} Not)`,
+                  },
+                  ...folders.map((f) => ({ value: f.id, label: f.name })),
+                ]}
+              />
             </div>
 
             {/* Düğüm Görünürlük Seçenekleri */}
@@ -1515,8 +1547,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           <div
             className="absolute bottom-4 right-4 z-25 w-80 max-w-[calc(100vw-24px)] rounded-lg border p-3.5 select-text"
             style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--chrome)',
+              borderColor: 'var(--border-strong)',
+              borderTopColor: 'var(--accent-primary)',
+              borderTopWidth: '2px',
+              boxShadow: 'var(--shadow-elevated)',
             }}
           >
             {/* Header: Düşünce Kimliği & Hızlı Eylem */}

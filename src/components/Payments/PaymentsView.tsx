@@ -20,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
+import { PersonalSelect } from '../PersonalSelect';
 import type {
   CurrencyCode,
   FxRatesCache,
@@ -29,6 +30,11 @@ import type {
   PaymentPreferences,
 } from '../../types/payment';
 import { trLowercase } from '../../utils/brandCatalog';
+import {
+  computePaymentAnalyticsViaRust,
+  isTauriCoreAvailable,
+  type RustPaymentAnalyticsSnapshot,
+} from '../../utils/rustCore';
 import {
   CADENCE_LABELS,
   CURRENCY_SYMBOLS,
@@ -530,9 +536,43 @@ export const PaymentsView = memo(function PaymentsView({
     return map;
   }, [plans, entries, todayIso]);
 
+  const [rustAnalytics, setRustAnalytics] = useState<{
+    key: string;
+    value: RustPaymentAnalyticsSnapshot;
+  } | null>(null);
+  const analyticsKey = useMemo(
+    () =>
+      `${todayIso}|${selectedYear}|${activeTab}|${defaultCurrency}|${fxRates.updatedAt}|${plans.length}|${entries.length}|${plans.map((p) => `${p.id}:${p.updatedAt}`).join(',')}|${entries.map((e) => `${e.id}:${e.updatedAt}`).join(',')}`,
+    [todayIso, selectedYear, activeTab, defaultCurrency, fxRates.updatedAt, plans, entries],
+  );
+
+  useEffect(() => {
+    if (!isTauriCoreAvailable()) return;
+    let cancelled = false;
+    const requestedYear =
+      activeTab === 'calendar' && selectedYear !== todayParts.year ? selectedYear : null;
+    void computePaymentAnalyticsViaRust({
+      plans,
+      entries,
+      todayIso,
+      selectedYear: requestedYear,
+      targetCurrency: defaultCurrency,
+      fx: fxRates,
+    }).then((snapshot) => {
+      if (!cancelled && snapshot) {
+        setRustAnalytics({ key: analyticsKey, value: snapshot });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [analyticsKey, activeTab, selectedYear, todayParts.year, plans, entries, todayIso, defaultCurrency, fxRates]);
+
+  const activeRustAnalytics = rustAnalytics?.key === analyticsKey ? rustAnalytics.value : null;
+
   const monthlyBurdenMinor = useMemo(
-    () => computeMonthlyBurden(plans, defaultCurrency, fxRates),
-    [plans, defaultCurrency, fxRates],
+    () => activeRustAnalytics?.monthlyBurdenMinor ?? computeMonthlyBurden(plans, defaultCurrency, fxRates),
+    [activeRustAnalytics, plans, defaultCurrency, fxRates],
   );
 
   const hasForeignActivePlans = useMemo(
@@ -541,19 +581,24 @@ export const PaymentsView = memo(function PaymentsView({
   );
 
   const currentMonthProgress = useMemo(
-    () => computeCurrentMonthProgress(plans, entries, todayIso, defaultCurrency, fxRates),
-    [plans, entries, todayIso, defaultCurrency, fxRates],
+    () =>
+      activeRustAnalytics?.currentMonthProgress ??
+      computeCurrentMonthProgress(plans, entries, todayIso, defaultCurrency, fxRates),
+    [activeRustAnalytics, plans, entries, todayIso, defaultCurrency, fxRates],
   );
 
   const currentYearSummary = useMemo(
-    () => computeYearlySummary(plans, entries, todayParts.year, defaultCurrency, fxRates),
-    [plans, entries, todayParts.year, defaultCurrency, fxRates],
+    () =>
+      activeRustAnalytics?.currentYearSummary ??
+      computeYearlySummary(plans, entries, todayParts.year, defaultCurrency, fxRates),
+    [activeRustAnalytics, plans, entries, todayParts.year, defaultCurrency, fxRates],
   );
 
   const otherYearSummary = useMemo(() => {
     if (activeTab !== 'calendar' || selectedYear === todayParts.year) return null;
+    if (activeRustAnalytics?.selectedYearSummary) return activeRustAnalytics.selectedYearSummary;
     return computeYearlySummary(plans, entries, selectedYear, defaultCurrency, fxRates);
-  }, [activeTab, selectedYear, todayParts.year, plans, entries, defaultCurrency, fxRates]);
+  }, [activeRustAnalytics, activeTab, selectedYear, todayParts.year, plans, entries, defaultCurrency, fxRates]);
 
   const selectedYearSummary =
     selectedYear === todayParts.year ? currentYearSummary : (otherYearSummary ?? currentYearSummary);
@@ -1177,30 +1222,32 @@ export const PaymentsView = memo(function PaymentsView({
               </div>
 
               <div className="payments-search-controls">
-                <select
+                <PersonalSelect
                   className="payments-select"
-                  aria-label="Sıklık filtresi"
+                  ariaLabel="Sıklık filtresi"
                   value={cadenceFilter}
-                  onChange={(e) => setCadenceFilter(e.target.value as CadenceFilter)}
-                >
-                  <option value="all">Tüm sıklıklar</option>
-                  <option value="monthly">Aylık</option>
-                  <option value="yearly">Yıllık</option>
-                  <option value="weekly">Haftalık</option>
-                  <option value="once">Tek Sefer</option>
-                </select>
-                <select
+                  onChange={(value) => setCadenceFilter(value as CadenceFilter)}
+                  options={[
+                    { value: 'all', label: 'Tüm sıklıklar' },
+                    { value: 'monthly', label: 'Aylık' },
+                    { value: 'yearly', label: 'Yıllık' },
+                    { value: 'weekly', label: 'Haftalık' },
+                    { value: 'once', label: 'Tek Sefer' },
+                  ]}
+                />
+                <PersonalSelect
                   className="payments-select"
-                  aria-label="Sıralama"
+                  ariaLabel="Sıralama"
                   value={sortBy}
-                  onChange={(e) => handleSetSortBy(e.target.value as SortBy)}
-                >
-                  <option value="due">Yaklaşan tarih</option>
-                  <option value="amount-desc">Tutar (Yüksek → Düşük)</option>
-                  <option value="amount-asc">Tutar (Düşük → Yüksek)</option>
-                  <option value="name">Ada göre (A–Z)</option>
-                  <option value="category">Kategoriye göre</option>
-                </select>
+                  onChange={(value) => handleSetSortBy(value as SortBy)}
+                  options={[
+                    { value: 'due', label: 'Yaklaşan tarih' },
+                    { value: 'amount-desc', label: 'Tutar (Yüksek → Düşük)' },
+                    { value: 'amount-asc', label: 'Tutar (Düşük → Yüksek)' },
+                    { value: 'name', label: 'Ada göre (A–Z)' },
+                    { value: 'category', label: 'Kategoriye göre' },
+                  ]}
+                />
                 <div className="payments-view-switch" role="group" aria-label="Görünüm modu">
                   <button
                     type="button"
@@ -1366,7 +1413,7 @@ export const PaymentsView = memo(function PaymentsView({
                           {plan.category ? (
                             <span className="payment-meta-chip">{plan.category}</span>
                           ) : (
-                            <span style={{ color: 'var(--text-muted, #919191)' }}>—</span>
+                            <span style={{ color: 'var(--text-muted)' }}>—</span>
                           )}
                         </td>
                         <td className="is-right">
@@ -1663,7 +1710,7 @@ export const PaymentsView = memo(function PaymentsView({
             <div className="payments-day-detail">
               <h3>{selectedDayLabel}</h3>
               {selectedDayDues.length === 0 && selectedDayPaid.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted, #919191)' }}>
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
                   Bu gün için planlanan veya kayıtlı ödeme yok.
                 </p>
               ) : (
@@ -1717,19 +1764,19 @@ export const PaymentsView = memo(function PaymentsView({
         <>
           <div className="payments-filter-bar">
             <div className="payments-filter-group">
-              <select
+              <PersonalSelect
                 className="payments-select"
-                aria-label="Ay filtresi"
+                ariaLabel="Ay filtresi"
                 value={historyMonth}
-                onChange={(e) => setHistoryMonth(e.target.value)}
-              >
-                <option value="all">Tüm aylar</option>
-                {availableHistoryMonths.map((ym) => (
-                  <option key={ym} value={ym}>
-                    {formatMonthKeyLabel(ym)}
-                  </option>
-                ))}
-              </select>
+                onChange={setHistoryMonth}
+                options={[
+                  { value: 'all', label: 'Tüm aylar' },
+                  ...availableHistoryMonths.map((ym) => ({
+                    value: ym,
+                    label: formatMonthKeyLabel(ym),
+                  })),
+                ]}
+              />
             </div>
             <div className="payments-search-controls">
               <div className="payments-search">

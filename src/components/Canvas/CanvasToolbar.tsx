@@ -1298,7 +1298,16 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           className="notebook-quick-jump-popover"
           role="dialog"
           aria-label="Hızlı Sayfa Atlama"
-          style={{ position: 'fixed', left: pageJumpPos.left, top: pageJumpPos.top, zIndex: 10000 }}
+          style={{
+            position: 'fixed',
+            left: pageJumpPos.left,
+            top: pageJumpPos.top,
+            zIndex: 10000,
+            background: 'var(--chrome)',
+            border: '1px solid var(--border-strong)',
+            borderTop: '2px solid var(--accent-primary)',
+            boxShadow: 'var(--shadow-elevated)',
+          }}
         >
           <div className="notebook-quick-jump-head">
             <strong>Hızlı Sayfa Atlama</strong>
@@ -1409,7 +1418,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           className="canvas-menu-popover canvas-pen-popover"
           role="menu"
           aria-label="Kalem seçenekleri"
-          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0 }}
+          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0, background: 'var(--chrome)',  border: '1px solid var(--border-strong)', borderTop: '2px solid var(--accent-primary)', boxShadow: 'var(--shadow-elevated)' }}
         >
           {visiblePenKindOptions.length > 0 ? (
             <>
@@ -1560,7 +1569,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           className="canvas-menu-popover"
           role="menu"
           aria-label="Şekil seçenekleri"
-          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0 }}
+          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0, background: 'var(--chrome)',  border: '1px solid var(--border-strong)', borderTop: '2px solid var(--accent-primary)', boxShadow: 'var(--shadow-elevated)' }}
         >
           <button type="button" role="menuitem" style={{ borderRadius: 0 }} data-active={tool === 'rect' ? 'true' : undefined} onClick={() => handleSelectShape('rect')}>
             <Square className="w-4 h-4" aria-hidden="true" />
@@ -1598,7 +1607,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           className="canvas-menu-popover is-right"
           role="menu"
           aria-label="Ekleme seçenekleri"
-          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0 }}
+          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0, background: 'var(--chrome)',  border: '1px solid var(--border-strong)', borderTop: '2px solid var(--accent-primary)', boxShadow: 'var(--shadow-elevated)' }}
         >
           <button type="button" role="menuitem" style={{ borderRadius: 0 }} data-active={tool === 'text' ? 'true' : undefined} onClick={() => { onSelectTool('text'); onSetOpenMenu(null); }}>
             <Type className="w-4 h-4" aria-hidden="true" />
@@ -1687,7 +1696,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           className="canvas-menu-popover is-right"
           role="menu"
           aria-label="Diğer işlemler"
-          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0 }}
+          style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999, borderRadius: 0, background: 'var(--chrome)',  border: '1px solid var(--border-strong)', borderTop: '2px solid var(--accent-primary)', boxShadow: 'var(--shadow-elevated)' }}
         >
           {/* Phone-only secondary tools */}
           {isPhone && (

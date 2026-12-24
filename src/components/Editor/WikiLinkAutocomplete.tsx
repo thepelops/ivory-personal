@@ -68,13 +68,15 @@ export const WikiLinkAutocomplete: React.FC<WikiLinkAutocompleteProps> = ({
       <div className="fixed inset-0 z-45 bg-transparent" onClick={onClose} />
 
       <div
-        data-viewport-aware-menu className="fixed z-50 w-72 border p-1.5 overflow-hidden max-h-64 overflow-y-auto"
+        data-viewport-aware-menu className="fixed z-50 w-72 border rounded-[var(--radius-sm)] p-1.5 overflow-hidden max-h-64 overflow-y-auto"
         style={{
           top: `${Math.min(window.innerHeight - 260, Math.max(10, position.top))}px`,
           left: `${Math.min(window.innerWidth - 300, Math.max(10, position.left))}px`,
-          backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--window-frame-border, var(--border-subtle))',
-          boxShadow: 'inset 0 2px 0 0 var(--window-frame-accent, var(--accent-primary)), 0 20px 56px #000a',
+          backgroundColor: 'var(--chrome)',
+          borderColor: 'var(--border-strong)',
+          borderTopWidth: '2px',
+          borderTopColor: 'var(--accent-primary)',
+          boxShadow: 'var(--shadow-elevated)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -97,8 +99,8 @@ export const WikiLinkAutocomplete: React.FC<WikiLinkAutocompleteProps> = ({
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
             }`}
             style={{
-              backgroundColor: idx === selectedIndex ? 'var(--accent-light)' : undefined,
-              color: idx === selectedIndex ? 'var(--accent-primary)' : undefined,
+              backgroundColor: idx === selectedIndex ? 'var(--accent-soft)' : undefined,
+              color: idx === selectedIndex ? 'var(--text-strong)' : undefined,
             }}
           >
             <FileText className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0 opacity-80" />

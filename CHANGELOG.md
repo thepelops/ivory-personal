@@ -1,240 +1,339 @@
-# Ivory Personal — Güncelleme Geçmişi & AI Devir Belgesi
+# Değişiklik Günlüğü (CHANGELOG)
 
-> **Son Güncelleme:** `2026-12-19`  
-> **Aktif Sürüm:** `v0.2.0` (Android `arm64-v8a` APK v2.4 derlendi ve imzalandı)  
-> **Proje Kökü:** `c:\Users\pelops\Desktop\PelopsLab\Ivory Personal`
+## 2026-12-25 (`v0.3.4`) — Sürüm Yükseltme, Eski Sürümlerin Kaldırılması & GitHub Yayını
 
-Bu belge, yapılan tüm teknik değişikliklerin geçmişini ve **yeni bir AI sohbeti başlatıldığında** kaldığımız yerden güvenle devam edilebilmesi için gerekli mimari, derleme ve imzalama bilgilerini içerir.
+- Uygulama sürümü `0.3.3` → `0.3.4` (`versionCode: 3003 → 3004`) olarak güncellendi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- `README.md`, GitHub depo açıklaması ve etiketleri (topics) **Obsidian ↔ Warm Parchment**, **Kesik Sütun ikonu**, **bağımsız Rust çekirdeği (`crates/ivory-core`)** ve **akıcılık/FPS** değişiklikleriyle güncellendi.
+- Eski yerel (`0.3.3`) paketler ve GitHub'daki eski sürümler (`v0.3.3`, `v0.3.0`) kaldırılarak yalnızca **`v0.3.4`** (Linux RPM/AppImage, Windows NSIS, Android imzalı universal APK ve `latest.json`) bırakıldı.
 
----
+## 2026-12-25 (12. Tur) — Faz 2.3: Ödeme Motoru (`payments.rs`) Rust'a Taşındı + Tüm Platformlar Derlendi
 
-## Yeni AI Oturumu İçin Hızlı Kontrol Listesi
+**Yedek:** `_yedek/2026-12-25_faz2-3-payments-rust/`
 
-Yeni bir güncellemeye başlamadan önce:
-1. Bu dosyadaki son derleme ve mimari notlarını oku.
-2. Tasarım dilini koru: **monokrom koyu palet** (`#121212`, `#181818`, `#1c1c1c`, `#343434`, `#d2d4d8`), **keskin köşeli (`border-radius: 0`)** yapı ve `Ivory Iosevka` fontu.
-3. Mevcut derleme ve kalite komutlarını doğrula:
-   - `cmd /c "npm run build"` (`tsc -b && vite build`) — PowerShell execution policy nedeniyle `cmd /c` ile çalıştır.
-   - `cmd /c "npm run lint"` (`oxlint`)
-4. **APK güncellenirken aynı sertifikayı kullan** (cihazdaki mevcut uygulamanın üzerine veri kaybetmeden kurulum için):
-   - Keystore: `<USER_HOME>/.android/ivory-personal-v2-sideload.keystore`
-   - Alias: `ivory-personal` | Store/Key Pass: `ivorypersonal`
-   - Sertifika SHA-256: `5b0d27e821c75f41c1a0a7ddf8b756d2c9fbab09768472afcb6f2e27a27d41ec`
-   - **Dikkat:** `npx tauri android build --apk --target aarch64` Windows'ta symlink izni olmadığı için `.so` üretip en sonda symlink adımında durur. Çözüm:
-     1. Üretilen `<CARGO_TARGET_DIR>/aarch64-linux-android/release/libivory_personal_lib.so` dosyasını `src-tauri\gen\android\app\src\main\jniLibs\arm64-v8a\libivory_personal_lib.so` konumuna kopyala.
-     2. `src-tauri\gen\android` içinde `gradlew.bat assembleArm64Release -x rustBuildArm64Release --no-daemon` çalıştır.
-     3. `build-tools\36.0.0\zipalign.exe -p -f 4` ve `apksigner.bat sign` ile imzalayıp `setup apps\Ivory Personal Android.apk` dosyasına yaz.
-     4. `apksigner.bat verify --verbose --print-certs` ile doğrula.
+### Değişenler
 
----
+1. **`crates/ivory-core/src/payments.rs` (sıfır yeni crate bağımlılığı):**
+   - Howard Hinnant Gregoryen tarih algoritmasıyla `days_in_month`, `is_valid_iso_date`, `days_between_iso`, `advance_period` (anchor day koruyan), `project_plan_dates_in_month` (taksit ve haftalık dahil).
+   - `monthly_equivalent_minor`, `convert_minor`, `compute_monthly_burden`, `compute_yearly_summary`, `compute_current_month_progress`, `get_plan_urgency`, `get_home_alert_plan_ids` ve `compute_payment_analytics`.
+   - 5 yeni birim testi eklendi (artık yıl, anchor koruma, haftalık/taksit projeksiyonu, cari ay/yıllık özet, aciliyet sıralaması).
+2. **`src-tauri/src/lib.rs`:** `core_compute_payment_analytics` komutu `spawn_blocking` ile bağlandı.
+3. **Ön yüz köprüsü** ([rustCore.ts](src/utils/rustCore.ts), [PaymentsView.tsx](src/components/Payments/PaymentsView.tsx)): Tauri'de Rust analitiği, web/test ve ilk karede senkron TS fallback (sıfır flicker, race-condition korumalı).
+4. **Tüm platform paketleri yeniden derlendi:**
+   - **Linux:** RPM (`10.81 MiB`) + yerel `~/.local/bin/ivory-personal`.
+   - **Windows (`x86_64` NSIS):** `setup apps/Ivory Personal Setup.exe` (`9.57 MiB`).
+   - **Android (imzalı universal APK, `aarch64` + `armv7`):** `setup apps/Ivory Personal Android.apk`.
 
-## Güncelleme 6 — `2026-12-19` (18:06) · Defterler Tek Birleşik Toolbar & Kompozisyon Optimizasyonu (v2.4)
+### Doğrulama
 
-**APK Çıktısı:**
-- Dosya: `setup apps/Ivory Personal Android.apk`
-- Boyut: `15,060,524 bytes` (`14.36 MiB`)
-- SHA-256: `31DEEF0128662365CB0EA825BEBBE46437E46A7FE2DFFD2E49ABDE98EAE36FEA`
-- İmza: `v2: true`, `v3: true` (`ivory-personal-v2-sideload.keystore`)
+- `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **20/20 geçti**.
+- `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
+- `npm run lint -- --quiet`: **0 hata** (`162` önceden var olan uyarı).
+- `npm run build`: **başarılı** (`1.86s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
 
-- `src/components/Notebook/NotebookReader.tsx`: Üstteki `.notebook-reader-header` barı tamamen kaldırıldı; defter kontrolleri `useMemo` + ref tabanlı sabit `notebookToolbarNav` üzerinden tek araç çubuğuna aktarıldı.
-- `src/components/Canvas/CanvasToolbar.tsx` & `src/components/Canvas/InfiniteCanvas.tsx`: Defter modunda en solda **Geri**, yanında açık tek-tık `<` / sayfa etiketi / `>` / `+` (2 sayfa ekle), sağda **Sayfalar** butonu, üç nokta (`⋯`) menüsünde ise **Yazı Tipi** ve **Defter Tipi & Kâğıt** seçenekleri toplandı.
-- `src/index.css` & `src/components/Notebook/notebook.css`: `.ivory-canvas-rail` üzerindeki ağır `box-shadow` kaldırıldı, `.notebook-page-text-layer` üzerine `contain: layout style;` eklendi ve `.notebook-paper-popover` konumu/gölgesi güncellendi (`top: 48px; right: 8px;`).
+## 2026-12-25 (11. Tur) — Yol A Kararı: Flutter Denemesi Temizliği + Tüm Platformların Performans Sürümüne Eşitlenmesi
 
----
+### Değişenler
 
-## Güncelleme 5 — `2026-12-19` (17:27) · Defter Kalem Değiştirme Hızı & Renk Paleti Kırpılma Düzeltmesi (v2.3.1)
+1. **Nihai karar — Yol A (Tauri v2 + `crates/ivory-core`):** Tüm mevcut tasarım ve özellikler sıfır kayıpla korundu.
+2. **Temizlik:**
+   - Deneme amaçlı `apps/` (`apps/ivory_flutter`) ve `crates/ivory-core-ffi` klasörleri ile `.gitignore` içindeki Flutter satırları kaldırıldı (`crates/ivory-core` ve `src-tauri` eksiksiz korundu; sistemdeki `~/.local/flutter` dokunulmadı).
+   - Eski `0.3.0` build artıkları (`bundle/rpm/...0.3.0...`, `bundle/nsis/...0.3.0...`, `setup apps/...0.3.0...`) temizlendi.
+3. **Tüm platformlar 9. Tur performans sürümüyle (animasyonsuz + yüzen widget FPS + `ivory-core`) eşitlendi:**
+   - **Windows (`x86_64` NSIS):** `setup apps/Ivory Personal Setup.exe` (`9.55 MiB`).
+   - **Android (imzalı universal APK, `aarch64` + `armv7`):** `setup apps/Ivory Personal Android.apk` (`29M`, `JAVA_HOME=$HOME/.local/jdk-21` + `NDK 27.2.12479018`).
+   - **Linux:** RPM (`10.78 MiB`) ve `~/.local/bin/ivory-personal` (`15M`, 9. Tur'da güncellenmişti).
 
-**APK Çıktısı:**
-- Dosya: `setup apps/Ivory Personal Android.apk`
-- Boyut: `15,060,524 bytes` (`14.36 MiB`)
-- SHA-256: `129DD4689996365A14CAD6B78B577B97F807816AB9EB0FADC3D9F8AFCB5A31E7`
-- İmza: `v2: true`, `v3: true` (`ivory-personal-v2-sideload.keystore`)
+### Doğrulama
 
-- `src/index.css`: `.ivory-ink-wells` dikey boşluğu (`height: 100%; padding: 6px 6px; box-sizing: border-box; gap: 6px;`) ve `max-width: min(280px, 44vw)` güncellenerek yuvarlak renk presetlerinin ve aktif/düzenleme halkalarının üst/alttan kesilmesi düzeltildi.
-- `src/components/Canvas/InfiniteCanvas.tsx`: Kalem/araç tercih kaydı (`localStorage.setItem`) `180ms` debounce edilip yalnızca değişen anahtarlar yazılıyor; `NotebookPageEditor` callback'leri `useCallback` ile sabitlendi.
-- `src/components/Notebook/NotebookPageEditor.tsx`: Bileşen `React.memo` ile sarılarak defterde kalem değiştirirken gereksiz yeniden render önlendi.
+- `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **15/15 geçti**.
+- `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
+- `npm run lint -- --quiet`: **0 hata** (`162` önceden var olan uyarı).
+- `npm run build`: **başarılı** (`2.41s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
 
----
+## 2026-12-25 (10. Tur) — Faz 3.1: Flutter SDK + `crates/ivory-core-ffi` + `apps/ivory_flutter` v2.0 Temeli
 
-## Güncelleme 4 — `2026-12-19` · 120 FPS Yumuşak Kalem Motoru, Özelleştirilebilir Renk Presetleri, 5 Dk Oto-Kayıt, 20/15 Dk Anlık Kopya, Birleşik 42px Üst Barlar & Ortam Sesleri (v2.3)
+### Değişenler
 
-**APK Çıktısı:**
-- Dosya: `setup apps/Ivory Personal Android.apk`
-- Boyut: `15,060,524 bytes` (`14.36 MiB`)
-- SHA-256: `38CF40A2CE780F8B40938FB1B6824398DB5A541982CFA9BD24970454F941A1D3`
-- İmza: `v2: true`, `v3: true` (`ivory-personal-v2-sideload.keystore`, sertifika SHA-256: `5b0d27e821c75f41c1a0a7ddf8b756d2c9fbab09768472afcb6f2e27a27d41ec`)
+1. **Flutter SDK kurulumu:** `~/.local/flutter` (root gerektirmez), **Flutter 3.50.4 (stable) / Dart 3.14.4**. `flutter doctor` → Linux + Android SDK 36.0.0 hazır; `~/.bashrc` PATH yedeği `~/Yapay-Zeka-Arsivi/yedekler/sistem/2026-12-25_flutter-path/` altına alındı.
+2. **C-ABI Rust köprüsü (`crates/ivory-core-ffi`)** ([Cargo.toml](crates/ivory-core-ffi/Cargo.toml), [lib.rs](crates/ivory-core-ffi/src/lib.rs))
+   - `ivory_free_string`, `ivory_open_db`, `ivory_sync_notes`, `ivory_search_notes`, `ivory_compute_diff`, `ivory_hash_password`, `ivory_encrypt_text`, `ivory_decrypt_text` (`catch_unwind` + JSON zarfı).
+   - Release kütüphane: `crates/ivory-core-ffi/target/release/libivory_core_ffi.so` (`2.9M`).
+3. **WebView'suz Flutter v2.0 uygulaması (`apps/ivory_flutter/`)** *(mevcut Tauri uygulamasına dokunulmadan yan yana)*
+   - [ivory_ffi.dart](apps/ivory_flutter/lib/core/ivory_ffi.dart): `Isolate.run` ile UI thread'ini hiç bloklamayan Rust FFI istemcisi.
+   - [ivory_theme.dart](apps/ivory_flutter/lib/theme/ivory_theme.dart): Obsidian ↔ Warm Parchment + 9 vurgu preset'i + `Duration.zero` sayfa geçişi + `NoSplash`.
+   - [radial_fast_toolbar.dart](apps/ivory_flutter/lib/widgets/radial_fast_toolbar.dart): `ValueNotifier<Offset>` + `RepaintBoundary` ile 180 Hz GPU yüzen hızlı araç çubuğu (sürüklerken 0 parent rebuild; yalnızca kendi açılma animasyonu açık).
+   - [main.dart](apps/ivory_flutter/lib/main.dart): Kabuk, canlı Rust SQLite WAL + FTS5 arama, çizilebilir `CustomPainter` tuval ve canlı Rust AES-256-GCM/PBKDF2 doğrulama kartı.
+   - [CMakeLists.txt](apps/ivory_flutter/linux/CMakeLists.txt): `libivory_core_ffi.so` bundle `lib/` içine otomatik kopyalanır.
+4. **`.gitignore`:** `apps/ivory_flutter/build/` ve `apps/ivory_flutter/.dart_tool/` eklendi.
 
-### A. 120 FPS Yumuşak Kalem Motoru & Yeni Fosforlu Kalem
-- `src/components/Canvas/canvasScene.ts` & `src/components/Canvas/InfiniteCanvas.tsx`:
-  - `pointerDown` önbellekli `containerRectRef.current` kullanıyor; `pointerMove` uzamsal eşiği `>= Math.max(0.4, 0.8 / zoom)` olarak sadeleştirildi.
-  - `stabilizeStrokePoints` gecikmeli ileri EMA yerine uçları sabit tutan simetrik 3 noktalı çekirdeğe `(0.25, 0.5, 0.25)` geçirildi.
-  - `fineliner` (`alpha: 1`) ve `ballpoint` (`alpha: 0.90`) her zaman yerel GPU `ctx.stroke()` + `quadraticCurveTo` + yuvarlak uç/birleşim ile çiziliyor.
-  - Değişken genişlikli şeritler (`fountain`, `brush`, `pencil`) 3 noktalı `hw` yumuşatma, adaptif alt bölümleme, `quadraticCurveTo` dış hat, keskin dönüş (`dot < 0.3`) koruması ve dairesel `arc()` uçlarla iyileştirildi.
-  - `LiveInkRenderer` ara yüzey tuvali (`this.surface`) kaldırıldı; canlı yarı saydam kalemler CSS `mixBlendMode` (`multiply` / `normal`) ve `opacity` ile O(1) artımlı çiziliyor. Kaydedilmiş çizimler `WeakMap` üzerinde `Path2D` önbelleğiyle tek seferde (`ctx.stroke(path)`) ve tekil O(1) commit ile tuvale aktarılıyor.
+### Doğrulama
 
-### B. Özelleştirilebilir Renk Presetleri
-- `src/components/Canvas/colorPresets.ts` *(YENİ)*: `DEFAULT_PRESET_SLOTS`, `MAX_PRESET_SLOTS` (`8`), `loadPresetSlots()` / `savePresetSlots()` (`ivory-canvas-preset-slots`).
-- `src/components/Canvas/CanvasToolbar.tsx`, `src/components/Canvas/CanvasPopovers.tsx`, `src/components/Canvas/FloatingFastToolbar.tsx`, `src/components/Canvas/InfiniteCanvas.tsx`, `src/index.css`: Sabit `RAIL_QUICK_COLORS` yerine düzenlenebilir dairesel preset yuvaları (`+` ile ekleme, aktif yuvaya tıklayınca düzenleme/silme başlığı) eklendi; yüzen hızlı araç çubuğu öncelikle `presetSlots` kullanıyor; kalınlık kaydırıcıları `PEN_KIND_CALIBRATION[penKind]` sınırlarına bağlandı.
+- `cargo test --manifest-path crates/ivory-core-ffi/Cargo.toml`: **1/1 uçtan uca FFI testi geçti**.
+- `flutter analyze --no-fatal-infos`: **0 hata, 0 uyarı** (3 Flutter 3.50 `material.dart` deprecation `info`).
+- `flutter test`: **1/1 geçti**.
+- `flutter build linux --release`: **başarılı** (`apps/ivory_flutter/build/linux/x64/release/bundle/ivory_flutter` + `lib/libivory_core_ffi.so`).
+- Git push **yapılmadı**.
 
-### C. 5 Dk Oto-Kayıt, 20/15 Dk Anlık Kopya, Klasör & Vurgu Rengi
-- **5 Dk periyodik oto-kayıt:** `src/components/Editor/NoteEditor.tsx` içinde 400ms debounce yerine sıfırlanmayan `300_000ms` zamanlayıcıya geçildi; yazarken kayıt bildirimi yanıp sönmüyor, kapanış/gizleme/`beforeunload`/`pagehide`/`Ctrl+S`/not geçişinde `ws.drain()` ile anında kaydediliyor. `src/personal/useWorkspace.ts` arka plan eşitleme aralığı `60_000ms` yapıldı.
-- **Anlık kopyalar (20 adet / 15 dk):** `src/personal/workspace/compact.ts`, `src/personal/PersonalApp.tsx`, `src/components/Editor/NoteInspector.tsx`: `MAX_NOTE_SNAPSHOTS = 20`, `AUTO_SNAPSHOT_INTERVAL_MS = 15 * 60 * 1000`, `MAX_INLINE_HISTORY = 20`; optimize metni `20'den` olarak güncellendi.
-- **Klasör oluşturma & odak:** `src/components/Editor/NoteInspector.tsx` içine satır içi `+ Yeni klasör` eklendi ve `"Klasörsüz"` değeri `null` olarak normalize edildi; `src/personal/PersonalApp.tsx` kenar çubuğu klasörlerini `parentId: null` ile oluşturuyor; `src/utils/useDialog.ts` diyalog açılışında `[autofocus]`/girdi alanlarını önceliklendiriyor.
-- **Görünür vurgu rengi (`accentColor`):** `NoteInspector.tsx` içine tekrar tıklayıp kapatma ve `Rengi kaldır` butonu eklendi; `NoteEditor.tsx`, `studio.css`, `PersonalApp.tsx`, `personal.css` üzerinde `.has-accent` sol şerit ve `.personal-list-accent-dot` ile görünür kılındı.
+## 2026-12-24 (9. Tur) — Performans Modu (Animasyon Kapatma) + Yüzen Widget Sürükleme FPS Düzeltmesi
 
-### D. Birleşik 42px Üst Barlar, Minimalist Sayfa Seçiciler & Ortam Sesleri
-- `src/components/Pdf/PdfStudyWorkspace.tsx`, `src/components/Pdf/pdf-study.css`, `src/components/Notebook/NotebookReader.tsx`, `src/components/Notebook/notebook.css`: Alt gezinme çubukları (`pdf-study-nav`, `notebook-navigation`) kaldırıldı; üst bardaki sayfa rozetleri tıklanabilir açılır pencereye (önceki/sonraki, sayfa atlama, yer imi veya `+ 2 sayfa ekle`) dönüştürüldü.
-- `src/personal/PersonalApp.tsx`, `src/personal/personal.css`, `src/styles/studio.css`, `src/index.css`: Ana üst bar, not editörü, tuval rayı, PDF ve defter üst barları `42px` (`pointer: coarse` için `44px`), `#181818` zemin ve `#343434` alt çizgiyle birleştirildi; ana üst barda arama kutusu 3 sütunlu ızgarada ortalandı.
-- `src/components/FocusSounds.tsx`: Monokrom koyu paletle `Ortam` | `Ritim` sekmeli yapı, "Şimdi Çalıyor" kartı, 2×2 ortam ızgarası (`Yağmur`, `Şömine`, `Orman`, `Sınav Odası`), sade ses kaydırıcısı, segmentli metronom ton seçicisi ve kapalı `Ses kaynakları` altbilgisiyle yenilendi.
+**Yedek:** `_yedek/2026-12-24_animasyon-ve-widget-fps/`
 
----
+### Değişenler
 
-## Güncelleme 3 — `2026-12-19` (16:10) · PDF Donması, Pinch-to-Zoom, Grafit Kalem Motoru, Baykuş Maskotlu Profil, FPS & UX Yenilemesi (v2.2)
+1. **Genel UI animasyonları/geçişleri kapatıldı** ([theme-tokens.css](src/personal/theme-tokens.css), [RichDocumentView.tsx](src/components/Editor/RichDocumentView.tsx))
+   - Tüm genel CSS animasyon/transition kuralları sıfırlandı; **yalnızca `.radial-fast-wrap` (PDF/Defter/Tuval yüzen hızlı araç çubuğu)** ve yükleniyor spinner'ları (`.animate-spin`, `.ivory-spin`, `.lan-sync-spin`, `.studio-sound-loading`) açık bırakıldı.
+   - `RichDocumentView.tsx` içindeki son kalan `backdrop-blur-xs` ve `animate-in fade-in duration-150` sınıfları kaldırıldı.
+2. **Yüzen hızlı araç çubuğu sürükleme gecikmesi/düşük FPS düzeltildi** ([FloatingFastToolbar.tsx](src/components/Canvas/FloatingFastToolbar.tsx), [index.css](src/index.css))
+   - `clampCoords` içine `round` parametresi eklendi; sürükleme sırasında tam sayıya yuvarlama kapatılarak pürüzsüz sub-pixel hareket sağlandı, bırakınca (`pointerup`) ve resize'da tam piksele oturtuluyor.
+   - WebKitGTK'da 1–2 kare gecikme ve 60 Hz kilitlenmesi yaratan `requestAnimationFrame` ertelemesi kaldırılıp `event.preventDefault()` + doğrudan senkron `translate3d(...)` uygulandı.
+   - `.radial-fast-wrap` içine `isolation: isolate;` eklendi; sürükleme anında gizli 16 alt öğe `visibility: hidden` yerine `display: none` ile kompozitörden tamamen çıkarıldı.
+3. **Yerel Linux ikilisi güncellendi:** `Ivory Personal-0.3.3-1.x86_64.rpm` (`10.78 MiB`) ve `~/.local/bin/ivory-personal` yeniden derlenip kuruldu.
 
-**APK Çıktısı:**
-- Dosya: `setup apps/Ivory Personal Android.apk`
-- Boyut: `15,052,332 bytes` (`14.36 MiB`)
-- SHA-256: `8DB83E3AEBDB2B405B75CECD51A98C373949A5FC9B33B41DD1CED918A549DCBA`
-- İmza: `v2: true`, `v3: true` (`ivory-personal-v2-sideload.keystore`)
+### Doğrulama
 
-### A. PDF Tek/Çift Sayfa Donması, İki Parmak Pinch-to-Zoom & Hover Noktası
-- **PDF tek/çift sayfa donma & odak kilidi düzeltildi:**
-  - `src/personal/PersonalApp.tsx`: `applyNotePatch` / `pendingPatchesRef` ref-tabanlı güncelleme birleştirmesiyle ardışık `onUpdateNote` çağrılarının birbirinin `canvasViewport` / `pdfLastPage` alanını ezmesi önlendi.
-  - `src/components/Pdf/PdfStudyWorkspace.tsx`: `handleActivePdfPageChange` `useCallback` + ref'lerle sabitlendi; `togglePageLayout` buton odağını kaldırıp tuval konteynerine odağı geri veriyor.
-  - `src/components/Canvas/pdfWorkspace.ts`: `setView` içine `spread` parametresi eklendi; `evict()` çift sayfa modunda hem `page` hem `page + 1` sayfalarını tahliyeden koruyor.
-  - `src/components/Canvas/InfiniteCanvas.tsx`: `requestDraw()` bağımlılıklarına `pdfPageLayout` eklendi; tam çözünürlüklü bitmap hazırken gereksiz 180ms yeniden çizim zamanlayıcısı kapatıldı; `finishGesture`, `onPointerCancel` ve `onLostPointerCapture` başında `touchesRef`/`capturedRef` temizleniyor.
-- **İki parmakla pinch-to-zoom düzeltildi:**
-  - `src/components/Canvas/InfiniteCanvas.tsx` & `src/components/Canvas/canvasScene.ts`: Avuç içi eşiği gerçekçi boyuta (`> 58px` veya alan `> 2800`) yükseltildi. Touch pointer'ları `touchesRef` içine her zaman kaydediliyor; avuç içi reddi, `stylusOnlyDraw` ve 300ms'ye indirilen kalem soğuma süresi yalnızca tek parmak çizimi engelliyor (2 parmak pinch hemen başlıyor). `onLostPointerCapture` aktif `pinch` jestini iptal etmiyor; defter kenar boşluğu kontrolü touch pointer'larını silmiyor.
-- **Takılan hover noktası kaldırıldı:**
-  - `src/components/Canvas/InfiniteCanvas.tsx`: Kalem havadayken not/tuval üzerinde çizilen ve tüm `draw()` hattını tetikleyen `hoverRef` dairesi kaldırıldı (`stylusDetectedRef` ve `penActiveAtRef` avuç içi reddi için korundu).
+- `npm run lint -- --quiet`: **0 hata** (`162` önceden var olan uyarı).
+- `npm run build`: **başarılı** (`1.85s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
 
-### B. Kalem Motoru, Grafit Kurşun Kalem, İkonlar, Slotlar & Yüzen Widget
-- **Birleşik değişken genişlikli şerit motoru & gerçek grafit kurşun kalem:**
-  - `src/components/Canvas/canvasScene.ts`: Segment bazlı `beginPath() + stroke()` (yuvarlak uç çakışmasından doğan benek/noktacık ve FPS düşüşü) yerine tüm kalemlerde tek `ctx.fill()` ile çizilen `buildVariableWidthRibbon` şerit poligonu kullanıldı. Kurşun kalem için 24 renkle sınırlı `128×128` önbellekli **grafit kağıt-dişi (`CanvasPattern`)** eklendi; eğimde doğal gölgeleme yapıyor. `fineliner`, `ballpoint`, `fountain` (gerçek kaligrafi açısı), `brush` (geniş dinamik aralık) ve `highlighter` (hızlı kesik uçlu şerit) ayrıştırıldı.
-- **Daha ince varsayılan kalınlıklar & kalem başına hafıza:**
-  - `src/components/Canvas/InfiniteCanvas.tsx`, `src/components/Canvas/CanvasPopovers.tsx`, `src/components/Canvas/CanvasToolbar.tsx`, `src/components/Canvas/FloatingFastToolbar.tsx`: `penWidthsByKind` eklendi (`fineliner: 1.2`, `ballpoint: 1.5`, `pencil: 1.8`, `fountain: 2.0`, `brush: 3.2`, fosforlu varsayılan `14`); slider `0.5–12` (`step=0.25`); toolbar/widget presetleri `1.2 / 2.2 / 4.0` ve `8 / 14 / 22` olarak güncellendi.
-- **Slot 1 çift tıklama → Slot 2'ye atlama hatası çözüldü:**
-  - `src/components/Canvas/CanvasToolbar.tsx`: `penMenuSlot` (`primary` | `pencil` | `fountain`) ve `lastPrimaryKind` eklendi; popover ilgili slotun butonuna hizalanıyor. Tablet/masaüstünde Slot 1'de yalnızca `fineliner` / `ballpoint` / `brush` listeleniyor; Slot 2 (Kurşun) ve Slot 3 (Dolma) çift tıklanınca tür listesi gizlenip doğrudan o kalemin ayarları açılıyor.
-- **Monokrom kalem ikonları, yuvarlak presetler & anlık widget hover:**
-  - `src/components/Canvas/CanvasNibIcons.tsx`: Sarı/altın/ağır krom kalemler yerine koyu `#181818` raya uyan sade, zarif monokrom mimari kalem silüetleri çizildi (yalnızca uç/yaka rengi mürekkebi yansıtır).
-  - `src/index.css`: Boyut presetleri ve butonları yuvarlak (`border-radius: 50% !important`) yapıldı; `.ivory-nib-svg` üzerindeki ağır `drop-shadow` kaldırıldı; yüzen widget geçişleri `0.15s` ve `4ms` kademeye indirildi.
-  - `src/components/Canvas/FloatingFastToolbar.tsx`: `45ms` kalem hover gecikmesi kaldırıldı; kalem yaklaştığı anda (`0ms`) açılıyor.
+## 2026-12-24 (8. Tur) — Tüm Platform Paket Derlemeleri (Faz 1 + Faz 2.1 + Faz 2.2)
 
-### C. Tuval & Genel Uygulama FPS Optimizasyonları
-- `src/components/Canvas/canvasScene.ts`: Binlerce `ctx.arc()` çizen nokta ızgarası tek `CanvasPattern` karosu + `fillRect`'e çevrildi; tam ekran `soft-light`/`multiply` grain geçişi ve PDF/yapışkan notlardaki pahalı `shadowBlur` kaldırıldı.
-- `src/components/Canvas/InfiniteCanvas.tsx`: `wheel` pan/zoom React `setViewport`/kayıt çağrıları 140ms debounce edildi; capture-phase `scroll` dinleyicisi hedef kontrolü + rAF ile kısıtlandı ve `getComputedStyle` scroll dışına alındı; kare başına `dataset.*Draws` DOM yazımları kaldırıldı.
-- `src/personal/PersonalApp.tsx` & `src/personal/personal.css`: Liste/sayaç/filtre hesaplamaları `useMemo` ile önbelleklendi; `Intl.DateTimeFormat` örnekleri modül düzeyine alındı; `keydown` `useEffect` bağımlılığı eklendi; LAN eşitleme bildirimi 400ms debounce edildi; `backdrop-filter: blur(18px)` ve `:has(.personal-list)` kaldırıldı (`.has-list`); liste satırlarına `content-visibility: auto` + `contain` eklendi.
+- **Linux:** `Ivory Personal-0.3.3-1.x86_64.rpm` (`10.78 MiB`), `Ivory Personal_0.3.3_amd64.AppImage` (`108.21 MiB`) ve yerel KDE kurulumu (`~/.local/bin/ivory-personal`, `15M`, 5 boyut `hicolor` simgesi) güncellendi.
+- **Windows (`x86_64` NSIS):** `Ivory Personal_0.3.3_x64-setup.exe` / `setup apps/Ivory Personal Setup.exe` (`9.55 MiB`).
+- **Android (imzalı universal APK, `aarch64` + `armv7`):** `setup apps/Ivory Personal Android.apk` ve `dist-releases/Ivory Personal Android.apk` (`29M`, `JAVA_HOME=$HOME/.local/jdk-21` + `NDK 27.2.12479018` ile derlenip `apksigner` ile imzalandı).
+- Tüm paketler `crates/ivory-core` (SQLite WAL/FTS5, LCS diff, AES-256-GCM/PBKDF2, LWW sync) ve blur/`transition-all` temizliği dahil güncel kodu içerir.
+- Git push **yapılmadı**.
 
-### D. Oval Ekran Köşeleri, Sol Menü, Yüzen Kayıt Hapı, Maskotlu Profil, Eşitleme & Ayarlar
-- **Android oval ekran köşesi koruması:**
-  - `src-tauri/gen/android/app/src/main/java/com/pelops/ivorypersonal/MainActivity.kt` & `values-night/themes.xml`: `RoundedCorner` yarıçaplarına göre üst/alt `radius / 2` ve sol/sağ `radius / 3` güvenli boşluk (`maxOf(insets, extra)`) eklendi; `values-night/themes.xml` koyu sistem çubuğu ve cutout ayarlarıyla dolduruldu.
-  - `src/personal/personal.css`: Tablet/telefon (`pointer: coarse`, `max-width: 1180px`) modunda dış keskin kenarlık ve üst inset çizgisi kaldırıldı.
-- **Sol menü & Profil konumu:**
-  - `src/personal/PersonalApp.tsx` & `src/personal/personal.css`: **Profil** öğesi **Başlangıç** öğesinin hemen altına (2. sıra) taşındı. Sol menü boşlukları sıkılaştırıldı; `.personal-nav` sabitlenip yalnızca `.personal-folders` alanı kaydırılabilir yapıldı (klasör yokken gereksiz scrollbar çıkmıyor).
-- **Alt bar kaldırıldı → yüzen kayıt bildirimi:**
-  - `src/personal/PersonalApp.tsx` & `src/personal/personal.css`: Kalıcı `.personal-statusbar` ve 3. ızgara satırı kaldırıldı. Sağ altta yalnızca kayıt sürerken, hata oluştuğunda ("Kaydı yeniden dene") veya kayıt yeni bittiğinde (~2.2 sn) görünüp kaybolan `.personal-save-toast` eklendi.
-- **Baykuş maskotlu Çalışma Özeti (Profil):**
-  - `public/brand/ivory-owl.png` *(YENİ)*: `#181818` zemine tam uyumlu, fildişi-grafit monokrom baykuş maskot illüstrasyonu.
-  - `src/components/ProfileView.tsx`: Soğuk kurumsal rapor görünümünden çıkarılıp baykuş maskotlu samimi karşılama kartı, erişilebilir toggle switch, 3 günlük alışkanlık kartı, tıklanabilir kütüphane rafı ve sıcak haftalık ritim grafiği ile yenilendi.
-- **Yakındaki Cihazlarla Eşitle (`LanSyncModal.tsx`):**
-  - Tüm Tauri `invoke` / props işlevleri korunarak sade monokrom "Bu Cihaz" kartı, toggle anahtar, radar/sonar halkalı boş durum ve temiz cihaz kartlarıyla son kullanıcı düzeyine taşındı.
-- **Ayarlar açıklamaları & başlangıç ses hatası düzeltmesi:**
-  - `src/personal/PersonalApp.tsx`: **Geniş yazı alanı** ve **Arayüz sesleri** ayarlarına anlaşılır açıklamalar eklendi; **Notları Optimize Et** altına neyin temizlendiği ve nelerin (notlar, çizimler, PDF'ler, kilitli notlar, eşitleme geçmişi) *asla* silinmediği net biçimde yazıldı. Uygulama açılışında `sound-settings` yüklenirken `soundEngine.setUiSoundsEnabled(...)` senkronize edilerek yeniden başlatma bug'ı düzeltildi.
+## 2026-12-24 (7. Tur) — Faz 2.2: `crates/ivory-core` Kriptografi (`crypto.rs`) ve LWW Sync (`sync.rs`)
 
----
+**Yedek:** `_yedek/2026-12-24_faz2-2-crypto-sync/`
 
-## Güncelleme 2 — `2026-12-19` (15:37) · Stylus, Performans, PDF, Profil ve UX Yenilemesi (v2.1)
+### Değişenler
 
-**APK Çıktısı:**
-- Dosya: `setup apps/Ivory Personal Android.apk`
-- Boyut: `14,896,684 bytes` (`14.21 MiB`)
-- SHA-256: `6B6FE4CDBF3E4B30C30828A40B4842587F4D5C036E7D726C9B1AA444333D612F`
-- İmza: `v2: true`, `v3: true` (`ivory-personal-v2-sideload.keystore`)
+1. **`crates/ivory-core` saf Rust kripto ve sync modülleri** ([Cargo.toml](crates/ivory-core/Cargo.toml), [crypto.rs](crates/ivory-core/src/crypto.rs), [sync.rs](crates/ivory-core/src/sync.rs))
+   - Sıfır C bağımlılıklı `aes-gcm`, `pbkdf2`, `hmac`, `sha2`, `base64`, `rand`, `serde_json` eklendi (Linux/Windows/Android uyumlu).
+   - `crypto.rs`: `src/utils/crypto.ts` ile **%100 byte-uyumlu** `hash_password`, `encrypt_text`, `decrypt_text`, `encrypt_batch`, `decrypt_batch` (`[salt(16) || iv(12) || ct+tag]`, base64). Gerçek Node Web Crypto Türkçe vektörüyle birim testte doğrulandı.
+   - `sync.rs`: `merge_lww_records` (silme tombstone korumalı, kayıt sırası koruyan LWW birleştirme) ve `verify_logo_asset_sha256` (`assets/<64-hex>.<ext>` path traversal korumalı doğrulama).
+2. **`src-tauri` async komutları** ([lib.rs](src-tauri/src/lib.rs))
+   - `spawn_blocking` ile `core_hash_password`, `core_encrypt_text`, `core_decrypt_text`, `core_encrypt_batch`, `core_decrypt_batch`, `core_merge_lww` komutları eklendi.
+3. **Ön yüz köprüsü (Node unit test uyumlu)** ([rustCore.ts](src/utils/rustCore.ts), [crypto.ts](src/utils/crypto.ts))
+   - `crypto.ts` statik `@tauri-apps/api/core` importu yapmadan `window.__TAURI_INTERNALS__.invoke` üzerinden Rust çekirdeğine bağlanır; yanlış şifrede çift PBKDF2 yapmadan doğrudan hata fırlatır, web/Node ortamında Web Crypto fallback'ini korur.
 
-### A. Kritik Hata Düzeltmeleri ve Performans
-- **Tuvalde geri gidememe hatası:**
-  - `src/personal/PersonalApp.tsx`: Android geri tuşu (`backAction.current`) artık `view === 'canvas' && activeId` durumunda hem `activeId` hem `mobileEditor` değerlerini sıfırlıyor; `selectView` de her sekme geçişinde `activeId` değerini `null` yapıyor.
-  - `src/components/Canvas/CanvasToolbar.tsx`: `railHidden === true` (Zen) modunda bile sol üstte `[← Geri | Rayı Göster]` (`.ivory-rail-reveal-bar`) her zaman erişilebilir; `canvas-bar` sınıfı `.ivory-canvas-rail` üzerinden kaldırıldı ve telefonlarda menü butonu açıldı.
-- **Tam ekran tuşunun ekranı %99 karartması:**
-  - `src/personal/personal.css`: `.personal-app.personal-focused` özgüllüğü yükseltildi (`!important` grid kuralları), böylece `@media (pointer: coarse)` ve `max-width: 767px` kuralları `.personal-main` alanını üstte 46–50px şeride sıkıştırmıyor.
-  - `src/personal/PersonalApp.tsx`: `.personal-focus-exit` çıkış butonu `<main className="personal-main">` üstüne taşındı; artık tüm ekranlarda görünür (`42×42px` dokunmatik hedef).
-- **Tablet kalem & defter donmaları:**
-  - `src/components/Canvas/InfiniteCanvas.tsx`: `pointermove` ve `draw()` sıcak yolundan `getBoundingClientRect()`, `getComputedStyle()` ve 3× `JSON.stringify` katman anahtarları kaldırıldı; değerler `ResizeObserver` / `MutationObserver` ile önbelleğe alınıyor. Aktif serbest çizimler (`g.kind === 'draw'`) yalnızca `liveCanvasRef` üzerinde `requestAnimationFrame` ile çiziliyor. Defter metin katmanı (`pageTextLayerRef`) ve cilt stilleri sadece görünüm (`panX`/`panY`/`zoom`) değiştiğinde güncelleniyor.
-  - `src/components/Canvas/CanvasToolbar.tsx`: `useRovingToolbar` `useEffect` kancasına bağımlılık dizisi eklendi (her render'da DOM taraması durduruldu).
-  - `src/personal/personal.css`: `max-width: 1180px` ve `pointer: coarse` ortamlarında `backdrop-filter` kapatıldı.
-- **300 sayfalık PDF donması & 15 sn widget takılması:**
-  - `src/components/Canvas/pdfWorkspace.ts`: `FULL_RADIUS` `10` → `2` (5 sayfalık çalışma penceresi), `FULL_CACHE_BYTES` → `32MB`, `PREVIEW_MEMORY_PAGES` → `9`. Ön yüklemeler arasına `requestIdleCallback` / `60ms` boşluk ve etkileşim soğuma süresi (`400ms`) eklendi. Açılıştaki 300 sayfalık toplu `schedulePreviewSweep` kapatıldı; önizlemeler ihtiyaç anında üretiliyor.
-  - `src/components/Canvas/pdfClient.ts`: Daha küçük `scanDimensions` grupları (4 sayfa, `32ms` bekleme) ve kooperatif dilimleme (`4ms` ön plan / `16ms` arka plan).
-  - `src/components/Canvas/pdfStore.ts`: Tekil (singleton) IndexedDB bağlantısı yeniden kullanılıyor. Ayrıca `pruneOrphanPdfPreviews(validPdfIds)` dışa aktarıldı.
-  - `src/components/Canvas/InfiniteCanvas.tsx`: `setPdfStateTick` yalnızca aktif sayfanın durumu değiştiğinde tetikleniyor; arka plan ön yüklemeleri React yeniden çizimi yapmıyor. `FloatingFastToolbar` `React.memo` ile sarıldı ve callback'leri `useCallback` ile sabitlendi.
-  - `src/components/Pdf/PdfStudyWorkspace.tsx`: 300 sayfalık önizleme kenar çubuğu sanallaştırıldı (görünür pencere `±6` satır).
-- **Yüzen Widget (`FloatingFastToolbar`) kalem hover desteği:**
-  - `src/components/Canvas/FloatingFastToolbar.tsx`: `.radial-fast-core` üzerinde `pointerType === 'pen' && buttons === 0` hover algısı (`45ms` niyet koruması) eklendi; aktif çizimde (`buttons !== 0`) açılmıyor; kalem çıkış toleransı `350ms` yapıldı.
-  - `src/index.css`: Açık renk halkası için `.radial-fast-wrap[data-open="true"][data-arc-open="true"]::after` alanı `inset: -136px` olarak genişletildi.
-- **Gerçek avuç içi reddi (Palm Rejection):**
-  - `src/components/Canvas/InfiniteCanvas.tsx`: Geniş temas (`width > 18 || height > 18 || width * height > 320`) koşulsuz reddediliyor. `pointerleave`/`pointercancel` üzerinde `penActiveAtRef` sıfırlanmıyor (`1500ms` soğuma). Oturumda kalem algılandığında (`stylusDetectedRef`) tek parmak otomatik kaydırmaya geçiyor, kalemden sonraki `900ms` boyunca yanlış avuç pinch engelleniyor ve `140ms` içindeki yanlış avuç çizgisi kalem değdiğinde geri alınıyor.
-- **Pürüzsüz lazer işaretçisi:**
-  - `src/components/Canvas/InfiniteCanvas.tsx`: Minimum mesafe filtresi (`>= 1.5 / zoom`) ve coalesced zaman damgası enterpolasyonu eklendi.
-  - `src/components/Canvas/canvasScene.ts`: Segment bazlı yuvarlak uçların (`lineCap: round`) oluşturduğu beneklenme kaldırıldı; yerine tek parça, uca doğru incelen parlayan şerit poligonu (dış kırmızı hale + beyaz sıcak çekirdek) çiziliyor.
+### Doğrulama
 
-### B. Kalem Sanatı, İkonlar, Kalibrasyon ve Kağıt Dokuları
-- `src/components/Canvas/CanvasNibIcons.tsx`: 7 kalem ucu (`FinelinerNib`, `PencilNib`, `FountainNib`, `BrushNib`, `BallpointNib`, `HighlighterNib`, `EraserBlock`) `#181818` koyu ray üzerinde net görünecek parlak metalik/fildişi/sedir/altın degrade ve `visibleNibInk(hex)` parlaklık korumasıyla yeniden çizildi. Kafa karıştıran `LassoIcon` kaldırıldı; `ShapesRulerIcon` çakışmasız hale getirildi; `PdfSinglePageIcon` ve `PdfSpreadPagesIcon` eklendi.
-- `src/components/Canvas/CanvasToolbar.tsx`: `LassoIcon` yerine `<MousePointer />` kullanıldı; fosforlu boyut ön ayarları `10 / 18 / 28` olarak eşitlendi.
-- `src/components/Canvas/FloatingFastToolbar.tsx`: `ShapeAssistIcon` çakışmasız 4 kadranlı geometrik SVG ile yenilendi.
-- `src/components/Canvas/CanvasPopovers.tsx` & `src/components/Canvas/canvasScene.ts`: `PEN_KIND_CALIBRATION` eklendi; basınç eğrileri (`soft: p^0.62`, `balanced: p^0.85`, `firm: p^1.45`), fosforlu `multiply` (`0.32` açık kağıt / `source-over 0.36` koyu kağıt) ve gerçek `strokeSmoothing === 2` uzamsal EMA (`0.55`) yumuşatması uygulandı.
-- `src/components/Notebook/notebookPaperRenderer.ts` & `src/components/Canvas/canvasScene.ts`: 256×256 prosedürel kağıt dokusu `WeakMap` tabanlı `CanvasPattern` olarak önbelleklendi; çizgi/ızgara hizaları cihaz yarım pikseline oturtuldu; nokta ızgarası tek `beginPath()`/`fill()` çağrısına indirildi; defter yayılımı `drawCachedNotebookSpread` ile offscreen önbelleğe alındı.
-- `src/index.css`: `.canvas-bar:not(.ivory-canvas-rail)` ile eski kural çakışması çözüldü; `.ivory-nib-svg` opaklığı `0.90` ve gölgesi belirginleştirildi.
+- `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **15/15 geçti** (gerçek Web Crypto çapraz uyumluluk vektörü dahil).
+- `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
+- `npm run lint -- --quiet`: **0 hata** (162 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`2.33s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
 
-### C. Arayüz, Not Editörü, Inspector ve Animasyonlar
-- `src/components/Editor/NoteEditor.tsx` & `src/studio.css`: Üst üste binen `.note-editor-header.is-document` barı ve `.studio-document-editor-hint` kaldırıldı; tüm araç çubuğu kontrolleri `--ed-bar-h` (`32px` masaüstü / `36px` dokunmatik) eşit yüksekliğe alındı; 4 mod tek `Görsel ▾` menüsünde, tablet/telefonda font+boyut tek `Iosevka · 17px ▾` tetikleyicisinde toplandı.
-- `src/components/Editor/NoteInspector.tsx`: Panel `340px` genişliğe çıkarıldı, minimum yazı boyutu `12px` yapıldı; teknik terimler sadeleştirilip **"Not Özeti"** (kelime, tahmini okuma süresi, paragraf, göreli tarih) kartına dönüştürüldü; ham emojiler yerine Lucide ikonları kullanıldı; tekrar eden dev font/boyut ızgarası kaldırıldı; anlık kopya, dışa aktarma, vurgu rengi (`28×28px`) ve klasör seçimi öne çıkarıldı.
-- `src/personal/PersonalApp.tsx` & `src/personal/personal.css`:
-  - Telefonda (`<=767px`) `.personal-statusbar` gizlenip çiftlenen alt safe-area boşluğu kaldırıldı; diyaloglar tam genişlik alt sheet oldu.
-  - Ana ekrana `2px` vurgu çizgisi, zamana duyarlı selamlama, **"Kaldığın yerden devam et"** kartı, 2×2 (mobil) / 4 sütun (masaüstü) hızlı oluşturma ve mobilde göreli tarih eklendi.
-  - GPU hızlandırmalı `--ease-out-expo` geçişleri (`translate3d`, `opacity`), çekmece kayması ve `@keyframes ivory-pop-in` eklendi; `transition: all` kaldırıldı; `prefers-reduced-motion` korundu.
+## 2026-12-24 (6. Tur) — Faz 2.1: `crates/ivory-core` (Rust + SQLite WAL + FTS5 + Diff) ve `transition-all` Temizliği
 
-### D. Öğrenci Profili, Pomodoro, LocalSend Eşitleme ve Ayarlar
-- `src/types/note.ts`: `AppViewType` birleşimine `'profile'` eklendi.
-- `src/utils/studyStats.ts` *(YENİ)*: `'study-stats-v1'` anahtarıyla tek kompakt JSON özet deposu (son 14 günle sınırlı `days`, `totalStudyMin`, `totalFocusAudioMin`, `pomodoroSessions`, `streakDays`, `recordStudyTime`).
-- `src/components/ProfileView.tsx` *(YENİ)*: Sol menüden açılan **Profil** ekranı (not/tuval/defter/PDF/kelime sayısı, çalışma & ortam sesi süresi, günlük seri ve 7 günlük köşeli aktivite grafiği).
-- `src/personal/PersonalApp.tsx`: Ortam sesi dinleme süresini tek noktadan 60 sn'de bir kaydeden `focusAudio.getSnapshot()` izleyicisi eklendi; Ayarlar'da `<FontPicker>` varsayılan kapalı hale getirildi.
-- `src/personal/workspace/compact.ts` *(YENİ)*: **"Notları Optimize Et"** aracı — sahipsiz PDF önizlemelerini (`pruneOrphanPdfPreviews`), boş çizim stroke'larını ve kilitli olmayan notlardaki 5'ten eski satır içi geçmiş kayıtlarını güvenle temizler (CRDT `records/*` yapısına dokunmaz).
-- `src/components/Modals/LanSyncModal.tsx`: 3 sekmeli karmaşık arayüz **LocalSend tarzı** tek ekranlı Wi-Fi radarına indirildi (**Ağı Tara** + yakındaki cihaza dokun); manuel IP ve eski kod/PIN akışı **Gelişmiş / Manuel Kod** açılır bölümüne alındı.
-- `src/components/Pdf/PdfStudyWorkspace.tsx` & `src/components/Pdf/pdf-study.css`:
-  - Tek/iki sayfa ikonları `PdfSinglePageIcon` / `PdfSpreadPagesIcon` ile değiştirildi.
-  - Ana süreye (`25:00`) tıklayarak doğrudan özel dakika (`1..180`) girme özelliği eklendi.
-  - Altına *"Sürenin kaydedilmesini istiyor musun?"* ve *"Bu süreler profilinde kaydedilecek, motive amaçlı."* seçeneği eklendi.
-  - Tablet PDF popover taşması düzeltildi (`min(312px)`, `minmax(0, 1fr)`, kısa etiketler: `Kitap` / `Test Kitabı`, `Normal` / `Sepya` / `Gece`).
+**Yedek:** `_yedek/2026-12-24_faz2-1-ivory-core/`
 
----
+### Değişenler
 
-## Güncelleme 1 — `2026-12-19` (06:31) · Android Depolama Kasası, Köşeli Evrensel UI & PDF Modları (v2.0)
+1. **Tauri'den bağımsız Rust çekirdek crate'i (`crates/ivory-core`) oluşturuldu**
+   - [Cargo.toml](crates/ivory-core/Cargo.toml): `serde` + `rusqlite` (`bundled`, PC + Android uyumlu).
+   - [diff.rs](crates/ivory-core/src/diff.rs): Düz `Vec<u32>` DP tablolu LCS satır diff (`compute_line_diff`).
+   - [search.rs](crates/ivory-core/src/search.rs): Türkçe karakter katlama (`fold_turkish`), ek kökleyici (`stem_token`), çevrimdışı eş anlamlı genişletme (`expand_tokens`), `semantic_score` ve güvenli FTS5 sorgu üretici (`build_fts_query`).
+   - [store.rs](crates/ivory-core/src/store.rs): **SQLite WAL + FTS5** yerel indeks (`IvoryIndexDb`). Kilitli notların düz metin içeriği SQLite'a **yazılmaz**, çöpteki notlar indekslenmez.
+2. **`src-tauri` entegrasyonu** ([Cargo.toml](src-tauri/Cargo.toml), [lib.rs](src-tauri/src/lib.rs))
+   - `core_bridge::CoreSearchState` (`Arc<Mutex<Option<IvoryIndexDb>>>`) eklendi; veritabanı `app_data_dir()/ivory-core-index.sqlite3` yolunda lazy açılır.
+   - `core_sync_search_index`, `core_search_notes`, `core_compute_diff` async komutları `spawn_blocking` ile UI thread'ini bloklamadan bağlandı.
+3. **Ön yüz köprüsü ve güvenli web fallback** ([rustCore.ts](src/utils/rustCore.ts), [PersonalApp.tsx](src/personal/PersonalApp.tsx), [CommandPalette.tsx](src/components/CommandPalette.tsx), [TimeMachineModal.tsx](src/components/Editor/TimeMachineModal.tsx))
+   - `PersonalApp.tsx`: Tauri ortamında `ws.notes` değişikliklerini `450ms` debounce ile `core_sync_search_index`'e gönderir.
+   - `CommandPalette.tsx`: Tauri ortamında Rust FTS5 + Türkçe semantik sonuçları kullanır; web/test ortamında senkron TS araması fallback olarak kalır.
+   - `TimeMachineModal.tsx`: Tauri ortamında diff'i Rust thread'inde hesaplar; web/test ortamında `computeLineDiff` fallback olarak kalır.
+4. **Kalan Tailwind `transition-all` temizliği**
+   - `RichDocumentView.tsx` (7), `TasksKanban.tsx` (2), `FocusSounds.tsx` (4), `ProfileView.tsx` (2) olmak üzere 15 `transition-all` sınıfı ucuz hedef özelliklere (`transition-colors`, `transition-[width]`, `transition-[opacity,color,...]`) çekildi.
+5. **`.gitignore` güncellemesi:** `crates/*/target/` eklendi.
 
-**APK Çıktısı (sonradan v2.1 ile üzerine yazıldı):**
-- Boyut: `14,888,492 bytes` (`14.20 MiB`)
-- SHA-256: `998C5D83128F65271AF7898D49C07443BB70ECE6C2B09ABBF3AC9AEF5C6E81B4`
+### Doğrulama
 
-### Özet Değişiklikler
-- **Android depolama hatası çözüldü:** `MainActivity.kt` içindeki 3 Kotlin↔TS köprü hatası (`exists` vs `found`, callback adı/JSON biçimi ve `saveBackupAsync` argüman sırası/dönüş anahtarı) düzeltildi; `clearPersistedDirectory()` eklendi.
-- **Otomatik Dahili Uygulama Kasası:** `src-tauri/src/lib.rs` içine `vault_read`, `vault_write`, `vault_list`, `vault_list_workspaces` Rust komutları eklendi (atomik yazma + path-traversal/symlink koruması). `src/personal/workspace/directory.ts`, `engine.ts` ve `useWorkspace.ts` güncellenerek Android'de sıfır sürtünmeli **"Cihaz kasası aktif"** modu kuruldu.
-- **Köşeli Evrensel UI & Ivory Architectural Rail:** `CanvasToolbar.tsx` 44px yüksekliğinde köşeli üst raya dönüştürüldü, `FloatingFastToolbar.tsx` dar ekranlara ölçeklendi, `NoteEditor.tsx` mobil araç çubuğu tek satıra indirildi.
-- **Defter (Notebook) klavye & dokunmatik iyileştirmeleri:** `NotebookFontPopover.tsx` otomatik klavye odaklanması yalnızca masaüstü fareye (`pointer: fine`) sınırlandı; `notebook.css` dokunmatik hedefleri `40–44px` yapıldı ve alt sheet görünümü eklendi; `InfiniteCanvas.tsx` `fitNotebook()` genişlik korumasıyla klavye açılınca defterin küçülmesi engellendi.
-- **PDF Modları & taşma düzeltmeleri:** `src/types/note.ts`, `PdfLibrary.tsx`, `PdfStudyWorkspace.tsx`, `pdf-study.css` içine **Kitap Okuma Modu (`reading`)** ve **Test Kitabı / Çalışma Modu (`study`)** seçicisi eklendi; `FocusSounds.tsx`, `FontPicker.tsx` ve `LanSyncModal.tsx` mobil/tablet taşmaları giderildi.
+- `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **9/9 geçti** (`0.00s`).
+- `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
+- `grep -rn "transition-all" src/`: **0 eşleşme**.
+- `npm run lint -- --quiet`: **0 hata** (162 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`1.73s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
 
----
+## 2026-12-24 (5. Tur) — Faz 0 + Atık Temizliği + Faz 1 (GPU & Akıcılık Optimizasyonu)
 
-## Ortam ve Araç Zinciri Notları
+**Yedek:** `_yedek/2026-12-24_faz0-faz1-akicilik-temizlik/`
 
-- **Kurulu minimum araçlar:** Rust `1.100.1` (`stable-x86_64-pc-windows-gnu` minimal), `aarch64-linux-android` hedefi, OpenJDK `21.0.13.0.2+1`, Android SDK (`compileSdk 36`, `targetSdk 35`, `minSdk 26`), NDK `27.2.12479018`.
-- **Geçici araçlar:** `w64devkit`, `gnu-dlltool` ve `ivory-shims` derleme sonrası temizlendi.
-- **Windows PC (`.exe`) notu:** Sistemde MSVC `link.exe` / Visual Studio Build Tools kurulu olmadığı için Windows masaüstü `.exe` derlemesi henüz güncellenmedi; güncel `setup apps/Ivory Personal Setup.exe` eski (`2026-11-23`) sürümdür. PC derlemesi alınacağında Visual Studio Build Tools (C++) kurulmalıdır.
-- **Eski dokümanlar:** `setup apps/docs/BUILD_NOTES.md` dosyası `2026-11-23` tarihli önceki build notlarını içerir.
+### Değişenler
 
----
+1. **Faz 0 — Mimari Yol Haritası** ([MIMARI_PLAN.md](MIMARI_PLAN.md), [PROJE_NOTLARI.md](PROJE_NOTLARI.md))
+   - Kademeli **Rust Çekirdek Önce (`crates/ivory-core`: SQLite WAL + FTS5 + şifreleme + diff + ödeme + LAN Sync)** ve opsiyonel **Faz 3 (Flutter v2.0)** yol haritası kalıcı olarak dokümante edildi.
+2. **Atık ve ölü dosya temizliği**
+   - 0 referanslı ölü bileşen `src/components/FontPreview.tsx` silindi (yedeklendi).
+   - Eski tek seferlik AI plan/spec artıkları (`docs/superpowers/` ve boşalan `docs/`) ile geçici Playwright çıktı klasörü (`test-results/`) kaldırıldı.
+3. **Faz 1A — Tüm `backdrop-filter: blur(...)` katmanları kaldırıldı (72 kural/prop)**
+   - Linux WebKitGTK ve Android WebView'da geçişlerde ve sürüklemede GPU/CPU'yu boğan blur efektleri tüm CSS (`personal.css`, `index.css`, `studio.css`, `pdf-study.css`, `notebook.css`) ve TSX inline stillerinden (`CanvasPopovers.tsx`, `CanvasToolbar.tsx`, `SlashCommandMenu.tsx`, `WikiLinkAutocomplete.tsx`, `MindNetworkView.tsx`, `CommandPalette.tsx`) kaldırıldı.
+   - [theme-tokens.css](src/personal/theme-tokens.css) içindeki `--chrome`, `--header-glass-top` ve `--header-glass-bottom` token'ları ile `notebook.css` / `pdf-study.css` yüzeyleri opaklaştırılarak metin okunaklılığı korundu.
+4. **Faz 1B — Yüzen hızlı araç çubuğu (`FloatingFastToolbar`) optimizasyonu** ([FloatingFastToolbar.tsx](src/components/Canvas/FloatingFastToolbar.tsx), [index.css](src/index.css))
+   - Sürükleme sırasındaki `dragging` React state'i kaldırılıp `is-dragging` sınıfı doğrudan `wrapRef` DOM üzerinden yönetildi; `setIsOpen(false)` / `setColorArcOpen(false)` yalnızca açıkken tetikleniyor.
+   - `.radial-fast-wrap.is-dragging` altında gizli halka/araç/renk alt elemanlarına `visibility: hidden` eklendi.
 
-## Sonraki Olası Adımlar
+### Doğrulama
 
-1. Android tablet ve telefonda v2.1 APK'sını gerçek kullanımda test edip geri bildirim toplamak (özellikle avuç içi reddi, kalem hover mesafesi, lazer akıcılığı, 300 sayfalık PDF ve Profil ekranı).
-2. `setup apps/Ivory Personal Setup.exe` masaüstü sürümünü aynı değişikliklerle yeniden derleyip yayınlamak.
-3. Gerekirse `src/utils/studyStats.ts` için Profil ekranında sıfırlama/dışa aktarma veya hedef belirleme özelliği eklemek.
-4. `oxlint` çıktısındaki eski `react-hooks/exhaustive-deps` ve `react(refs)` uyarılarını (şu an **0 hata**, 108 uyarı) kademeli olarak temizlemek.
+- `grep -rn "backdrop-filter:\s*blur\|backdropFilter:" src/`: **0 eşleşme**.
+- `npm run lint -- --quiet` (`oxlint`): **0 hata** (162 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`1.81s`).
+- `npm run test:unit`: **35/35 geçti**.
+- Git push **yapılmadı**.
+
+## 2026-12-24 (4. Tur) — "Kesik Sütun (`i` Monogramı)" İkon ve Logo Yenilemesi
+
+**Yedek:** `_yedek/2026-12-24_ikon-logo-yenileme/`
+
+### Değişenler
+
+1. **Tek kaynak SVG master seti ve üretim betiği** ([ivory-mark.svg](public/brand/ivory-mark.svg), [favicon.svg](public/favicon.svg), [generate-brand-icons.mjs](scripts/generate-brand-icons.mjs))
+   - Obsidian mat zemin (`#16161d → #09090b`), sağ üst köşesi 45° kesikli Fildişi sütun (`#f2eee7`) ve Sıcak Amber (`#d8b98e`) üst odak şeridinden oluşan **Kesik Sütun (`i` Monogramı)** oluşturuldu.
+   - `src-tauri/icons/source/` altında `ivory-app-icon.svg`, `ivory-android-fg.svg`, `ivory-android-monochrome.svg` ve `icon-manifest.json` kalıcı kaynak olarak eklendi.
+   - Playwright Chromium ile kayıpsız `1024×1024` PNG'ler ve `512×512` `public/brand/ivory-logo.png` üretilip `./node_modules/.bin/tauri icon src-tauri/icons/source/icon-manifest.json` ile tüm platform hedefleri (Linux/Windows/macOS PNG, `.ico`, `.icns`, Windows Store tile'ları, iOS ve Android adaptive + monochrome) yenilendi.
+   - `src-tauri/gen/android/app/src/main/res/` çıktısı (`#0D0D11` arka plan + `<monochrome>` dahil) `src-tauri/icons/android/` içine senkronlandı.
+2. **Uygulama içi logo, favicon ve splash** ([IvoryLogo.tsx](src/components/IvoryLogo.tsx), [personal.html](personal.html), [personal.css](src/personal/personal.css))
+   - `IvoryLogo` ve `personal.html` splash SVG'si yeni geometriyle değiştirildi; `<link rel="icon">` ile SVG ve PNG favicon eklendi.
+   - Görsel doğrulamada yakalanan `.personal-mark { color: var(--accent-primary) }` çakışması `var(--text-strong)` olarak düzeltildi; böylece sütun fildişi/mürekkep, üst şerit ise aktif vurgu renginde (9 preset uyumlu) görünüyor.
+3. **Linux masaüstü ikon senkronizasyonu** ([build-linux-fedora.sh](scripts/build-linux-fedora.sh))
+   - `install-kde-user.sh` şablonu yalnızca `128x128` yerine `32x32`, `64x64`, `128x128`, `256x256` ve `512x512` boyutlarının tamamını ve `~/.local/share/icons/ivory-personal.png` dosyasını kuracak şekilde güncellendi.
+   - Canlı `~/.local/share/icons/hicolor/` boyutları (6/6 SHA256 eşleşmesi) yenilendi ve eski çift `Ivory Personal.desktop` dosyası kaldırıldı (yedekli).
+
+### Doğrulama
+
+- `bash -n scripts/build-linux-fedora.sh`: geçti.
+- `npm run lint` (`oxlint`): **0 hata** (162 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`dist-personal`, `favicon.svg`, `brand/ivory-logo.png`, `brand/ivory-mark.svg` doğrulandı).
+- `npm run test:unit`: **35/35 geçti**.
+- `diff -rq src-tauri/icons/android src-tauri/gen/android/app/src/main/res`: tüm `mipmap-*` ve `ic_launcher_background.xml` birebir eşit.
+- Playwright + `read_file` görsel kontrolü: `icon.png`, `128x128.png`, `32x32.png`, Android adaptive/foreground, koyu/açık splash ve koyu/açık uygulama içi üst bar logosu incelendi.
+
+### Paket Derlemeleri ve Ek Temizlik (Aynı Tur)
+
+- **Pürüzsüz legacy Android yuvarlak ikonu:** `src-tauri/icons/source/ivory-android-round.svg` eklendi; [generate-brand-icons.mjs](scripts/generate-brand-icons.mjs) ile `mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi` `ic_launcher_round.png` dosyaları tam daire zeminde yeniden üretilip hem `gen/android/.../res` hem `icons/android` içine yazıldı (`xxxhdpi` görsel olarak doğrulandı).
+- **Kullanılmayan baykuş görseli temizlendi:** `public/brand/ivory-owl.png` önce `_yedek/2026-12-24_ikon-logo-yenileme/public/brand/` altına yedeklendi, ardından silindi (`dist-personal/brand/` içinde yalnızca `ivory-logo.png` ve `ivory-mark.svg` kaldı).
+- **Tüm platform paketleri yeniden derlendi:**
+  - **Linux:** `Ivory Personal-0.3.3-1.x86_64.rpm` (`10.16 MiB`), `Ivory Personal_0.3.3_amd64.AppImage` (`107.64 MiB`) + `./dist-releases/install-kde-user.sh` ile `/home/fedora-pc/.local/bin/ivory-personal` ve 5 boyut `hicolor` simgesi güncellendi.
+  - **Windows:** `Ivory Personal_0.3.3_x64-setup.exe` / `setup apps/Ivory Personal Setup.exe` (`9.02 MiB`).
+  - **Android:** `app-universal-release.apk` ve imzalı `Ivory Personal Android.apk` (`26M`, `JAVA_HOME=$HOME/.local/jdk-21` ile derlenip `apksigner` ile imzalandı).
+
+## 2026-12-24 (3. Tur) — Görevler, Okuma Modu, Bağlantılar Bayrağı, Profil Panosu & GitHub Kimlik Güncellemesi
+
+**Yedek:** `_yedek/2026-12-24_ui-profil-gorevler-github/`
+
+### Değişenler
+
+1. **Notlar okuma modu görev satırı dengelendi** ([RichDocumentView.tsx](src/components/Editor/RichDocumentView.tsx))
+   - Tik kutusu `22×22px` net kare kutuya büyütüldü; `aria-label` ve `aria-pressed` eklendi.
+   - Öncelik rozeti (`Acil` / `Orta` / `Düşük`) ve `+ Öncelik` düğmesi `personal.css` içindeki katmansız `button { font: inherit }` kuralına takılmaması için net inline tipografiyle (`10.5px`, `lineHeight: 1`, `padding: 4px 7px`, `20.5px` yükseklik) zarifleştirildi; nabız animasyonu kaldırıldı.
+2. **Görevler / Kanban yenilendi** ([TasksKanban.tsx](src/components/Kanban/TasksKanban.tsx))
+   - Yuvarlak ikonlar yerine `20×20px` kare onay kutuları (boş kare / sürüyor iç kare / yeşil tikli kare) kullanıldı.
+   - Görev başlığı `14.5px`, açıklama `12.5px`, kaynak not bağlantısı `11px` olarak büyütüldü.
+   - Pointer Events tabanlı hem PC hem mobil sürükle-bırak (`GripVertical` tutamak + mobilde `180ms` basılı tutma, hedef sütunda *"Buraya bırak"* vurgusu ve takip eden hayalet kart) eklendi.
+3. **Bağlantılar özelliği bayrak arkasına alındı** ([featureFlags.ts](src/personal/featureFlags.ts), [PersonalApp.tsx](src/personal/PersonalApp.tsx), [personal.css](src/personal/personal.css))
+   - `isGraphFeatureEnabled()` varsayılan `false` olarak eklendi; menüde `Bağlantılar · Yakında` olarak pasif görünür, kod silinmez (`localStorage.setItem('ivory:enable-graph', '1')` veya `VITE_ENABLE_GRAPH=true` ile yerelde açılabilir).
+   - `NoteEditor`, `NoteInspector`, `CommandPalette`, `FolderView`, `NotebookLibrary`, `PdfLibrary` ve not listesi aksiyonları bu bayrağa bağlandı.
+4. **Odak görünümü üst bar ikonu güncellendi** ([PersonalApp.tsx](src/personal/PersonalApp.tsx))
+   - Tüm üst bar varyantlarında ve mobil menüde `Focus` ikonu yerine tam ekran / genişletme hissini doğrudan veren `Maximize2` (kapatırken `Minimize2`) kullanıldı.
+5. **Profil sayfası Editoryal Çalışma Panosu olarak yeniden tasarlandı** ([ProfileView.tsx](src/components/ProfileView.tsx), [PersonalApp.tsx](src/personal/PersonalApp.tsx))
+   - Bütünleşik üst kart (imza vurgu üst çizgisi, günün tarihi, selamlama, `Çalışma sürelerimi hatırla` anahtarı ve 3'lü metrik şeridi).
+   - 2 sütunlu bento düzen: solda CSS değişkenlerine bağlanmış 7 günlük ritim grafiği, sağda 2×2 kütüphane karoları ve `Kaldığın Yerden Devam Et` (son 3 çalışma) + hızlı aksiyonlar.
+6. **GitHub kimlik ve doküman güncellemesi (kod push edilmedi)** ([README.md](README.md), [SECURITY.md](SECURITY.md))
+   - `README.md`, `SECURITY.md`, repo About açıklaması ve `v0.3.3` release notları AI-slop'suz, Türkçe öncelikli + altına İngilizce olacak şekilde güncellendi; `Bağlantılar` *Yakında* bölümüne alındı.
+   - Geçici worktree ile yalnızca `README.md` ve `SECURITY.md` dosyaları `origin/main` dalına `3cf0308` olarak gönderildi; yerel UI değişiklikleri push edilmedi.
+
+### Doğrulama
+
+- `npm run lint` (`oxlint`): **0 hata** (162 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`dist-personal`, 2.27s).
+- `npm run test:unit`: **35/35 geçti**.
+- Playwright + Chromium görsel doğrulama (koyu ve açık tema, `1440×900`, `1280×820`, `390×844`):
+  - Okuma modu görev satırı ölçümleri: öncelik rozeti `48.9×20.5px / 10.5px`, tik kutusu `22×22px`.
+  - Kanban sürükle-bırak testi (`Yapılacaklar` → `Tamamlananlar`): `3 → 2` ve `1 → 2` olarak başarıyla güncellendi.
+  - `Bağlantılar · Yakında` menü öğesi `disabled: true`.
+- GitHub doğrulama: `gh repo view`, `gh release view v0.3.3`, `git log origin/main` ile sadece dokümanların güncellendiği teyit edildi.
+
+## 2026-12-24 — UI/UX Düzeltmeleri ve Cihazları Eşitle Yeniden Tasarımı
+
+**Yedek:** `_yedek/2026-12-24_ui-duzeltmeleri/`
+
+### Değişenler
+
+1. **Notlar araç çubuğu sabit ve responsive yapıldı** ([studio.css](src/studio.css))
+   - `.studio-document-toolbar-host` yüzen yapıdan `position: sticky; top: 0` tam genişlik sabit şeride çevrildi; `box-shadow`, `backdrop-filter`, `margin` ve `border-radius` kaldırıldı.
+   - Çakışan `@container` ve `@media` kuralları tek hiyerarşide temizlendi (`>960px` tek satır, `<=960px` kompakt, `<=820px` ikon odaklı, `<=720px` iki satır taşmasız, `<=480px` mobil rahat font görünümü).
+2. **Defterler hover yazı bulanıklığı giderildi** ([notebook.css](src/components/Notebook/notebook.css))
+   - `.notebook-cover:hover .notebook-volume` üzerindeki `scale(1.008)` ve `filter: drop-shadow(...)` kaldırılıp tam piksel `translateY(-4px)` ile `.notebook-cover-face` üzerinde `box-shadow` geçişine taşındı; kapak ve sırt yazıları hover sırasında net kalıyor.
+3. **Halka hızlı araç çubuğu renk noktası subpixel bozukluğu düzeltildi** ([FloatingFastToolbar.tsx](src/components/Canvas/FloatingFastToolbar.tsx), [index.css](src/index.css))
+   - Polar koordinatlar `Math.round(...)` ile tam piksele yuvarlandı.
+   - `.radial-fast-color-dot` ve `.radial-fast-sw[aria-pressed="true"] i` halkaları `3.5px` yerine tam piksel `4px` yapıldı, koyu renkler için ince iç kenarlık eklendi; `.radial-fast-core` kenarlığı `2px` olarak sabitlendi.
+4. **Stüdyo Paleti sekme taşması çözüldü** ([index.css](src/index.css), [CanvasPopovers.tsx](src/components/Canvas/CanvasPopovers.tsx))
+   - Popover genişliği `min(320px, calc(100vw - 24px))` olarak ferahlatıldı.
+   - `.studio-palette-tabs` esnek `flex` yerleşimine geçirildi; 4 sekme (`Mürekkep`, `Koyu Tuval`, `Kâğıt`, `Fosforlu`) kesilmeden ve taşmadan görünüyor (`<=340px` için 2×2 fallback). Başlık yanındaki tekrarlı aktif sekme etiketi kaldırıldı.
+5. **Cihazları Eşitle menüsü yeniden tasarlandı** ([LanSyncModal.tsx](src/components/Modals/LanSyncModal.tsx), [personal.css](src/personal/personal.css))
+   - Eski yuvarlak Tailwind sınıfları, kaba laptop kutusu, çift mor nokta ve devasa boş radar halkaları kaldırıldı.
+   - Obsidian ↔ Warm Parchment token'larıyla `.lan-sync-*` sınıfları oluşturuldu: sade `Bu Cihaz` kartı, `--good` tonunda durum rozeti, `SettingsModal` ile birebir aynı `.personal-sharp-switch` toggle, kompakt `Yakındaki Cihazlar` boş/liste durumu ve keskin `Gelişmiş / Manuel Bağlantı` akordeonu.
+   - Görsel doğrulama sırasında yakalanan `.personal-dialog p` spesifiklik çakışması (`.lan-sync-empty-title`, `.lan-sync-empty-desc`, `.lan-sync-autosync-desc`, `.lan-sync-token-addr`) `margin: 0` ile düzeltildi.
+6. **Modal başlık ikonları kaldırıldı** ([PersonalDialogs.tsx](src/personal/PersonalDialogs.tsx), [personal.css](src/personal/personal.css))
+   - `PersonalDialog` başlığındaki kutulu `.personal-dialog-icon` kaldırılarak temiz editoryal başlık + alt başlık düzenine geçildi.
+7. **Üç nokta menüsünde ekran kararması kaldırıldı** ([personal.css](src/personal/personal.css))
+   - `.personal-mobile-more-shade` arka planı `transparent` yapıldı.
+8. **Odaklanma modunda çift çıkış butonu kaldırıldı** ([PersonalApp.tsx](src/personal/PersonalApp.tsx), [personal.css](src/personal/personal.css))
+   - Sağ üstteki yüzen `.personal-focus-exit` butonu ve CSS kuralları temizlendi; üst bar tüm cihazlarda odaklanma modunda da görünür bırakıldı.
+9. **Sağ üst çark kaldırılıp sol alt öğe "Ayarlar" yapıldı** ([PersonalApp.tsx](src/personal/PersonalApp.tsx), [personal.css](src/personal/personal.css))
+   - 4 üst bar varyantından `.personal-top-btn-settings` ve masaüstünde boşa düşen ayraç temizlendi; sol alttaki `Pencere ayarları` öğesi `Settings` ikonu ve `Ayarlar` etiketiyle güncellendi.
+
+### Doğrulama
+
+- `npm run lint` (`oxlint`): **0 hata** (161 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`dist-personal`, 1.89s).
+- `npm run test:unit`: **35/35 geçti**.
+- Playwright + Chromium görsel doğrulama (açık ve koyu tema, `1440×900`, `768×1024`, `390×844`, `360×780`): tüm hedeflenen ekran görüntüleri alınıp incelendi; taşma, bulanıklık, halka bozukluğu, sekme kesilmesi, kararma veya çift buton sorunu kalmadı.
+
+## 2026-12-24 (2. Tur) — Tipografi, Özel Dropdown, 9 Vurgu Preset'i, Sadeleştirme & Yeni Maskot
+
+**Yedek:** `_yedek/2026-12-24_tipografi-renk-maskot/`
+
+### Değişenler
+
+1. **Başlık fontu `Instrument Serif` → bold `DM Sans`** ([personal.html](personal.html), [theme-tokens.css](src/personal/theme-tokens.css), [personal.css](src/personal/personal.css), [studio.css](src/studio.css), [notebook.css](src/components/Notebook/notebook.css), [pdf-study.css](src/components/Pdf/pdf-study.css), [payments.css](src/components/Payments/payments.css))
+   - Google Fonts'tan `Instrument Serif` kaldırıldı, `DM Sans` ağırlıkları `400..800` yapıldı.
+   - `--heading` ve `--serif: var(--heading)` tanımlanarak ana başlıklar `700`, küçük popover başlıkları `600` yapıldı.
+2. **Özel tema uyumlu dropdown (`PersonalSelect`)** ([PersonalSelect.tsx](src/components/PersonalSelect.tsx), [PersonalSelect.css](src/components/PersonalSelect.css), [useDialog.ts](src/utils/useDialog.ts))
+   - Portal tabanlı, klavye erişimli, Obsidian ↔ Warm Parchment tam uyumlu özel dropdown eklendi.
+   - Proje genelindeki **13 native `<select>`** elementinin tamamı değiştirildi (`0` native `<select>` kaldı).
+   - Görsel doğrulamada yakalanan `useDialog.ts` `Escape` capture çakışması düzeltildi (açık dropdown varken `Esc` yalnızca dropdown'u kapatır).
+3. **Ayarlardan seçilebilir 9 koyu vurgu rengi preset'i** ([themeMode.ts](src/utils/themeMode.ts), [theme-tokens.css](src/personal/theme-tokens.css), [SettingsModal.tsx](src/personal/SettingsModal.tsx), [personal.css](src/personal/personal.css))
+   - `Lavanta`, `Bordo`, `Kiremit`, `Eskitme Altın`, `Orman`, `Petrol`, `Gece Mavisi`, `Mürdüm`, `Arduvaz` — açık ve koyu temada ayrı kalibre edilmiş tok tonlarla `Ayarlar → Genel → Vurgu rengi` 3×3 ızgarasında sunuluyor.
+4. **Ödemeler vurgu sadeleştirmesi** ([payments.css](src/components/Payments/payments.css))
+   - Tekrarlayan kart üst çizgileri ve ikincil hover vurguları nötr token'lara taşındı; vurgu rengi yalnızca aktif sekme, birincil aksiyonlar ve focus durumlarında kaldı.
+5. **Yerel Cihazları Eşitle sadeleştirmesi** ([LanSyncModal.tsx](src/components/Modals/LanSyncModal.tsx), [personal.css](src/personal/personal.css))
+   - Sol büyük kare ikon kutuları (`.lan-sync-device-badge`, `.lan-sync-empty-icon`) kaldırıldı; ortalanmış minimal boş durum ve sade satır hiyerarşisine geçildi.
+6. **Pomodoro & Kronometre üst bar taşma düzeltmesi** ([pdf-study.css](src/components/Pdf/pdf-study.css))
+   - Büyük `26px` sayaç stili `.pdf-timer-popover .pdf-timer-readout` kapsamına alındı; üst bar tetikleyicisine kompakt `12px` inline stil eklendi (`btnRect.height: 30px`, topbar `44px` içinde tam oturuyor).
+7. **Yeni baykuş maskotu** ([ivory-owl.png](public/brand/ivory-owl.png))
+   - Yerleşik görsel üretim aracıyla fildişi tüyler, kehribar gözler, açık defter + pirinç uçlu dolma kalem ve nötr dumanlı arduvaz vignette arka planlı yeni illüstrasyon üretilip `512×512 PNG` olarak eklendi.
+
+### Doğrulama
+
+- `grep "<select" src/` → **0 native `<select>`** kaldı.
+- `npm run lint` (`oxlint`): **0 hata** (161 önceden var olan uyarı).
+- `npm run build` (`tsc -b && vite build`): **başarılı** (`dist-personal`, 1.78s).
+- `npm run test:unit`: **35/35 geçti**.
+- Playwright + Chromium görsel doğrulama: Koyu+Bordo, Açık+Orman, özel dropdown, Ödemeler, sade Cihazları Eşitle, Profil yeni maskot ve PDF `25:00` üst bar yakın çekimi incelendi.
+- Tauri release derlemesi ile `/home/fedora-pc/.local/bin/ivory-personal` güncelleniyor.
+
+## 2026-12-24 (3. Tur) — Profil Maskotunun Kaldırılması
+
+- [ProfileView.tsx](src/components/ProfileView.tsx): Üst karttaki baykuş maskotu kaldırıldı; kart keskin (`rounded-lg`), kompakt iki sütunlu düzene çevrildi (solda selamlama + açıklamalar, sağda `Çalışma sürelerimi hatırla` anahtarı; mobilde dikey yığın).
+- Doğrulama: `oxlint` 0 hata / 0 uyarı, `tsc -b && vite build` başarılı (`1.77s`), Playwright ile koyu/açık/mobil ekran görüntüleri incelendi, Tauri release binary güncelleniyor.
+- [personal.css](src/personal/personal.css): `.personal-theme-segment` içindeki `padding: 4px` ve `gap: 4px` kaldırıldı, `overflow: hidden` ve butonlar arası `1px` ayırıcı eklendi; seçili tema seçeneği (`Sistem`/`Açık`/`Koyu`) kendi kutusunu kenarlardan sıfır boşlukla tamamen dolduruyor.

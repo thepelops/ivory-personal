@@ -31,6 +31,7 @@ import {
 import { exportNoteAsMarkdown } from '../../utils/storage';
 import { soundEngine } from '../../utils/soundEngine';
 import { MAX_NOTE_SNAPSHOTS } from '../../personal/workspace/compact';
+import { PersonalSelect } from '../PersonalSelect';
 
 function formatFriendlyTime(timestamp: number): string {
   const date = new Date(timestamp);
@@ -343,17 +344,16 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
                   </button>
                 )}
               </div>
-              <select
+              <PersonalSelect
                 id="inspector-folder-select"
-                aria-label="Çalışma koleksiyonu"
+                ariaLabel="Çalışma koleksiyonu"
                 value={note.folderId || ''}
-                onChange={event => onMoveNote(note.id, event.target.value || null)}
-                className="w-full min-h-[42px] px-3 py-2 rounded-lg border text-[13.5px] outline-none focus:border-[var(--accent-primary)]"
-                style={{ backgroundColor: 'var(--bg-main)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                <option value="">Klasörsüz</option>
-                {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-              </select>
+                onChange={value => onMoveNote(note.id, value || null)}
+                options={[
+                  { value: '', label: 'Klasörsüz' },
+                  ...folders.map(folder => ({ value: folder.id, label: folder.name })),
+                ]}
+              />
               {creatingFolder && onCreateFolder && (
                 <div className="space-y-2 pt-1">
                   <input
@@ -429,7 +429,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
+        <div className="rounded-xl border overflow-hidden divide-y divide-[var(--border-subtle)]" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
           {onManageLinks && (
             <button
               type="button"
@@ -531,7 +531,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
                 disabled={note.isLocked}
                 className={`flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[12.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                   snapshotSuccess
-                    ? 'bg-[#16231a] text-[#8cd9a1] border-[#2d5237]'
+                    ? 'bg-[var(--good-soft)] text-[var(--good)] border-[var(--good-border)]'
                     : 'bg-[var(--accent-button)] text-[var(--on-accent)] hover:brightness-105 border-transparent'
                 }`}
               >
@@ -615,7 +615,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
             type="button"
             onClick={() => { onDeleteNote(note.id); onClose(); }}
             className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border text-[13px] font-medium transition-colors"
-            style={{ backgroundColor: 'rgba(217, 107, 99, 0.08)', borderColor: 'rgba(217, 107, 99, 0.35)', color: '#c85a53' }}
+            style={{ backgroundColor: 'var(--bad-soft)', borderColor: 'var(--bad-border)', color: 'var(--bad-strong)' }}
           >
             <Trash2 className="w-4 h-4" />
             <span>Çöpe Taşı</span>

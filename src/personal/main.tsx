@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './theme-tokens.css';
 import '../index.css';
 import '../studio.css';
 import '../components/Notebook/notebook.css';

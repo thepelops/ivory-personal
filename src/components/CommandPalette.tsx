@@ -15,6 +15,7 @@ import {
   ShieldCheck, Home, PenTool, BookOpen, Sparkles
 } from 'lucide-react';
 import { rankNotesSemantically } from '../utils/semanticSearch';
+import { isTauriCoreAvailable, searchNotesViaRust, type RustSearchHit } from '../utils/rustCore';
 import { useDialog } from '../utils/useDialog';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -59,9 +60,24 @@ const CommandPaletteInner: React.FC<CommandPaletteProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [rustHits, setRustHits] = useState<{ query: string; hits: RustSearchHit[] } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialog(isOpen, dialogRef, onClose);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!isOpen || !q || !isTauriCoreAvailable()) return;
+    let cancelled = false;
+    void searchNotesViaRust(q, 24).then(hits => {
+      if (!cancelled && hits) {
+        setRustHits({ query: q, hits });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, query]);
 
   useEffect(() => {
     const timer = setTimeout(() => inputRef.current?.focus(), 50);
@@ -93,6 +109,29 @@ const CommandPaletteInner: React.FC<CommandPaletteProps> = ({
     // Filter commands
     const matchingCmds = commands.filter(c => c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q));
 
+    // Prefer off-main-thread Rust SQLite FTS5 results when available for the current query
+    if (rustHits && rustHits.query === query.trim()) {
+      const notesById = new Map(notes.map(n => [n.id, n]));
+      const rustNotes = rustHits.hits
+        .map(hit => {
+          const note = notesById.get(hit.id);
+          if (!note || note.isTrashed) return null;
+          return {
+            id: `note-${note.id}`,
+            title: note.title || 'Başlıksız not',
+            subtitle: hit.exact
+              ? hit.snippet
+              : `✨ Anlamsal eşleşme: ${hit.snippet || 'İçerik benzerliği'}`,
+            icon: hit.exact
+              ? <FileText className="w-4 h-4 text-[var(--text-secondary)]" />
+              : <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />,
+            action: () => onSelectNote(note.id),
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      return [...matchingCmds, ...rustNotes];
+    }
+
     // Filter notes: Exact matches
     const exactNotes = notes
       .filter(n => !n.isTrashed && (n.title.toLowerCase().includes(q) || (!n.isLocked && n.content.toLowerCase().includes(q))))
@@ -119,7 +158,7 @@ const CommandPaletteInner: React.FC<CommandPaletteProps> = ({
       }));
 
     return [...matchingCmds, ...exactNotes, ...semanticResults];
-  }, [query, notes, onCreateNote, onOpenKanban, onOpenSettings, onToggleSidebar, onSelectNote, onOpenHome, onCreateCanvas, onOpenNotebooks, onOpenPayments, onCreatePayment, isAdmin, onOpenDevAdmin, onOpenGraph]);
+  }, [query, rustHits, notes, onCreateNote, onOpenKanban, onOpenSettings, onToggleSidebar, onSelectNote, onOpenHome, onCreateCanvas, onOpenNotebooks, onOpenPayments, onCreatePayment, isAdmin, onOpenDevAdmin, onOpenGraph]);
 
 
 
@@ -149,14 +188,19 @@ const CommandPaletteInner: React.FC<CommandPaletteProps> = ({
   const paletteNode = (
     <div 
       className="studio-palette-backdrop fixed inset-0 flex items-start justify-center p-3 sm:p-4 animate-fadeIn"
-      style={{ zIndex: 160 }}
+      style={{
+        zIndex: 160,
+        backgroundColor: 'var(--scrim)',
+      }}
       onClick={onClose}
     >
       <div 
         ref={dialogRef} role="dialog" aria-modal="true" aria-label="Çalışmalarda ara" tabIndex={-1} className="studio-palette w-full max-w-xl border overflow-hidden flex flex-col animate-scaleIn"
         style={{
           backgroundColor: 'var(--bg-card)',
-          borderColor: 'var(--border-subtle)',
+          borderColor: 'var(--border-strong)',
+          borderTop: '2px solid var(--accent-primary)',
+          boxShadow: 'var(--shadow-elevated)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

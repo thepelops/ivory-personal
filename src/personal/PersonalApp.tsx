@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, Focus, FolderOpen, Headphones, Home, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, SlidersHorizontal, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Headphones, Home, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
+import { getThemePreference, resolveColorMode } from '../utils/themeMode';
 import { defaultSettings } from '../utils/storage';
 import { lockNote, unlockNote } from '../utils/lockNote';
 import { hashPassword } from '../utils/crypto';
@@ -13,6 +14,7 @@ import { recordFocusAudioMinutes } from '../utils/studyStats';
 import { computeMonthlyBurden, findLatestCyclePaymentEntry, formatMinor, getHomeAlertPlans, getPlanUrgency, recordPlanPayment, rollbackPlanPayment, todayIso } from '../utils/paymentCore';
 import { DEFAULT_FX_RATES, loadFxRates, refreshFxRatesIfNeeded, saveFxRates } from '../utils/fxRates';
 import { checkAppUpdate, downloadAndInstallUpdate, getAutoCheckUpdates, isTauriRuntime, type UpdateCheckResult } from '../utils/appUpdater';
+import { syncRustSearchIndex } from '../utils/rustCore';
 import { checkAndSendPaymentNotifications, loadPaymentPreferences, requestPaymentNotificationPermission, savePaymentPreferences, sendTestPaymentNotification } from '../utils/paymentNotifications';
 import { parseIvoryAssistantExport } from '../utils/importIvoryAssistant';
 import { makePage, updatePages } from '../components/Notebook/notebookModel';
@@ -45,6 +47,7 @@ import { SidebarFolderMenu } from './SidebarFolderMenu';
 import { IvoryLogo } from '../components/IvoryLogo';
 import { CreateLinkPairDialog, LinksDialog } from './LinksDialog';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
+import { isGraphFeatureEnabled } from './featureFlags';
 
 const NoteEditor = lazy(() => import('../components/Editor/NoteEditor').then(m => ({ default: m.NoteEditor })));
 const NoteInspector = lazy(() => import('../components/Editor/NoteInspector').then(m => ({ default: m.NoteInspector })));
@@ -211,6 +214,27 @@ export function PersonalApp() {
   const [updateDialogDismissed, setUpdateDialogDismissed] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
   const [updateInstallMsg, setUpdateInstallMsg] = useState('');
+  const [resolvedColorMode, setResolvedColorMode] = useState<'light' | 'dark'>(() =>
+    typeof document !== 'undefined' && (document.documentElement.dataset.colorMode === 'light' || document.documentElement.dataset.colorMode === 'dark')
+      ? document.documentElement.dataset.colorMode
+      : resolveColorMode(getThemePreference())
+  );
+
+  useEffect(() => {
+    const syncMode = (e?: Event) => {
+      const detailMode = (e as CustomEvent<{ resolved?: 'light' | 'dark' }> | undefined)?.detail?.resolved;
+      const next: 'light' | 'dark' =
+        detailMode === 'light' || detailMode === 'dark'
+          ? detailMode
+          : document.documentElement.dataset.colorMode === 'light'
+            ? 'light'
+            : resolveColorMode(getThemePreference());
+      setResolvedColorMode(next);
+    };
+    syncMode();
+    window.addEventListener('ivory:theme-mode-changed', syncMode);
+    return () => window.removeEventListener('ivory:theme-mode-changed', syncMode);
+  }, []);
 
   const handleDirectUpdateInstall = async () => {
     if (!availableUpdate) return;
@@ -821,9 +845,14 @@ export function PersonalApp() {
   useEffect(() => {
     document.documentElement.dataset.personalTheme = 'monochrome';
     if (isNative()) {
-      void import('@tauri-apps/api/core').then(({ invoke }) => invoke('sync_window_theme', { borderColor: '#3d3d3d', bgColor: '#121212' })).catch(() => undefined);
+      const themePayload = resolvedColorMode === 'light'
+        ? { bgColor: '#f5f2ec', borderColor: '#d8d3c8' }
+        : { bgColor: '#09090b', borderColor: '#26262e' };
+      void import('@tauri-apps/api/core')
+        .then(({ invoke }) => invoke('sync_window_theme', themePayload))
+        .catch(() => undefined);
     }
-  }, []);
+  }, [resolvedColorMode]);
   useEffect(() => {
     ensureFont(settings.defaultFont);
   }, [settings.defaultFont]);
@@ -923,6 +952,13 @@ export function PersonalApp() {
   }, [triggerManualSave]);
   const run = async (job: () => Promise<unknown>) => { setBusy(true); try { await job(); } catch (e) { ws.setError((e as Error).message); } finally { setBusy(false); } };
   const allNotes = useMemo(() => ws.notes.map(note => unlocked.get(note.id)?.note || note), [ws.notes, unlocked]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const timer = window.setTimeout(() => {
+      void syncRustSearchIndex(ws.notes);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [ws.notes]);
   const regular = useMemo(() => allNotes.filter(n => !n.kind || n.kind === 'note'), [allNotes]);
   const active = useMemo(() => allNotes.find(n => n.id === activeId), [allNotes, activeId]);
   useEffect(() => {
@@ -1346,7 +1382,9 @@ export function PersonalApp() {
       applyNotePatch(sourceId, { linkedIds: nextIds });
     }
   }, [applyNotePatch]);
+  const graphEnabled = useMemo(() => isGraphFeatureEnabled(), []);
   const openGraphWithFocus = (focusId?: string | null) => {
+    if (!graphEnabled) return;
     setGraphFocusId(focusId || null);
     protect(selectView('graph'));
   };
@@ -1460,9 +1498,8 @@ export function PersonalApp() {
             <div ref={setPdfTopbarRight} className="personal-topbar-ctx-right" />
             <span className="personal-top-divider" aria-hidden="true" />
             <div className="personal-top-actions">
-              <div className="personal-top-group" role="group" aria-label="Kayıt ve ayarlar">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
                 <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
-                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1483,7 +1520,7 @@ export function PersonalApp() {
               <ArrowLeft size={15} />
               <span>Defterler</span>
             </button>
-            <span className="personal-topbar-cover-dot" style={{ backgroundColor: currentBook.notebookCoverColor || '#343434' }} aria-hidden="true" />
+            <span className="personal-topbar-cover-dot" style={{ backgroundColor: currentBook.notebookCoverColor || 'var(--accent-primary)' }} aria-hidden="true" />
             <strong className="personal-topbar-ctx-title" title={currentBook.title}>{currentBook.title}</strong>
           </div>
           <div className="personal-topbar-drag-spacer" />
@@ -1492,8 +1529,7 @@ export function PersonalApp() {
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
                 <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
                 <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
-                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1529,8 +1565,7 @@ export function PersonalApp() {
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
                 <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
                 <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
-                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1557,11 +1592,9 @@ export function PersonalApp() {
               <span className="personal-top-divider" aria-hidden="true" />
               <div className="personal-top-group" role="group" aria-label="Odak araçları">
                 <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Focus size={15} strokeWidth={1.75} />}</button>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
               </div>
-              <span className="personal-top-divider" aria-hidden="true" />
-              <div className="personal-top-group" role="group" aria-label="Ayarlar">
-                <button type="button" className="personal-top-btn-settings" aria-label="Ayarlar" aria-pressed={settingsOpen} title="Ayarlar" onClick={() => { setSettingsTab('window'); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.75} /></button>
+              <div className="personal-top-group personal-top-more-group" role="group" aria-label="Diğer araçlar">
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1586,7 +1619,7 @@ export function PersonalApp() {
                 <Wifi size={15} aria-hidden="true" /><span>Yerel Wi-Fi eşitleme</span>
               </button>
               <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setFocused(!focused); }}>
-                {focused ? <Minimize2 size={15} aria-hidden="true" /> : <Focus size={15} aria-hidden="true" />}
+                {focused ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
                 <span>{focused ? 'Odak görünümünü kapat' : 'Odak görünümü'}</span>
               </button>
             </>
@@ -1605,27 +1638,35 @@ export function PersonalApp() {
         {navigationGroups.map((group, groupIndex) => (
           <div key={group.id} className={`personal-nav-group ${groupIndex > 0 ? 'has-sep' : ''}`}>
             <div className="personal-nav-group-label">{group.label}</div>
-            {group.items.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                aria-label={label}
-                aria-current={view === id ? 'page' : undefined}
-                onClick={() => protect(selectView(id))}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-                {id === 'payments' && homeAlertPlans.length > 0 && (
-                  <small
-                    data-testid="nav-payments-badge"
-                    style={hasUrgentPaymentAlert
-                      ? { background: '#261616', border: '1px solid #6b3535', color: '#f2b4ae', padding: '1px 5px', fontVariantNumeric: 'tabular-nums' }
-                      : { fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {homeAlertPlans.length}
-                  </small>
-                )}
-              </button>
-            ))}
+            {group.items.map(({ id, label, Icon }) => {
+              const isComingSoon = id === 'graph' && !graphEnabled;
+              return (
+                <button
+                  key={id}
+                  aria-label={isComingSoon ? `${label} (Yakında)` : label}
+                  aria-disabled={isComingSoon ? 'true' : undefined}
+                  aria-current={!isComingSoon && view === id ? 'page' : undefined}
+                  disabled={isComingSoon}
+                  className={isComingSoon ? 'is-coming-soon' : undefined}
+                  title={isComingSoon ? 'Bağlantılar yakında kullanıma açılacak' : undefined}
+                  onClick={isComingSoon ? undefined : () => protect(selectView(id))}
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                  {isComingSoon && <small className="personal-nav-soon">Yakında</small>}
+                  {id === 'payments' && homeAlertPlans.length > 0 && (
+                    <small
+                      data-testid="nav-payments-badge"
+                      style={hasUrgentPaymentAlert
+                        ? { background: 'var(--bad-soft)', border: '1px solid var(--bad-border)', color: 'var(--bad-strong)', padding: '1px 5px', fontVariantNumeric: 'tabular-nums' }
+                        : { fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {homeAlertPlans.length}
+                    </small>
+                  )}
+                </button>
+              );
+            })}
           </div>
         ))}
       </nav>
@@ -1688,9 +1729,9 @@ export function PersonalApp() {
           <Wifi size={16} />
           <span>Yerel Wi-Fi eşitleme</span>
         </button>
-        <button type="button" className="personal-nav-utility" aria-label="Pencere ayarları" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
-          <SlidersHorizontal size={16} />
-          <span>Pencere ayarları</span>
+        <button type="button" className="personal-nav-utility" aria-label="Ayarlar" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
+          <Settings size={16} />
+          <span>Ayarlar</span>
         </button>
         <div className="personal-nav-status"><span className="personal-device-dot" /><span>{storageShortLabel}</span></div>
       </div>
@@ -1752,7 +1793,7 @@ export function PersonalApp() {
                   currentFolderId={n.folderId || null}
                   isPinned={n.isPinned}
                   onMoveToFolder={nextFolderId => handleMoveItemToFolder(n.id, nextFolderId)}
-                  onManageLinks={() => setLinksModalNoteId(n.id)}
+                  onManageLinks={graphEnabled ? () => setLinksModalNoteId(n.id) : undefined}
                   onRename={() => setRenameTarget({ id: n.id, title: n.title })}
                   onTogglePin={() => handleTogglePinItem(n)}
                   onOpenSettings={() => handleOpenItemSettings(n)}
@@ -1767,17 +1808,6 @@ export function PersonalApp() {
       </div>
     </section>}
     <main className={`personal-main ${editorView ? 'is-editor' : ''}`}>
-      {focused && !isStudyMode && (
-        <button
-          type="button"
-          className="personal-focus-exit"
-          onClick={() => setFocused(false)}
-          aria-label="Odak görünümünden çık"
-          title="Odak görünümünden çık (Esc)"
-        >
-          <Minimize2 size={16} />
-        </button>
-      )}
       {ws.error && <div className="personal-notice" role="alert"><span>{ws.error}</span><button aria-label="Uyarıyı kapat" onClick={() => ws.setError('')}><X size={16} /></button></div>}
       {report && <div className="personal-notice"><span>{report}</span><button aria-label="Aktarım raporunu kapat" onClick={() => setReport('')}><X size={16} /></button></div>}
       {conflicts.length > 0 && <div className="personal-conflict-bar">{conflicts.length} kayıtta farklı sürümler var.<button onClick={() => setConflictId(conflicts[0][0])}>Sürümleri incele</button></div>}
@@ -1850,16 +1880,16 @@ export function PersonalApp() {
           onEditFolder={() => openEditFolder(activeFolder)}
           onDeleteFolder={() => setDeleteFolderTarget(activeFolder)}
           onMoveItem={handleMoveItemToFolder}
-          onManageLinks={note => setLinksModalNoteId(note.id)}
+          onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined}
           onRenameItem={note => setRenameTarget({ id: note.id, title: note.title })}
           onTogglePinItem={handleTogglePinItem}
           onOpenItemSettings={handleOpenItemSettings}
           onTrashItem={note => protect(trash(note, true))}
         />
       )
-      : view === 'profile' ? <ProfileView notes={allNotes} onNavigate={next => protect(selectView(next))} />
-      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor="#343434" onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={note => setLinksModalNoteId(note.id)} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
-      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={note => setLinksModalNoteId(note.id)} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
+      : view === 'profile' ? <ProfileView notes={allNotes} onNavigate={next => protect(selectView(next))} onSelectNote={id => protect(select(id))} />
+      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor="#5e4b9c" onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
+      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
       : view === 'kanban' ? <TasksKanban notes={regular} onUpdateNote={note => protect(saveNote(note))} onSelectNote={id => protect(select(id))} isSidebarOpen onToggleSidebar={() => setNavOpen(true)} theme="noir" />
       : view === 'payments' ? (
         <PaymentsView
@@ -1881,7 +1911,7 @@ export function PersonalApp() {
           openCreateSignal={openCreatePaymentSignal}
         />
       )
-      : view === 'graph' ? <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode="dark" personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} />
+      : view === 'graph' ? (graphEnabled ? <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode={resolvedColorMode} personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} /> : <div className="personal-empty"><Network size={32} /><h2>Bağlantılar yakında.</h2><p>Bu özellik şimdilik geliştirme aşamasında. Notların, defterlerin ve PDF&apos;lerin arasındaki görsel bağlantılar sonraki bir sürümde açılacak.</p><button onClick={() => protect(selectView('home'))}><ArrowLeft size={16} />Başlangıca dön</button></div>)
       : view === 'trash' ? (() => {
         const trashedItems = allNotes.filter(n => n.isTrashed && n.kind !== 'notebook-page');
         const trashedIdSet = new Set(trashedItems.map(n => n.id));
@@ -1945,8 +1975,8 @@ export function PersonalApp() {
       })()
       : editorView && active ? <>
         {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><button onClick={() => setLockOpen(true)}>Kilidi aç</button></div> : <div className="personal-editor-body">
-          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={() => openGraphWithFocus(active.id)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
-          {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={() => openGraphWithFocus(active.id)} onManageLinks={() => setLinksModalNoteId(active.id)} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
+          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
+          {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
         </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
       </Suspense>
     </main>
@@ -1986,14 +2016,14 @@ export function PersonalApp() {
         <button
           type="button"
           className="personal-btn-secondary"
-          style={{ marginLeft: 8, padding: '3px 9px', minHeight: 26, fontSize: 11, border: '1px solid #3d3d3d', background: '#1c1c1c', color: '#e6e7ea' }}
+          style={{ marginLeft: 8, padding: '3px 9px', minHeight: 26, fontSize: 11, border: '1px solid var(--border-strong)', background: 'var(--bg-card)', color: 'var(--text-primary)', boxShadow: 'var(--shadow-elevated)' }}
           onClick={handleUndoPayment}
         >
           Geri Al
         </button>
       </div>
     )}
-    {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={() => protect(selectView('graph'))} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
+    {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={graphEnabled ? () => protect(selectView('graph')) : undefined} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
     {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
     {availableUpdate && !updateDialogDismissed && (
       <PersonalDialog
@@ -2099,7 +2129,7 @@ export function PersonalApp() {
         onImportAssistant={() => assistantImportInput.current?.click()}
       />
     )}
-    {linksModalNote && (
+    {graphEnabled && linksModalNote && (
       <LinksDialog
         source={linksModalNote}
         items={live}
@@ -2108,7 +2138,7 @@ export function PersonalApp() {
         onClose={() => setLinksModalNoteId(null)}
       />
     )}
-    {linkPairModal.open && (
+    {graphEnabled && linkPairModal.open && (
       <CreateLinkPairDialog
         items={live}
         initialSourceId={linkPairModal.sourceId}
@@ -2326,7 +2356,7 @@ export function PersonalApp() {
                 ...makeNote('canvas', pending.title.trim(), settings.defaultFont),
                 kind: 'notebook',
                 folderId: pending.folderId,
-                notebookCoverColor: '#343434',
+                notebookCoverColor: '#5e4b9c',
                 notebookPaper: pending.paper,
                 notebookPageCount: 2,
               };

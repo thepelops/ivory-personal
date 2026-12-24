@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Star, Trash2, X } from 'lucide-react';
+import { PersonalSelect } from '../PersonalSelect';
 import type { Note } from '../../types/note';
 import type { PressureCurve } from './canvasScene';
 
@@ -337,7 +338,14 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
           role="dialog"
           aria-label="Renk paleti"
           className="canvas-popover studio-color-popover fixed z-[10000]"
-          style={{ left: colorPickerPosition.left, top: colorPickerPosition.top }}
+          style={{
+            left: colorPickerPosition.left,
+            top: colorPickerPosition.top,
+            background: 'var(--chrome)',
+            border: '1px solid var(--border-strong)',
+            borderTop: '2px solid var(--accent-primary)',
+            boxShadow: 'var(--shadow-elevated)',
+          }}
         >
           {isEditingSlot && (
             <div className="studio-color-preset-banner" role="status" aria-live="polite">
@@ -481,7 +489,6 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
           <section className="studio-color-section">
             <div className="studio-color-section-head">
               <span>Stüdyo Paleti</span>
-              <small>{activePalette.label}</small>
             </div>
             <div className="studio-palette-tabs" role="tablist" aria-label="Renk paleti koleksiyonları">
               {STUDIO_COLOR_PALETTES.map(palette => {
@@ -648,6 +655,12 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
           role="dialog"
           aria-label="Kâğıt görünümü"
           className="canvas-appearance-popover canvas-popover fixed z-[9999] top-[max(4.5rem,env(safe-area-inset-top))] right-3 w-[min(20rem,calc(100vw-1.5rem))] p-4"
+          style={{
+            background: 'var(--chrome)',
+            border: '1px solid var(--border-strong)',
+            borderTop: '2px solid var(--accent-primary)',
+            boxShadow: 'var(--shadow-elevated)',
+          }}
         >
           <div className="canvas-popover-header">
             <div>
@@ -664,20 +677,23 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
-          <label className="block text-xs font-medium mb-3">
-            Desen
-            <select
-              aria-label="Tuval kâğıt deseni"
+          <div className="block text-xs font-medium mb-3">
+            <label htmlFor="canvas-paper-pattern-select" className="block mb-1">
+              Desen
+            </label>
+            <PersonalSelect
+              id="canvas-paper-pattern-select"
+              ariaLabel="Tuval kâğıt deseni"
               value={canvasPaper}
-              onChange={event => onUpdatePaper(event.target.value as NonNullable<Note['canvasPaper']>)}
-              className="mt-1 w-full min-h-9 border border-[var(--border-subtle)] bg-[var(--bg-main)] px-2 text-xs"
-            >
-              <option value="dots">Noktalı</option>
-              <option value="ruled">Çizgili</option>
-              <option value="grid">Kareli</option>
-              <option value="blank">Boş</option>
-            </select>
-          </label>
+              onChange={value => onUpdatePaper(value as NonNullable<Note['canvasPaper']>)}
+              options={[
+                { value: 'dots', label: 'Noktalı' },
+                { value: 'ruled', label: 'Çizgili' },
+                { value: 'grid', label: 'Kareli' },
+                { value: 'blank', label: 'Boş' },
+              ]}
+            />
+          </div>
           {onChangeCanvasGridOpacity && (
             <div className="mb-3 pb-3 border-b border-[var(--border-subtle)]">
               <div className="flex items-center justify-between gap-2 text-xs font-medium mb-1.5">
@@ -740,6 +756,12 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
           role="dialog"
           aria-label="Kalem ayarları"
           className="canvas-pen-settings canvas-popover fixed z-[9999] top-[max(4.5rem,env(safe-area-inset-top))] right-3 w-[min(20rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto p-4"
+          style={{
+            background: 'var(--chrome)',
+            border: '1px solid var(--border-strong)',
+            borderTop: '2px solid var(--accent-primary)',
+            boxShadow: 'var(--shadow-elevated)',
+          }}
         >
           <div className="canvas-popover-header">
             <div>
@@ -889,19 +911,22 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
           <section className="border-t border-[var(--border-subtle)] pt-3 mt-2">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">Kalem düğmeleri</div>
             {(['side', 'eraser'] as const).map(button => (
-              <label key={button} className="flex items-center justify-between gap-2 py-1.5 text-xs">
-                {button === 'side' ? 'Yan düğme' : 'Arka silgi'}
-                <select
-                  aria-label={button === 'side' ? 'Kalem yan düğmesi' : 'Kalem arka silgisi'}
+              <div key={button} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+                <label htmlFor={`stylus-button-${button}`}>
+                  {button === 'side' ? 'Yan düğme' : 'Arka silgi'}
+                </label>
+                <PersonalSelect
+                  id={`stylus-button-${button}`}
+                  ariaLabel={button === 'side' ? 'Kalem yan düğmesi' : 'Kalem arka silgisi'}
                   value={stylusButtons[button]}
-                  onChange={event => onUpdateStylusButton(button, event.target.value as CanvasTool)}
-                  className="min-h-8 border border-[var(--border-subtle)] bg-[var(--bg-main)] px-1.5 text-xs"
-                >
-                  {(['select', 'pen', 'highlighter', 'laser', 'eraser'] as CanvasTool[]).map(action => (
-                    <option key={action} value={action}>{TOOL_LABELS[action]}</option>
-                  ))}
-                </select>
-              </label>
+                  onChange={value => onUpdateStylusButton(button, value as CanvasTool)}
+                  className="personal-select-compact"
+                  options={(['select', 'pen', 'highlighter', 'laser', 'eraser'] as CanvasTool[]).map(action => ({
+                    value: action,
+                    label: TOOL_LABELS[action] || action,
+                  }))}
+                />
+              </div>
             ))}
             <p className="text-[10px] text-[var(--text-muted)] mt-1">
               Yalnızca tarayıcının bildirdiği kalem düğmeleri eşlenebilir.

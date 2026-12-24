@@ -1,12 +1,14 @@
 /* Ivory Personal — Payments Module Styles
- * Strict monochrome architectural dark theme (var(--bg-main)), 0px border-radius,
- * Ivory Iosevka typography, tabular-nums, muted pastel-on-dark semantics.
+ * Dual-theme Gece Defteri editorial language: Obsidian (dark) ↔ Warm Parchment (light).
+ * Powered exclusively by semantic tokens from src/personal/theme-tokens.css.
  */
 
 .payments-strip {
   margin: 0 0 28px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  overflow: hidden;
 }
 
 .payments-strip-header {
@@ -16,7 +18,7 @@
   gap: 12px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
 }
 
 .payments-strip-title {
@@ -28,9 +30,11 @@
 
 .payments-strip-title h2 {
   margin: 0;
-  font-size: 12.5px;
+  font-family: var(--serif);
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
   color: var(--text-primary);
 }
 
@@ -41,9 +45,10 @@
   min-width: 20px;
   height: 18px;
   padding: 0 5px;
-  border: 1px solid #6b3535;
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  color: #f2b4ae;
+  border: 1px solid var(--bad-border);
+  border-radius: var(--radius-xs);
+  background: var(--bad-soft);
+  color: var(--bad-strong);
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -56,6 +61,7 @@
   min-height: 28px;
   padding: 4px 8px;
   border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-size: 11px;
@@ -65,7 +71,7 @@
 .payments-strip-link:hover {
   border-color: var(--border-subtle);
   background: var(--bg-hover);
-  color: var(--accent-primary);
+  color: var(--text-primary);
 }
 
 .payments-strip-list {
@@ -81,8 +87,8 @@
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-subtle);
-  background: var(--bg-sidebar);
-  transition: background-color 140ms ease;
+  background: var(--bg-card);
+  transition: background-color var(--dur-fast) var(--ease-editorial);
 }
 
 .payment-strip-row:last-child {
@@ -90,21 +96,21 @@
 }
 
 .payment-strip-row.is-overdue {
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  border-color: #6b3535;
-  border-left-color: #d96b63;
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-strip-row.is-critical {
-  background: color-mix(in srgb, #d96b63 12%, var(--bg-card));
-  border-color: #643535;
-  border-left-color: #d96b63;
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-card));
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-strip-row.is-upcoming {
-  background: color-mix(in srgb, #d6a85a 14%, var(--bg-card));
-  border-color: #5b4c35;
-  border-left-color: #d6a85a;
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
 }
 
 .payment-strip-copy {
@@ -160,14 +166,14 @@
   padding: 8px 14px;
   border: 0;
   border-top: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 11.5px;
 }
 
 .payments-strip-footer:hover {
   background: var(--bg-hover);
-  color: var(--accent-primary);
+  color: var(--text-primary);
 }
 
 /* Shared Logo Square */
@@ -177,13 +183,13 @@
   flex-shrink: 0;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
   user-select: none;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
 }
 
 .payment-logo img {
@@ -191,7 +197,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
 }
 
 .payment-logo.is-image {
@@ -212,42 +218,42 @@
   min-height: 22px;
   padding: 2px 7px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
 }
 
 .payment-badge.is-overdue {
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  border-color: #6b3535;
-  color: #f2b4ae;
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  color: var(--bad-strong);
 }
 
 .payment-badge.is-critical {
-  background: color-mix(in srgb, #d96b63 12%, var(--bg-card));
-  border-color: #643535;
-  color: #f2b4ae;
+  background: color-mix(in srgb, var(--bad) 11%, var(--bg-card));
+  border-color: var(--bad-border);
+  color: var(--bad-strong);
 }
 
 .payment-badge.is-upcoming {
-  background: color-mix(in srgb, #d6a85a 14%, var(--bg-card));
-  border-color: #5b4c35;
-  color: #e2ba80;
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  color: var(--warn);
 }
 
 .payment-badge.is-success {
-  background: color-mix(in srgb, #2e8a4e 14%, var(--bg-card));
-  border-color: #2d5237;
-  color: #8cd9a1;
+  background: var(--good-soft);
+  border-color: var(--good-border);
+  color: var(--good);
 }
 
 .payment-badge.is-neutral {
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   border-color: var(--border-subtle);
   color: var(--text-secondary);
 }
@@ -261,39 +267,39 @@
   min-height: 32px;
   padding: 5px 10px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
-  border-radius: 0;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial), color var(--dur-fast) var(--ease-editorial);
 }
 
 .payment-paid-btn.is-unpaid {
-  border-color: var(--window-frame-border);
-  background: var(--bg-card);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
   color: var(--text-primary);
 }
 
 .payment-paid-btn:hover:not(:disabled),
 .payment-paid-btn.is-unpaid:hover:not(:disabled) {
   background: var(--bg-hover);
-  border-color: var(--accent-primary);
+  border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
 .payment-paid-btn.is-paid-active {
-  background: color-mix(in srgb, #2e8a4e 14%, var(--bg-card));
-  border-color: #2d5237;
-  color: #8cd9a1;
+  background: var(--good-soft);
+  border-color: var(--good-border);
+  color: var(--good);
 }
 
 .payment-paid-btn.is-paid-active:hover:not(:disabled) {
-  background: color-mix(in srgb, #2e8a4e 18%, var(--bg-card));
-  border-color: #4f855c;
-  color: #b5ebc3;
+  background: color-mix(in srgb, var(--good) 20%, var(--bg-card));
+  border-color: var(--good);
+  color: var(--good);
 }
 
 /* Main Payments View Layout */
@@ -323,10 +329,11 @@
 
 .payments-header-copy h1 {
   margin: 0;
-  font-size: clamp(24px, 3.2vw, 34px);
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.15;
+  font-family: var(--serif);
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
   color: var(--text-primary);
 }
 
@@ -352,7 +359,9 @@
 .payments-tabs {
   padding: 0;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sidebar);
+  overflow: hidden;
 }
 
 .payments-tabs > button {
@@ -361,7 +370,13 @@
   gap: 7px;
   min-height: 40px;
   font-size: 12px;
+  color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.payments-tabs > button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .payments-tabs > button.is-active {
@@ -370,7 +385,7 @@
   border-bottom-color: var(--accent-primary);
 }
 
-/* KPI Grid */
+/* KPI Grid — Gece Defteri Operate/Admin cards */
 .payments-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -383,21 +398,21 @@
   gap: 8px;
   padding: 16px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   text-align: left;
   min-width: 0;
   box-sizing: border-box;
-  border-radius: 0;
 }
 
 button.payments-kpi-card {
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial);
 }
 
 button.payments-kpi-card:hover {
-  background: var(--bg-card);
-  border-color: var(--accent-primary);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .payments-kpi-top {
@@ -406,8 +421,9 @@ button.payments-kpi-card:hover {
   justify-content: space-between;
   gap: 8px;
   color: var(--text-muted);
-  font-size: 11px;
-  letter-spacing: 0.03em;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
@@ -438,13 +454,14 @@ button.payments-kpi-card:hover {
   height: 26px;
   padding: 0;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .payments-kpi-refresh:hover:not(:disabled) {
-  border-color: var(--accent-primary);
+  border-color: var(--border-strong);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -454,13 +471,13 @@ button.payments-kpi-card:hover {
   height: 4px;
   background: var(--border-subtle);
   overflow: hidden;
-  border-radius: 0;
+  border-radius: var(--radius-pill);
 }
 
 .payments-progress-fill {
   height: 100%;
-  background: var(--accent-button);
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--text-primary);
+  transition: width var(--dur-med) var(--ease-editorial);
 }
 
 /* Filter Bar */
@@ -486,16 +503,17 @@ button.payments-kpi-card:hover {
   min-height: 32px;
   padding: 5px 10px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
-  border-radius: 0;
 }
 
 .payments-pill:hover {
   background: var(--bg-hover);
+  border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
@@ -524,11 +542,11 @@ button.payments-kpi-card:hover {
   min-height: 32px;
   padding: 5px 10px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
   color: var(--text-primary);
   font-size: 11.5px;
   outline: none;
-  border-radius: 0;
 }
 
 .payments-select:focus {
@@ -542,7 +560,8 @@ button.payments-kpi-card:hover {
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
   color: var(--text-muted);
   flex: 0 1 240px;
   min-width: 140px;
@@ -563,12 +582,18 @@ button.payments-kpi-card:hover {
   padding: 6px 0;
 }
 
+.payments-search input::placeholder {
+  color: var(--text-muted);
+}
+
 /* View Mode Switcher */
 .payments-view-switch {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  overflow: hidden;
   flex-shrink: 0;
 }
 
@@ -622,31 +647,33 @@ button.payments-kpi-card:hover {
   padding: 14px 16px;
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   contain: layout style;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial);
 }
 
 .payment-row:hover {
-  background: var(--bg-card);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .payment-row.is-overdue {
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  border-color: #6b3535;
-  border-left-color: #d96b63;
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-row.is-critical {
-  background: color-mix(in srgb, #d96b63 12%, var(--bg-card));
-  border-color: #643535;
-  border-left-color: #d96b63;
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-card));
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-row.is-upcoming {
-  background: color-mix(in srgb, #d6a85a 14%, var(--bg-card));
-  border-color: #5b4c35;
-  border-left-color: #d6a85a;
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
 }
 
 .payment-row.is-inactive {
@@ -693,7 +720,8 @@ button.payments-kpi-card:hover {
   align-items: center;
   padding: 1px 6px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 10.5px;
 }
@@ -738,22 +766,22 @@ button.payments-kpi-card:hover {
   height: 32px;
   padding: 0;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
 .payment-icon-btn:hover:not(:disabled) {
-  border-color: var(--accent-primary);
+  border-color: var(--border-strong);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
 .payment-icon-btn.is-danger:hover:not(:disabled) {
-  border-color: #723c3c;
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  color: #f2b4ae;
+  border-color: var(--bad-border);
+  background: var(--bad-soft);
+  color: var(--bad-strong);
 }
 
 /* Table View */
@@ -761,7 +789,8 @@ button.payments-kpi-card:hover {
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
 }
 
 .payments-table {
@@ -775,11 +804,11 @@ button.payments-kpi-card:hover {
 .payments-table thead th {
   padding: 9px 12px;
   border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-muted);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   text-align: left;
   white-space: nowrap;
@@ -793,8 +822,8 @@ button.payments-kpi-card:hover {
 .payments-table tbody tr {
   border-bottom: 1px solid var(--border-subtle);
   border-left: 3px solid transparent;
-  background: var(--bg-sidebar);
-  transition: background-color 140ms ease;
+  background: var(--bg-card);
+  transition: background-color var(--dur-fast) var(--ease-editorial);
 }
 
 .payments-table tbody tr:last-child {
@@ -802,22 +831,22 @@ button.payments-kpi-card:hover {
 }
 
 .payments-table tbody tr:hover {
-  background: var(--bg-card);
+  background: var(--bg-elevated);
 }
 
 .payments-table tbody tr.is-overdue {
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  border-left-color: #d96b63;
+  background: var(--bad-soft);
+  border-left-color: var(--bad);
 }
 
 .payments-table tbody tr.is-critical {
-  background: color-mix(in srgb, #d96b63 12%, var(--bg-card));
-  border-left-color: #d96b63;
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-card));
+  border-left-color: var(--bad);
 }
 
 .payments-table tbody tr.is-upcoming {
-  background: color-mix(in srgb, #d6a85a 14%, var(--bg-card));
-  border-left-color: #d6a85a;
+  background: var(--warn-soft);
+  border-left-color: var(--warn);
 }
 
 .payments-table tbody tr.is-inactive {
@@ -897,33 +926,34 @@ button.payments-kpi-card:hover {
   padding: 14px 16px;
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  background: var(--bg-card);
   min-width: 0;
   contain: layout style;
-  border-radius: 0;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial);
 }
 
 .payment-card:hover {
-  background: var(--bg-card);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .payment-card.is-overdue {
-  background: color-mix(in srgb, #d96b63 14%, var(--bg-card));
-  border-color: #6b3535;
-  border-left-color: #d96b63;
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-card.is-critical {
-  background: color-mix(in srgb, #d96b63 12%, var(--bg-card));
-  border-color: #643535;
-  border-left-color: #d96b63;
+  background: color-mix(in srgb, var(--bad) 10%, var(--bg-card));
+  border-color: var(--bad-border);
+  border-left-color: var(--bad);
 }
 
 .payment-card.is-upcoming {
-  background: color-mix(in srgb, #d6a85a 14%, var(--bg-card));
-  border-color: #5b4c35;
-  border-left-color: #d6a85a;
+  background: var(--warn-soft);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
 }
 
 .payment-card.is-inactive {
@@ -1014,13 +1044,16 @@ button.payments-kpi-card:hover {
   gap: 12px;
   padding: 48px 24px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
 }
 
 .payments-empty h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
 }
 
@@ -1050,11 +1083,26 @@ button.payments-kpi-card:hover {
   gap: 12px;
 }
 
+.payments-yearly-head .personal-section-heading h2,
+.payments-chart-panel .personal-section-heading h2,
+.payments-calendar-panel .personal-section-heading h2 {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.payments-chart-panel .personal-section-heading span {
+  font-variant-numeric: tabular-nums;
+}
+
 .payments-switcher {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  overflow: hidden;
 }
 
 .payments-switcher button {
@@ -1088,7 +1136,8 @@ button.payments-kpi-card:hover {
 
 .payments-chart-panel {
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   padding: 16px;
 }
 
@@ -1108,13 +1157,14 @@ button.payments-kpi-card:hover {
   gap: 6px;
   min-width: 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   padding: 4px 2px;
   color: var(--text-muted);
 }
 
 .payments-chart-col:hover {
-  background: var(--bg-card);
+  background: var(--bg-hover);
 }
 
 .payments-chart-val {
@@ -1142,11 +1192,11 @@ button.payments-kpi-card:hover {
   max-width: 34px;
   height: 100%;
   min-height: 0;
-  background: var(--bg-active);
-  border: 1px solid var(--window-frame-border);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
   border-bottom: 0;
   transform-origin: bottom;
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
+  transition: transform var(--dur-med) var(--ease-editorial), background-color var(--dur-fast) var(--ease-editorial);
 }
 
 .payments-chart-bar.is-zero {
@@ -1156,12 +1206,12 @@ button.payments-kpi-card:hover {
 }
 
 .payments-chart-col.is-current .payments-chart-bar {
-  background: var(--accent-button);
-  border-color: var(--text-primary);
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
 }
 
 .payments-chart-col.is-selected .payments-chart-label {
-  color: var(--text-primary);
+  color: var(--accent-primary);
   font-weight: 700;
 }
 
@@ -1174,7 +1224,8 @@ button.payments-kpi-card:hover {
 /* Calendar Grid */
 .payments-calendar-panel {
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1191,19 +1242,19 @@ button.payments-kpi-card:hover {
 }
 
 .payments-calendar-weekdays > span {
-  background: var(--bg-card);
+  background: var(--bg-elevated);
   color: var(--text-muted);
   text-align: center;
   padding: 6px 4px;
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .payments-cal-cell {
   min-height: 62px;
   padding: 6px;
-  background: var(--bg-main);
+  background: var(--bg-card);
   border: 0;
   display: flex;
   flex-direction: column;
@@ -1221,15 +1272,15 @@ button.payments-kpi-card:hover {
 }
 
 .payments-cal-cell:not(.is-empty):hover {
-  background: var(--bg-card);
+  background: var(--bg-hover);
 }
 
 .payments-cal-cell.is-today {
-  box-shadow: inset 0 2px 0 0 var(--accent-primary);
+  box-shadow: inset 0 2px 0 0 var(--text-primary);
 }
 
 .payments-cal-cell.is-selected {
-  background: var(--bg-hover);
+  background: var(--accent-soft);
   outline: 1px solid var(--accent-primary);
   outline-offset: -1px;
 }
@@ -1256,20 +1307,20 @@ button.payments-kpi-card:hover {
   display: inline-block;
   width: 7px;
   height: 7px;
-  background: var(--accent-button);
-  border-radius: 0;
+  background: var(--text-muted);
+  border-radius: var(--radius-xs);
 }
 
 .payments-cal-dot.is-paid {
-  background: #8cd9a1;
+  background: var(--good);
 }
 
 .payments-cal-dot.is-due {
-  background: #d6a85a;
+  background: var(--warn);
 }
 
 .payments-cal-dot.is-overdue {
-  background: #d96b63;
+  background: var(--bad);
 }
 
 .payments-cal-count {
@@ -1279,7 +1330,8 @@ button.payments-kpi-card:hover {
 
 .payments-day-detail {
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -1288,8 +1340,10 @@ button.payments-kpi-card:hover {
 
 .payments-day-detail h3 {
   margin: 0;
-  font-size: 12.5px;
+  font-family: var(--serif);
+  font-size: 17px;
   font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
@@ -1301,7 +1355,8 @@ button.payments-kpi-card:hover {
   gap: 12px;
   padding: 8px 10px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   font-size: 12px;
 }
 
@@ -1338,7 +1393,9 @@ button.payments-kpi-card:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  overflow: hidden;
 }
 
 .payment-history-row {
@@ -1388,7 +1445,7 @@ button.payments-kpi-card:hover {
 .payment-history-amount strong {
   font-size: 13.5px;
   font-weight: 600;
-  color: #8cd9a1;
+  color: var(--good);
 }
 
 .payment-history-amount small {
@@ -1439,14 +1496,22 @@ button.payments-kpi-card:hover {
   width: 100%;
   min-height: 38px;
   padding: 8px 11px;
-  background: var(--bg-main);
+  background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   font-size: 13px;
   outline: none;
   box-sizing: border-box;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   font-variant-numeric: tabular-nums;
+}
+
+.payment-input::placeholder {
+  color: var(--text-muted);
+}
+
+.payment-input:hover {
+  border-color: var(--border-strong);
 }
 
 .payment-input:focus {
@@ -1474,7 +1539,8 @@ button.payments-kpi-card:hover {
   gap: 5px;
   padding: 2px 7px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 10.5px;
 }
@@ -1482,7 +1548,9 @@ button.payments-kpi-card:hover {
 .payment-segmented {
   display: inline-flex;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-main);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: hidden;
   flex-shrink: 0;
 }
 
@@ -1520,12 +1588,14 @@ button.payments-kpi-card:hover {
   border: 0;
   gap: 4px;
   background: transparent;
+  overflow: visible;
 }
 
 .payment-segmented.is-wrap > button {
   flex: 1 1 0;
   border: 1px solid var(--border-subtle) !important;
-  background: var(--bg-main);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
   min-height: 34px !important;
   padding: 6px 10px !important;
 }
@@ -1542,13 +1612,14 @@ button.payments-kpi-card:hover {
   min-height: 38px !important;
   padding: 8px 12px !important;
   border: 1px solid var(--border-subtle) !important;
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 12px;
 }
 
 .payment-details-toggle:hover {
-  border-color: var(--accent-primary) !important;
+  border-color: var(--border-strong) !important;
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -1559,7 +1630,8 @@ button.payments-kpi-card:hover {
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--border-subtle);
-  background: var(--bg-sidebar);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
 }
 
 .payment-chips {
@@ -1572,9 +1644,15 @@ button.payments-kpi-card:hover {
   min-height: 28px !important;
   padding: 4px 9px !important;
   border: 1px solid var(--border-subtle) !important;
-  background: var(--bg-main);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
   color: var(--text-secondary);
   font-size: 11px;
+}
+
+.payment-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .payment-chip.is-active {
@@ -1604,7 +1682,7 @@ button.payments-kpi-card:hover {
   width: 16px !important;
   height: 16px !important;
   margin: 0 !important;
-  accent-color: var(--text-primary);
+  accent-color: var(--accent-primary);
   cursor: pointer;
 }
 
@@ -1751,53 +1829,4 @@ button.payments-kpi-card:hover {
     animation: none !important;
     transition: none !important;
   }
-}
-
-/* Soft Warm Light Mode — balanced surfaces & crisp semantic status */
-html[data-ivory-personal][data-color-mode='light'] .payments-view,
-html[data-ivory-personal][data-color-mode='light'] .payments-view :is(h1, h2, h3, h4, strong, th) {
-  color: var(--text-primary);
-}
-html[data-ivory-personal][data-color-mode='light'] .payments-tabs {
-  background: var(--bg-sidebar);
-  border-color: var(--border-subtle);
-}
-html[data-ivory-personal][data-color-mode='light'] .payments-tab {
-  color: var(--text-secondary);
-}
-html[data-ivory-personal][data-color-mode='light'] .payments-tab.is-active,
-html[data-ivory-personal][data-color-mode='light'] .payments-tab[aria-selected='true'] {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  border-bottom-color: var(--accent-primary);
-}
-html[data-ivory-personal][data-color-mode='light'] .payments-card,
-html[data-ivory-personal][data-color-mode='light'] .payments-strip,
-html[data-ivory-personal][data-color-mode='light'] .payments-month-card,
-html[data-ivory-personal][data-color-mode='light'] .payments-kpi-card {
-  background: var(--bg-card);
-  border-color: var(--border-subtle);
-  color: var(--text-primary);
-}
-html[data-ivory-personal][data-color-mode='light'] .is-overdue,
-html[data-ivory-personal][data-color-mode='light'] .payment-badge.is-overdue,
-html[data-ivory-personal][data-color-mode='light'] .payment-status-chip.is-overdue {
-  color: #9e2a24 !important;
-  background: #fbeceb;
-  border-color: #e4b6b2;
-}
-html[data-ivory-personal][data-color-mode='light'] .is-due-soon,
-html[data-ivory-personal][data-color-mode='light'] .is-warning,
-html[data-ivory-personal][data-color-mode='light'] .payment-badge.is-warning,
-html[data-ivory-personal][data-color-mode='light'] .payment-status-chip.is-warning {
-  color: #8a5a10 !important;
-  background: #fdf5e4;
-  border-color: #e5d1a3;
-}
-html[data-ivory-personal][data-color-mode='light'] .is-paid,
-html[data-ivory-personal][data-color-mode='light'] .payment-badge.is-paid,
-html[data-ivory-personal][data-color-mode='light'] .payment-status-chip.is-paid {
-  color: #1d6b3c !important;
-  background: #eaf4ed;
-  border-color: #b7d7c1;
 }

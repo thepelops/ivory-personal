@@ -1,6 +1,23 @@
-// Client-side AES-GCM & SHA-256 Web Crypto Implementation
+// Client-side AES-GCM & SHA-256 Implementation (Rust core in Tauri, Web Crypto fallback)
+
+function getTauriInvoke(): (<T>(cmd: string, args?: Record<string, unknown>) => Promise<T>) | null {
+  if (typeof window === 'undefined') return null;
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
+  if (internals && typeof internals.invoke === 'function') {
+    return (internals.invoke as <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>).bind(internals);
+  }
+  return null;
+}
 
 export async function hashPassword(password: string): Promise<string> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      return await invoke<string>('core_hash_password', { password });
+    } catch {
+      // Fall back to Web Crypto if native command is unavailable.
+    }
+  }
   const encoder = new TextEncoder();
   const data = encoder.encode(password + 'ivory_salt_v1');
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
@@ -52,6 +69,14 @@ function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 export async function encryptText(text: string, password: string): Promise<string> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      return await invoke<string>('core_encrypt_text', { text, password });
+    } catch {
+      // Fall back to Web Crypto if native command is unavailable.
+    }
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await getKey(password, salt);
@@ -72,6 +97,14 @@ export async function encryptText(text: string, password: string): Promise<strin
 }
 
 export async function decryptText(encryptedBase64: string, password: string): Promise<string> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      return await invoke<string>('core_decrypt_text', { encryptedBase64, password });
+    } catch {
+      throw new Error('Şifre çözülemedi. Lütfen şifrenizi kontrol edin.');
+    }
+  }
   try {
     const combined = base64ToUint8Array(encryptedBase64);
 

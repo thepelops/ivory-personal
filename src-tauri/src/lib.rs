@@ -2291,6 +2291,166 @@ async fn download_verified_update(
     app_updater::download_verified(app, url, expected_sha256, file_name).await
 }
 
+mod core_bridge {
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
+
+    use ivory_core::store::IvoryIndexDb;
+    use tauri::Manager;
+
+    #[derive(Clone, Default)]
+    pub struct CoreSearchState(pub Arc<Mutex<Option<IvoryIndexDb>>>);
+
+    pub fn index_db_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("Uygulama veri dizini alınamadı: {e}"))?;
+        Ok(dir.join("ivory-core-index.sqlite3"))
+    }
+
+    pub fn ensure_open<'a>(
+        guard: &'a mut Option<IvoryIndexDb>,
+        path: &std::path::Path,
+    ) -> Result<&'a mut IvoryIndexDb, String> {
+        if guard.is_none() {
+            *guard = Some(IvoryIndexDb::open(path)?);
+        }
+        guard
+            .as_mut()
+            .ok_or_else(|| "SQLite arama indeksi başlatılamadı".to_string())
+    }
+}
+
+#[tauri::command]
+async fn core_sync_search_index(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, core_bridge::CoreSearchState>,
+    docs: Vec<ivory_core::store::SearchIndexDoc>,
+) -> Result<ivory_core::store::IndexStats, String> {
+    let db_path = core_bridge::index_db_path(&app)?;
+    let handle = state.inner().0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = handle
+            .lock()
+            .map_err(|_| "Arama indeksi kilidi alınamadı".to_string())?;
+        let db = core_bridge::ensure_open(&mut guard, &db_path)?;
+        db.sync_notes(&docs)
+    })
+    .await
+    .map_err(|e| format!("İndeks iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_search_notes(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, core_bridge::CoreSearchState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<ivory_core::store::SearchHit>, String> {
+    let db_path = core_bridge::index_db_path(&app)?;
+    let handle = state.inner().0.clone();
+    let max_hits = limit.unwrap_or(24).clamp(1, 100);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = handle
+            .lock()
+            .map_err(|_| "Arama indeksi kilidi alınamadı".to_string())?;
+        let db = core_bridge::ensure_open(&mut guard, &db_path)?;
+        db.search(&query, max_hits)
+    })
+    .await
+    .map_err(|e| format!("Arama iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_compute_diff(
+    old_text: String,
+    new_text: String,
+) -> Result<ivory_core::diff::DiffSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::diff::compute_line_diff(&old_text, &new_text)
+    })
+    .await
+    .map_err(|e| format!("Diff iş parçacığı hatası: {e}"))
+}
+
+#[tauri::command]
+async fn core_hash_password(password: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || ivory_core::crypto::hash_password(&password))
+        .await
+        .map_err(|e| format!("Hash iş parçacığı hatası: {e}"))
+}
+
+#[tauri::command]
+async fn core_encrypt_text(text: String, password: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || ivory_core::crypto::encrypt_text(&text, &password))
+        .await
+        .map_err(|e| format!("Şifreleme iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_decrypt_text(encrypted_base64: String, password: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::crypto::decrypt_text(&encrypted_base64, &password)
+    })
+    .await
+    .map_err(|e| format!("Şifre çözme iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_encrypt_batch(items: Vec<String>, password: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::crypto::encrypt_batch(&items, &password)
+    })
+    .await
+    .map_err(|e| format!("Toplu şifreleme iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_decrypt_batch(items: Vec<String>, password: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::crypto::decrypt_batch(&items, &password)
+    })
+    .await
+    .map_err(|e| format!("Toplu şifre çözme iş parçacığı hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn core_merge_lww(
+    incoming: Vec<ivory_core::sync::MergeRecord>,
+    existing: Vec<ivory_core::sync::MergeRecord>,
+    deleted: std::collections::HashMap<String, f64>,
+) -> Result<ivory_core::sync::MergeOutput, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::sync::merge_lww_records(incoming, existing, &deleted)
+    })
+    .await
+    .map_err(|e| format!("Sync merge iş parçacığı hatası: {e}"))
+}
+
+#[tauri::command]
+async fn core_compute_payment_analytics(
+    plans: Vec<ivory_core::payments::PaymentPlan>,
+    entries: Vec<ivory_core::payments::PaymentEntry>,
+    today_iso: String,
+    selected_year: Option<i32>,
+    target_currency: ivory_core::payments::CurrencyCode,
+    fx: ivory_core::payments::FxRatesCache,
+) -> Result<ivory_core::payments::PaymentAnalyticsSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ivory_core::payments::compute_payment_analytics(
+            &plans,
+            &entries,
+            &today_iso,
+            selected_year,
+            target_currency,
+            &fx,
+        )
+    })
+    .await
+    .map_err(|e| format!("Ödeme analitiği iş parçacığı hatası: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -2319,6 +2479,7 @@ pub fn run() {
     builder
         .manage(lan_sync::LanSyncState::default())
         .manage(lan_presence::LanPresenceState::default())
+        .manage(core_bridge::CoreSearchState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
@@ -2342,7 +2503,17 @@ pub fn run() {
             fetch_site_logo,
             fetch_fx_rates,
             check_app_update,
-            download_verified_update
+            download_verified_update,
+            core_sync_search_index,
+            core_search_notes,
+            core_compute_diff,
+            core_hash_password,
+            core_encrypt_text,
+            core_decrypt_text,
+            core_encrypt_batch,
+            core_decrypt_batch,
+            core_merge_lww,
+            core_compute_payment_analytics
         ])
         .setup(|#[allow(unused_variables)] app| {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

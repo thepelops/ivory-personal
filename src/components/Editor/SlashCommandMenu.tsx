@@ -166,7 +166,16 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
         className="editor-command-menu"
         role="dialog"
         aria-label={isLineMode ? 'Satır eylemleri' : 'Blok ekle'}
-        style={{ top, left, width: menuWidth }}
+        style={{
+          top,
+          left,
+          width: menuWidth,
+          backgroundColor: 'var(--chrome)',
+          borderColor: 'var(--border-strong)',
+          borderTopWidth: '2px',
+          borderTopColor: 'var(--accent-primary)',
+          boxShadow: 'var(--shadow-elevated)',
+        }}
         onClick={event => event.stopPropagation()}
       >
         <div className="editor-command-heading">

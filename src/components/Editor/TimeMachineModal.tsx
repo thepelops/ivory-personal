@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { History, RotateCcw, ArrowLeft, ArrowRight, Columns, Check, Clock, Layers } from 'lucide-react';
 import type { Note, NoteHistoryItem } from '../../types/note';
-import { computeLineDiff } from '../../utils/textDiff';
+import { computeLineDiff, type DiffSummary } from '../../utils/textDiff';
+import { computeLineDiffViaRust, isTauriCoreAvailable } from '../../utils/rustCore';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { soundEngine } from '../../utils/soundEngine';
 
@@ -33,11 +34,28 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
   }
 
   const selectedSnapshot = history[selectedIndex] as NoteHistoryItem | undefined;
+  const [rustDiff, setRustDiff] = useState<{ key: string; value: DiffSummary } | null>(null);
+  const diffKey = selectedSnapshot ? `${selectedSnapshot.id}:${note.updatedAt}` : '';
+
+  useEffect(() => {
+    if (!isOpen || !selectedSnapshot || !isTauriCoreAvailable()) return;
+    let cancelled = false;
+    void computeLineDiffViaRust(selectedSnapshot.content || '', note.content || '').then(result => {
+      if (!cancelled && result) {
+        setRustDiff({ key: diffKey, value: result });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedSnapshot, note.content, diffKey]);
 
   const diff = useMemo(() => {
     if (!selectedSnapshot) return null;
+    if (rustDiff && rustDiff.key === diffKey) return rustDiff.value;
+    if (isTauriCoreAvailable()) return null;
     return computeLineDiff(selectedSnapshot.content || '', note.content || '');
-  }, [selectedSnapshot, note.content]);
+  }, [selectedSnapshot, note.content, rustDiff, diffKey]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -71,6 +89,7 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
       ariaLabel="Zaman Tüneli ve Sürüm Karşılaştırma"
       icon={<History size={17} />}
       size="xl"
+      className="border-t-2 border-t-[var(--accent-primary)] shadow-[var(--shadow-elevated)]"
       bodyClassName="is-flush"
       headerExtra={
         history.length > 0 ? (
@@ -97,7 +116,7 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
         </div>
       ) : (
         <>
-          <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[#161616] shrink-0">
+          <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] shrink-0">
             <div className="flex items-center justify-between mb-2 text-xs">
               <span className="text-[var(--text-muted)] flex items-center gap-1.5">
                 <Clock size={14} />
@@ -152,18 +171,18 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
 
             {diff && (
               <div className="flex items-center gap-4 mt-2.5 text-[11px] font-mono">
-                <span className="text-[#8cd9a1]">+{diff.addedCount} güncel eklenen</span>
-                <span className="text-[#e4a19a]">-{diff.removedCount} geçmişten silinen</span>
+                <span className="text-[var(--good)]">+{diff.addedCount} güncel eklenen</span>
+                <span className="text-[var(--bad-strong)]">-{diff.removedCount} geçmişten silinen</span>
                 <span className="text-[var(--text-muted)]">({diff.lines.length} toplam satır)</span>
               </div>
             )}
           </div>
 
-          <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed select-text bg-[#121212]">
+          <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed select-text bg-[var(--bg-main)]">
             {diff && diffViewMode === 'split' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="border border-[var(--border-subtle)] bg-[#161616]">
-                  <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="border border-[var(--border-strong)] bg-[var(--bg-card)] rounded-[var(--radius-sm)] overflow-hidden">
+                  <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     Geçmiş Sürüm
                   </div>
                   <div className="p-2 space-y-0.5">
@@ -174,7 +193,7 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
                           key={idx}
                           className={`flex items-start px-2 py-0.5 ${
                             line.type === 'removed'
-                              ? 'bg-[#261616] text-[#e4a19a] border-l-2 border-[#e4a19a]'
+                              ? 'bg-[var(--bad-soft)] text-[var(--bad-strong)] border-l-2 border-[var(--bad)]'
                               : 'text-[var(--text-muted)]'
                           }`}
                         >
@@ -186,8 +205,8 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
                       ))}
                   </div>
                 </div>
-                <div className="border border-[var(--border-subtle)] bg-[#161616]">
-                  <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="border border-[var(--border-strong)] bg-[var(--bg-card)] rounded-[var(--radius-sm)] overflow-hidden">
+                  <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     Güncel Not
                   </div>
                   <div className="p-2 space-y-0.5">
@@ -198,7 +217,7 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
                           key={idx}
                           className={`flex items-start px-2 py-0.5 ${
                             line.type === 'added'
-                              ? 'bg-[#16231a] text-[#8cd9a1] border-l-2 border-[#8cd9a1]'
+                              ? 'bg-[var(--good-soft)] text-[var(--good)] border-l-2 border-[var(--good)]'
                               : 'text-[var(--text-muted)]'
                           }`}
                         >
@@ -222,10 +241,10 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
                         key={idx}
                         className={`flex items-start px-2.5 py-1 transition-colors ${
                           isAdded
-                            ? 'bg-[#16231a] text-[#8cd9a1] border-l-2 border-[#8cd9a1]'
+                            ? 'bg-[var(--good-soft)] text-[var(--good)] border-l-2 border-[var(--good)]'
                             : isRemoved
-                            ? 'bg-[#261616] text-[#e4a19a] border-l-2 border-[#e4a19a] line-through'
-                            : 'text-[var(--text-muted)] hover:bg-[#1c1c1c]'
+                            ? 'bg-[var(--bad-soft)] text-[var(--bad-strong)] border-l-2 border-[var(--bad)] line-through'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'
                         }`}
                       >
                         <span className="w-6 shrink-0 text-right pr-2 text-[10px] opacity-40 select-none">
@@ -245,10 +264,10 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
             )}
           </div>
 
-          <footer className="px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[#161616] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <footer className="px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-xs text-[var(--text-muted)]">
               {confirmRestore ? (
-                <span className="text-[#e2c9a0] font-semibold">
+                <span className="text-[var(--warn)] font-semibold">
                   Bu geçmiş sürüm güncel notun üzerine yazılacaktır. Onaylıyor musunuz?
                 </span>
               ) : (

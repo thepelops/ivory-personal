@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { BookOpen, Check, FileText, FileUp, Link2, PenTool, Plus, Search, Unlink } from 'lucide-react';
 import type { Note } from '../types/note';
 import { PersonalDialog } from './PersonalDialogs';
+import { PersonalSelect } from '../components/PersonalSelect';
 import {
   areItemsManuallyLinked,
   getEntityDisplayTitle,
@@ -210,26 +211,40 @@ export function CreateLinkPairDialog({ items, initialSourceId = null, onLinkPair
               />
             </label>
             <div className="personal-pair-grid">
-              <label>
-                <span>Kaynak çalışma</span>
-                <select value={sourceId} onChange={e => setSourceId(e.target.value)}>
-                  {filtered.map(item => (
-                    <option key={item.id} value={item.id}>
-                      [{getEntityLabel(getEntityKind(item))}] {getEntityDisplayTitle(item)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>Hedef çalışma</span>
-                <select value={targetId} onChange={e => setTargetId(e.target.value)}>
-                  {filtered.filter(item => item.id !== sourceId).map(item => (
-                    <option key={item.id} value={item.id}>
-                      [{getEntityLabel(getEntityKind(item))}] {getEntityDisplayTitle(item)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div>
+                <label htmlFor="links-pair-source" className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                  Kaynak çalışma
+                </label>
+                <PersonalSelect
+                  id="links-pair-source"
+                  ariaLabel="Kaynak çalışma"
+                  value={sourceId}
+                  onChange={setSourceId}
+                  placeholder="Çalışma seç…"
+                  options={filtered.map(item => ({
+                    value: item.id,
+                    label: `[${getEntityLabel(getEntityKind(item))}] ${getEntityDisplayTitle(item)}`,
+                  }))}
+                />
+              </div>
+              <div>
+                <label htmlFor="links-pair-target" className="block text-[11px] text-[var(--text-secondary)] mb-1">
+                  Hedef çalışma
+                </label>
+                <PersonalSelect
+                  id="links-pair-target"
+                  ariaLabel="Hedef çalışma"
+                  value={targetId}
+                  onChange={setTargetId}
+                  placeholder="Çalışma seç…"
+                  options={filtered
+                    .filter(item => item.id !== sourceId)
+                    .map(item => ({
+                      value: item.id,
+                      label: `[${getEntityLabel(getEntityKind(item))}] ${getEntityDisplayTitle(item)}`,
+                    }))}
+                />
+              </div>
             </div>
             <div className="personal-dialog-form-actions">
               <button type="button" onClick={onClose}>Vazgeç</button>

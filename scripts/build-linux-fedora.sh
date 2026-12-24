@@ -90,10 +90,8 @@ if [[ ! -f "$BIN_SRC" && -f "$SCRIPT_DIR/ivory-personal" ]]; then
   BIN_SRC="$SCRIPT_DIR/ivory-personal"
 fi
 
-ICON_SRC="$ROOT_DIR/src-tauri/icons/128x128.png"
-if [[ ! -f "$ICON_SRC" && -f "$SCRIPT_DIR/ivory-personal.png" ]]; then
-  ICON_SRC="$SCRIPT_DIR/ivory-personal.png"
-fi
+ICON_DIR="$ROOT_DIR/src-tauri/icons"
+ICON_FALLBACK="$SCRIPT_DIR/ivory-personal.png"
 
 if [[ ! -f "$BIN_SRC" ]]; then
   echo "HATA: Derlenmiş ikili bulunamadı: $BIN_SRC" >&2
@@ -101,20 +99,44 @@ if [[ ! -f "$BIN_SRC" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$ICON_SRC" ]]; then
-  echo "HATA: Simge dosyası bulunamadı: $ICON_SRC" >&2
+if [[ ! -f "$ICON_DIR/128x128.png" && ! -f "$ICON_FALLBACK" ]]; then
+  echo "HATA: Simge dosyası bulunamadı: $ICON_DIR" >&2
   exit 1
 fi
 
 BIN_DEST="$HOME/.local/bin/ivory-personal"
-ICON_DEST="$HOME/.local/share/icons/hicolor/128x128/apps/ivory-personal.png"
+HICOLOR_DIR="$HOME/.local/share/icons/hicolor"
 DESKTOP_DIR="$HOME/.local/share/applications"
 DESKTOP_DEST="$DESKTOP_DIR/ivory-personal.desktop"
 
-mkdir -p "$HOME/.local/bin" "$(dirname "$ICON_DEST")" "$DESKTOP_DIR"
+mkdir -p "$HOME/.local/bin" "$HICOLOR_DIR" "$DESKTOP_DIR"
 
 install -m 755 "$BIN_SRC" "$BIN_DEST"
-install -m 644 "$ICON_SRC" "$ICON_DEST"
+
+installed_icons=()
+install_icon_size() {
+  local size="$1"
+  local src_file="$2"
+  if [[ -f "$src_file" ]]; then
+    mkdir -p "$HICOLOR_DIR/${size}/apps"
+    install -m 644 "$src_file" "$HICOLOR_DIR/${size}/apps/ivory-personal.png"
+    installed_icons+=("$HICOLOR_DIR/${size}/apps/ivory-personal.png")
+  fi
+}
+
+install_icon_size "32x32" "$ICON_DIR/32x32.png"
+install_icon_size "64x64" "$ICON_DIR/64x64.png"
+install_icon_size "128x128" "$ICON_DIR/128x128.png"
+install_icon_size "256x256" "$ICON_DIR/128x128@2x.png"
+install_icon_size "512x512" "$ICON_DIR/icon.png"
+
+if [[ -f "$ICON_DIR/128x128@2x.png" ]]; then
+  install -m 644 "$ICON_DIR/128x128@2x.png" "$HOME/.local/share/icons/ivory-personal.png"
+elif [[ -f "$ICON_FALLBACK" ]]; then
+  mkdir -p "$HICOLOR_DIR/128x128/apps"
+  install -m 644 "$ICON_FALLBACK" "$HICOLOR_DIR/128x128/apps/ivory-personal.png"
+  installed_icons+=("$HICOLOR_DIR/128x128/apps/ivory-personal.png")
+fi
 
 cat > "$DESKTOP_DEST" <<DESKTOP
 [Desktop Entry]
@@ -132,16 +154,16 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+  gtk-update-icon-cache -f -t "$HICOLOR_DIR" >/dev/null 2>&1 || true
 fi
 if command -v kbuildsycoca6 >/dev/null 2>&1; then
   kbuildsycoca6 >/dev/null 2>&1 || true
 fi
 
 echo "Ivory Personal kullanıcı alanına kuruldu (root gerektirmez):"
-echo "  İkili:   $BIN_DEST"
-echo "  Simge:   $ICON_DEST"
-echo "  Kısayol: $DESKTOP_DEST"
+echo "  İkili:    $BIN_DEST"
+echo "  Simgeler: ${#installed_icons[@]} boyut ($HICOLOR_DIR)"
+echo "  Kısayol:  $DESKTOP_DEST"
 EOF
 chmod +x "$KDE_INSTALLER"
 cp -f "$KDE_INSTALLER" "$SETUP_APPS_DIR/install-kde-user.sh"

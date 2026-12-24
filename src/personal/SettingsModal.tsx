@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Bell,
+  Check,
   CreditCard,
   Download,
   FolderOpen,
@@ -18,7 +19,16 @@ import type { AppSettings } from '../types/note';
 import type { CurrencyCode, FxRatesCache, PaymentPreferences } from '../types/payment';
 import { getFontOption } from '../utils/fonts';
 import { setRecordStudyTime, useStudyStats } from '../utils/studyStats';
-import { getThemePreference, setThemePreference, type ThemePreference } from '../utils/themeMode';
+import {
+  ACCENT_PRESETS,
+  getAccentPreset,
+  getThemePreference,
+  resolveColorMode,
+  setAccentPreset,
+  setThemePreference,
+  type AccentPresetId,
+  type ThemePreference,
+} from '../utils/themeMode';
 import {
   checkAppUpdate,
   downloadAndInstallUpdate,
@@ -27,6 +37,7 @@ import {
   setAutoCheckUpdates,
   type UpdateCheckResult,
 } from '../utils/appUpdater';
+import { PersonalSelect } from '../components/PersonalSelect';
 import { PersonalDialog } from './PersonalDialogs';
 
 const FontPicker = lazy(() => import('../components/FontPicker').then(m => ({ default: m.FontPicker })));
@@ -185,6 +196,29 @@ export function SettingsModal({
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const studyStats = useStudyStats();
   const [themePref, setThemePrefState] = useState<ThemePreference>(() => getThemePreference());
+  const [resolvedMode, setResolvedMode] = useState<'light' | 'dark'>(() => resolveColorMode(getThemePreference()));
+  const [accentPreset, setAccentPresetState] = useState<AccentPresetId>(() => getAccentPreset());
+
+  useEffect(() => {
+    const onThemeChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ resolved?: 'light' | 'dark' }>).detail;
+      if (detail?.resolved === 'light' || detail?.resolved === 'dark') {
+        setResolvedMode(detail.resolved);
+      } else {
+        setResolvedMode(resolveColorMode(getThemePreference()));
+      }
+    };
+    const onAccentChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ preset?: AccentPresetId }>).detail;
+      if (detail?.preset) setAccentPresetState(detail.preset);
+    };
+    window.addEventListener('ivory:theme-mode-changed', onThemeChanged);
+    window.addEventListener('ivory:accent-preset-changed', onAccentChanged);
+    return () => {
+      window.removeEventListener('ivory:theme-mode-changed', onThemeChanged);
+      window.removeEventListener('ivory:accent-preset-changed', onAccentChanged);
+    };
+  }, []);
   const isCoarsePointer =
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState<boolean>(() => getAutoCheckUpdates());
@@ -299,12 +333,42 @@ export function SettingsModal({
                         className={themePref === opt.id ? 'is-active' : undefined}
                         onClick={() => {
                           setThemePrefState(opt.id);
-                          setThemePreference(opt.id);
+                          setResolvedMode(setThemePreference(opt.id));
                         }}
                       >
                         {opt.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                <div className="personal-settings-section">
+                  <span className="personal-settings-group-label">Vurgu rengi</span>
+                  <div className="personal-accent-grid" role="group" aria-label="Vurgu rengi seçimi">
+                    {ACCENT_PRESETS.map(preset => {
+                      const active = accentPreset === preset.id;
+                      const swatch = resolvedMode === 'light' ? preset.swatchLight : preset.swatchDark;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={active}
+                          className={`personal-accent-option${active ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setAccentPresetState(preset.id);
+                            setAccentPreset(preset.id);
+                          }}
+                        >
+                          <span
+                            className="personal-accent-swatch"
+                            style={{ backgroundColor: swatch }}
+                            aria-hidden="true"
+                          />
+                          <span className="personal-accent-label">{preset.label}</span>
+                          {active && <Check size={13} className="personal-accent-check" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -341,22 +405,24 @@ export function SettingsModal({
                 <div className="personal-settings-section">
                   <span className="personal-settings-group-label">Kayıt ve Ses</span>
                   <div className="personal-setting-rows">
-                    <label className="personal-setting-row is-select-row">
+                    <div className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
                         <strong>Otomatik kayıt</strong>
                         <small>{isCoarsePointer ? 'Değişiklikler kendiliğinden kaydedilir.' : 'İstediğin an Ctrl+S ile de kaydedebilirsin.'}</small>
                       </span>
-                      <select
-                        aria-label="Otomatik kayıt sıklığı"
-                        value={autoSaveMinutes}
-                        onChange={e => onUpdateAutoSaveMinutes(Number(e.target.value))}
-                      >
-                        <option value={2}>2 dakika</option>
-                        <option value={5}>5 dakika</option>
-                        <option value={10}>10 dakika</option>
-                        <option value={15}>15 dakika</option>
-                      </select>
-                    </label>
+                      <PersonalSelect
+                        ariaLabel="Otomatik kayıt sıklığı"
+                        className="personal-setting-select"
+                        value={String(autoSaveMinutes)}
+                        onChange={val => onUpdateAutoSaveMinutes(Number(val))}
+                        options={[
+                          { value: '2', label: '2 dakika' },
+                          { value: '5', label: '5 dakika' },
+                          { value: '10', label: '10 dakika' },
+                          { value: '15', label: '15 dakika' },
+                        ]}
+                      />
+                    </div>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
                         <strong>Çalışma süremi takip et</strong>
@@ -644,38 +710,42 @@ export function SettingsModal({
                 <div className="personal-settings-section">
                   <span className="personal-settings-group-label">Tercihler ve Bildirim</span>
                   <div className="personal-setting-rows">
-                    <label className="personal-setting-row is-select-row">
+                    <div className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
                         <strong>Para birimi</strong>
                         <small>Toplam tutarlar bu birimde görünür.</small>
                       </span>
-                      <select
-                        aria-label="Varsayılan para birimi"
+                      <PersonalSelect
+                        ariaLabel="Varsayılan para birimi"
+                        className="personal-setting-select"
                         value={paymentPrefs.defaultCurrency}
-                        onChange={e => onUpdatePaymentPrefs({ ...paymentPrefs, defaultCurrency: e.target.value as CurrencyCode })}
-                      >
-                        <option value="TRY">TRY (₺)</option>
-                        <option value="USD">USD ($)</option>
-                        <option value="EUR">EUR (€)</option>
-                        <option value="GBP">GBP (£)</option>
-                      </select>
-                    </label>
-                    <label className="personal-setting-row is-select-row">
+                        onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultCurrency: val as CurrencyCode })}
+                        options={[
+                          { value: 'TRY', label: 'TRY (₺)' },
+                          { value: 'USD', label: 'USD ($)' },
+                          { value: 'EUR', label: 'EUR (€)' },
+                          { value: 'GBP', label: 'GBP (£)' },
+                        ]}
+                      />
+                    </div>
+                    <div className="personal-setting-row is-select-row">
                       <span className="personal-setting-copy">
                         <strong>Hatırlatma zamanı</strong>
                         <small>Ödeme gününden kaç gün önce hatırlatılsın?</small>
                       </span>
-                      <select
-                        aria-label="Varsayılan hatırlatma günü"
-                        value={paymentPrefs.defaultReminderDays}
-                        onChange={e => onUpdatePaymentPrefs({ ...paymentPrefs, defaultReminderDays: Number(e.target.value) })}
-                      >
-                        <option value={1}>1 gün önce</option>
-                        <option value={3}>3 gün önce</option>
-                        <option value={7}>7 gün önce</option>
-                        <option value={14}>14 gün önce</option>
-                      </select>
-                    </label>
+                      <PersonalSelect
+                        ariaLabel="Varsayılan hatırlatma günü"
+                        className="personal-setting-select"
+                        value={String(paymentPrefs.defaultReminderDays)}
+                        onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultReminderDays: Number(val) })}
+                        options={[
+                          { value: '1', label: '1 gün önce' },
+                          { value: '3', label: '3 gün önce' },
+                          { value: '7', label: '7 gün önce' },
+                          { value: '14', label: '14 gün önce' },
+                        ]}
+                      />
+                    </div>
                     <div className="personal-setting-row">
                       <span className="personal-setting-copy">
                         <strong>Ödeme bildirimleri</strong>

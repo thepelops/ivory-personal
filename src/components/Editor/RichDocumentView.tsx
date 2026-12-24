@@ -535,11 +535,11 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
               setUnlinkedPrompt(linkedTitle);
             }
           }}
-          className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md font-semibold text-xs border transition-all hover:scale-102 cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md font-semibold text-xs border transition-[color,background-color,border-color,transform] hover:scale-102 cursor-pointer"
           style={{
-            backgroundColor: targetNote ? 'var(--accent-light)' : 'rgba(239, 68, 68, 0.08)',
-            borderColor: targetNote ? 'var(--border-subtle)' : 'rgba(239, 68, 68, 0.25)',
-            color: targetNote ? 'var(--accent-primary)' : 'var(--text-secondary)',
+            backgroundColor: targetNote ? 'var(--accent-soft)' : 'var(--bad-soft)',
+            borderColor: targetNote ? 'var(--accent-border)' : 'var(--bad-border)',
+            color: targetNote ? 'var(--accent-primary)' : 'var(--bad-strong)',
           }}
           title={targetNote ? 'Bağlantılı Sayfayı Aç' : 'Oluşturulmamış Sayfa — Tıklayarak Oluştur'}
         >
@@ -569,7 +569,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
         return codePieces.map((cp, ci) => {
           if (ci % 2 === 1) {
             return (
-              <code key={ci} className="px-1.5 py-0.5 rounded bg-[var(--bg-sidebar)] font-mono text-xs border border-[var(--border-subtle)] text-[var(--accent-primary)]">
+              <code key={ci} className="px-1.5 py-0.5 rounded-[var(--radius-xs)] bg-[var(--bg-elevated)] font-mono text-xs border border-[var(--border-subtle)] text-[var(--text-strong)]">
                 {cp}
               </code>
             );
@@ -628,7 +628,15 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
             const core = raw.trim();
             if (!core) return null;
             return (
-              <mark key={i} className="px-1.5 py-0.5 rounded bg-amber-200/90 dark:bg-amber-900/60 text-inherit font-medium">
+              <mark
+                key={i}
+                className="px-1.5 py-0.5 rounded-[var(--radius-xs)] border font-medium"
+                style={{
+                  backgroundColor: 'var(--warn-soft)',
+                  borderColor: 'var(--warn-border)',
+                  color: 'var(--text-strong)',
+                }}
+              >
                 {renderBasicFormatting(core)}
               </mark>
             );
@@ -817,24 +825,31 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
       const { priority, cleanText } = extractPriority(text);
 
       return (
-        <div className="flex items-start gap-2.5 sm:gap-3 py-1 group/todo transition-all flex-1 min-w-0">
+        <div className="flex items-start gap-2.5 sm:gap-3 py-1 group/todo transition-colors flex-1 min-w-0">
           <button
             type="button"
             onClick={() => toggleTodo(idx, lineIndex, isChecked)}
-            className={`mt-1 w-4 h-4 border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            aria-label={isChecked ? 'Görevi geri al' : 'Görevi tamamla'}
+            aria-pressed={isChecked}
+            className={`mt-0.5 rounded-[var(--radius-xs)] border-[1.5px] flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isChecked
                 ? 'border-transparent'
                 : 'hover:border-[var(--accent-primary)]'
             }`}
             style={{
+              width: '22px',
+              height: '22px',
+              minWidth: '22px',
+              minHeight: '22px',
+              padding: 0,
               backgroundColor: isChecked ? 'var(--accent-button)' : 'var(--bg-card)',
               color: isChecked ? 'var(--on-accent)' : 'var(--text-primary)',
-              borderColor: isChecked ? 'transparent' : 'var(--border-subtle)',
+              borderColor: isChecked ? 'transparent' : 'var(--border-strong)',
             }}
           >
-            {isChecked && <Check className="w-3 h-3 stroke-[3] animate-scaleIn" />}
+            {isChecked && <Check style={{ width: '14px', height: '14px' }} strokeWidth={2.75} className="animate-scaleIn" />}
           </button>
-          <span className={`text-sm sm:text-base leading-relaxed flex-1 transition-all duration-200 break-words ${isChecked ? 'line-through opacity-40 text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
+          <span className={`text-sm sm:text-base leading-relaxed flex-1 transition-[opacity,color] duration-200 break-words ${isChecked ? 'line-through opacity-40 text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
             {formatRichInline(cleanText)}
           </span>
 
@@ -846,18 +861,29 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
                 e.stopPropagation();
                 cyclePriority(lineIndex, text);
               }}
-              className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 text-[10px] sm:text-xs font-bold tracking-wide uppercase border transition-colors cursor-pointer shrink-0 select-none ${
+              style={{
+                fontSize: '10.5px',
+                lineHeight: 1,
+                fontWeight: 500,
+                padding: '4px 7px',
+                minHeight: 0,
+                letterSpacing: '0.01em',
+              }}
+              className={`mt-1 self-start inline-flex items-center gap-1 border rounded-[var(--radius-xs)] transition-colors cursor-pointer shrink-0 select-none ${
                 priority === 'high'
-                  ? 'bg-[#261616] text-[#e4a19a] border-[#6b3535] hover:border-[#8f4848]'
+                  ? 'bg-[var(--bad-soft)] text-[var(--bad-strong)] border-[var(--bad-border)] hover:border-[var(--bad)]'
                   : priority === 'med'
-                  ? 'bg-[#29231b] text-[#e2c9a0] border-[#5b4c35] hover:border-[#7a6647]'
-                  : 'bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent-primary)]'
+                  ? 'bg-[var(--warn-soft)] text-[var(--warn)] border-[var(--warn-border)] hover:border-[var(--accent-warm)]'
+                  : 'bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent-border)]'
               }`}
               title="Önceliği Değiştir (Tıkla)"
             >
-              <span className={`w-1.5 h-1.5 ${
-                priority === 'high' ? 'bg-[#e4a19a] animate-pulse' : priority === 'med' ? 'bg-[#e2c9a0]' : 'bg-[var(--text-muted)]'
-              }`} />
+              <span
+                style={{ width: '5px', height: '5px' }}
+                className={`rounded-full shrink-0 ${
+                  priority === 'high' ? 'bg-[var(--bad-strong)]' : priority === 'med' ? 'bg-[var(--warn)]' : 'bg-[var(--text-muted)]'
+                }`}
+              />
               <span>{priority === 'high' ? 'Acil' : priority === 'med' ? 'Orta' : 'Düşük'}</span>
             </button>
           ) : (
@@ -867,7 +893,14 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
                 e.stopPropagation();
                 cyclePriority(lineIndex, text);
               }}
-              className="opacity-0 group-hover/todo:opacity-50 hover:!opacity-100 px-1.5 py-0.5 rounded text-[10px] font-mono border border-dashed border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all cursor-pointer shrink-0 select-none"
+              style={{
+                fontSize: '10.5px',
+                lineHeight: 1,
+                fontWeight: 400,
+                padding: '4px 7px',
+                minHeight: 0,
+              }}
+              className="mt-1 self-start opacity-0 group-hover/todo:opacity-55 hover:!opacity-100 border border-dashed border-[var(--border-subtle)] rounded-[var(--radius-xs)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[opacity,color,background-color,border-color] cursor-pointer shrink-0 select-none"
               title="Öncelik Ekle (!1, !2, !3, !acil)"
             >
               + Öncelik
@@ -918,7 +951,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
     if (block.type === 'callout') {
       return (
         <div 
-          className="my-2.5 p-3.5 sm:p-4 rounded-xl border-l-4 transition-all"
+          className="my-2.5 p-3.5 sm:p-4 rounded-xl border-l-4 transition-colors"
           style={{
             backgroundColor: 'var(--accent-light)',
             borderColor: 'var(--accent-primary)',
@@ -934,7 +967,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
     if (block.type === 'quote') {
       return (
         <div 
-          className="my-2.5 p-3.5 sm:p-4 rounded-xl border-l-4 transition-all italic opacity-90"
+          className="my-2.5 p-3.5 sm:p-4 rounded-xl border-l-4 transition-colors italic opacity-90"
           style={{
             backgroundColor: 'var(--bg-sidebar)',
             borderColor: 'var(--border-strong)',
@@ -980,7 +1013,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
     if (block.type === 'code') {
       const { lang, code } = block.data;
       return (
-        <div className="my-4 border overflow-hidden group relative" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
+        <div className="my-4 border rounded-[var(--radius-sm)] overflow-hidden group relative" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
           <div className="flex items-center justify-between px-4 py-2 border-b text-[11px] font-mono opacity-80" style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
             <span>{lang || 'code'}</span>
             <button type="button" onClick={() => copyCode(code, idx)} className="flex items-center gap-1 text-[11px] hover:text-[var(--text-primary)] transition-colors cursor-pointer">
@@ -1046,7 +1079,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
         >
           <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <span className={`p-1 border ${todoStats.percent === 100 ? 'bg-[#16231a] border-[#2d5237] text-[#8cd9a1]' : 'bg-[var(--bg-hover)] border-[var(--border-subtle)] text-[var(--accent-primary)]'}`}>
+              <span className={`p-1 border rounded-[var(--radius-xs)] ${todoStats.percent === 100 ? 'bg-[var(--good-soft)] border-[var(--good-border)] text-[var(--good)]' : 'bg-[var(--bg-hover)] border-[var(--border-subtle)] text-[var(--accent-primary)]'}`}>
                 <CheckSquare className="w-4 h-4" />
               </span>
               <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">
@@ -1091,10 +1124,10 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
           {/* Progress Bar Track */}
           <div className="w-full h-2 border border-[var(--border-subtle)] bg-[var(--bg-hover)] overflow-hidden relative">
             <div 
-              className="h-full transition-all duration-500 ease-out"
+              className="h-full transition-[width] duration-500 ease-out"
               style={{ 
                 width: `${todoStats.percent}%`,
-                backgroundColor: todoStats.percent === 100 ? '#8cd9a1' : 'var(--accent-primary)',
+                backgroundColor: todoStats.percent === 100 ? 'var(--good)' : 'var(--accent-primary)',
               }}
             />
           </div>
@@ -1237,15 +1270,17 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
       {/* Henüz Oluşturulmamış Wikilink Onay Modalı */}
       {unlinkedPrompt && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim)]"
           onClick={() => setUnlinkedPrompt(null)}
         >
           <div 
-            className="w-full max-w-sm border p-5 text-[var(--text-primary)]"
+            className="w-full max-w-sm border rounded-[var(--radius-sm)] p-5 text-[var(--text-primary)]"
             style={{ 
               backgroundColor: 'var(--bg-card)', 
-              borderColor: 'var(--window-frame-border, var(--border-subtle))',
-              boxShadow: 'inset 0 2px 0 0 var(--window-frame-accent, var(--accent-primary)), 0 24px 80px #000a',
+              borderColor: 'var(--border-strong)',
+              borderTopWidth: '2px',
+              borderTopColor: 'var(--accent-primary)',
+              boxShadow: 'var(--shadow-elevated)',
             }}
             onClick={(e) => e.stopPropagation()}
           >

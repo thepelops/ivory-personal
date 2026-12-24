@@ -471,7 +471,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     window.addEventListener('ivory:canvas-prefs-changed', syncCanvasPrefs);
     const syncThemeColors = () => {
       syncContainerMetrics();
-      layerKeysRef.current.background = '';
+      layerKeysRef.current = { background: '', pdf: '' };
+      contentCacheRef.current = null;
       requestDraw();
     };
     window.addEventListener('ivory:theme-mode-changed', syncThemeColors);
@@ -520,7 +521,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const stylusDetectedRef = useRef(false);
   const stylusOnlyManualRef = useRef(false);
   const containerRectRef = useRef<{ left: number; top: number; width: number; height: number }>({ left: 0, top: 0, width: 0, height: 0 });
-  const themeColorsRef = useRef<{ text: string; bg: string; border: string }>({ text: '#272320', bg: '#121212', border: '#343434' });
+  const themeColorsRef = useRef<{ text: string; bg: string; border: string }>({ text: '#f2eee7', bg: '#09090b', border: 'rgba(255, 255, 255, 0.10)' });
   const lastDomViewportRef = useRef<{ panX: number; panY: number; zoom: number } | null>(null);
   const activePdfKeyRef = useRef<string | null>(null);
   const lastActivePdfStatusRef = useRef<string | null>(null);
@@ -541,9 +542,9 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     containerRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
     const style = getComputedStyle(root);
     themeColorsRef.current = {
-      text: style.getPropertyValue('--text-primary').trim() || '#272320',
-      bg: style.getPropertyValue('--bg-main').trim() || style.backgroundColor || '#121212',
-      border: style.getPropertyValue('--border-subtle').trim() || '#343434',
+      text: style.getPropertyValue('--text-primary').trim() || '#f2eee7',
+      bg: style.getPropertyValue('--bg-main').trim() || style.backgroundColor || '#09090b',
+      border: style.getPropertyValue('--border-subtle').trim() || 'rgba(255, 255, 255, 0.10)',
     };
   }, []);
 
@@ -2223,7 +2224,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const themeObserver = typeof MutationObserver !== 'undefined'
       ? new MutationObserver(() => { syncContainerMetrics(); layerKeysRef.current = { background: '', pdf: '' }; contentCacheRef.current = null; requestDraw(); })
       : null;
-    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-personal-theme', 'data-theme'] });
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-personal-theme', 'data-theme', 'data-color-mode'] });
     const orientation = () => {
       actionsRef.current.cancel();
       layerKeysRef.current = { background: '', pdf: '' };
@@ -2479,7 +2480,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     {pdfArrange && arrangingPdf && arrangingRect && <div data-canvas-ui className="absolute inset-0 z-[60]" role="dialog" aria-label="PDF konumunu ve boyutunu ayarla">
       <button aria-label="PDF düzenleme katmanını kapat" className="absolute inset-0 w-full h-full" onClick={() => { setPdfArrange(null); setPdfPositionPreview(null); }} />
       <div aria-hidden="true" className="absolute border-2 pointer-events-none" style={{ left: arrangingRect.left, top: arrangingRect.top, width: arrangingRect.width, height: arrangingRect.height, borderColor: 'var(--accent-primary)', boxShadow: '0 0 0 9999px rgba(0,0,0,.45)' }} />
-      <div className="absolute flex items-center gap-1 border p-1.5 bg-[var(--bg-card)]" style={{ left: Math.max(8, Math.min(arrangingRect.left, canvasWidth - 240)), top: Math.max(68, Math.min(arrangingRect.top - 54, (containerRef.current?.clientHeight || 720) - 54)), borderColor: 'var(--window-frame-border, var(--border-subtle))', boxShadow: 'inset 0 2px 0 0 var(--window-frame-accent, var(--accent-primary)), 0 12px 32px #000a' }}>
+      <div className="absolute flex items-center gap-1 border p-1.5 bg-[var(--bg-card)]" style={{ left: Math.max(8, Math.min(arrangingRect.left, canvasWidth - 240)), top: Math.max(68, Math.min(arrangingRect.top - 54, (containerRef.current?.clientHeight || 720) - 54)), borderColor: 'var(--border-strong)', borderTop: '2px solid var(--accent-primary)', boxShadow: 'var(--shadow-elevated)' }}>
         <button aria-label="PDF taşı" title="PDF’yi taşı" className="canvas-pdf-drag rounded-lg p-2 touch-none cursor-grab" onPointerDown={event => startPdfMove(event, arrangingPdf)}><GripVertical className="w-4 h-4" /></button>
         <span className="px-1 text-xs font-medium">PDF’yi düzenle</span>
         <button aria-label="PDF’yi küçült" title="Küçült" className="rounded-lg p-2" onClick={() => resizePdf(arrangingPdf.id, 0.9)}><ZoomOut className="w-4 h-4" /></button>
@@ -2493,7 +2494,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         style={{ position: 'absolute', left: editorLayout.padding, top: editorLayout.textTop, width: editorLayout.width - editorLayout.padding * 2, height: editorLayout.height - editorLayout.textTop - editorLayout.padding, fontFamily: editor.fontFamily || (note.kind === 'notebook' ? resolveNotebookFont(note).family : 'sans-serif'), fontSize: editorLayout.size, lineHeight: `${editorLayout.lineHeight}px`, fontWeight: 500, color: 'inherit', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-all' }}
         className="bg-transparent resize-none outline-none p-0 border-0" onChange={event => updateAndSaveElements(elementsRef.current.map(el => el.id === editor.id ? { ...el, content: event.target.value } : el), false)} onBlur={finishEditing} />
     </div>}
-    {selectedBounds && !selectedSticky && tool === 'select' && !editingId && <button data-canvas-resize className="canvas-resize-handle absolute z-20 border-2 border-[#121212] bg-[var(--accent-primary)] touch-none" style={{ left: selectedBounds.right * zoom + pan.x - 22, top: selectedBounds.bottom * zoom + pan.y - 22, width: 44, height: 44 }} aria-label="Seçimi yeniden boyutlandır" title="Seçimi yeniden boyutlandır" />}
+    {selectedBounds && !selectedSticky && tool === 'select' && !editingId && <button data-canvas-resize className="canvas-resize-handle absolute z-20 border-2 border-[var(--border-strong)] bg-[var(--accent-primary)] touch-none" style={{ left: selectedBounds.right * zoom + pan.x - 22, top: selectedBounds.bottom * zoom + pan.y - 22, width: 44, height: 44 }} aria-label="Seçimi yeniden boyutlandır" title="Seçimi yeniden boyutlandır" />}
     {selectedBounds && !selectedSticky && tool === 'select' && !editingId && <button data-canvas-move className="absolute z-20 rounded-lg border shadow-sm touch-none" style={{ left: selectedBounds.right * zoom + pan.x - 22, top: selectedBounds.top * zoom + pan.y - 48, width: 44, height: 44, background: 'var(--bg-card)' }} aria-label="Seçimi taşı" title="Seçimi taşı"><MousePointer className="w-4 h-4 mx-auto" /></button>}
     {selectedIds.length === 1 && !selectedSticky && !editingId && elements.some(el => selectedIds.includes(el.id) && el.type === 'text') && <button data-canvas-ui className="canvas-edit-button absolute z-30 rounded-lg px-3 py-2 border shadow-sm" style={{ left: Math.max(4, Math.min((selectedBounds?.left || 0) * zoom + pan.x, canvasWidth - 110)), top: Math.max(60, (selectedBounds?.top || 0) * zoom + pan.y - 48), background: 'var(--bg-card)', minHeight: 44 }} onClick={() => { const el = elementsRef.current.find(el => el.id === selectedIds[0]); if (el) startEditing(el); }}>Metni düzenle</button>}
     <div data-canvas-ui className="canvas-controls absolute inset-0 pointer-events-none z-30">

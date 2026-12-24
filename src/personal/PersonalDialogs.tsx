@@ -19,7 +19,6 @@ export interface PersonalDialogProps {
 export function PersonalDialog({
   title,
   subtitle,
-  icon,
   size = 'md',
   headerExtra,
   className = '',
@@ -52,7 +51,6 @@ export function PersonalDialog({
       >
         <header className="personal-dialog-header">
           <div className="personal-dialog-title-wrap">
-            {icon && <div className="personal-dialog-icon" aria-hidden="true">{icon}</div>}
             <div className="personal-dialog-title-copy">
               <h2 id={titleId}>{title}</h2>
               {subtitle && <p className="personal-dialog-subtitle">{subtitle}</p>}

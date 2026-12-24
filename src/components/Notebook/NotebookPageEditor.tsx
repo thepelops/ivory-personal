@@ -1263,7 +1263,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
                     '--nb-ink-color': inkColor,
                     '--nb-paper-bg': paperColor,
                     '--nb-indent': `${metrics.indent}px`,
-                    '--nb-selection-bg': dark ? 'rgba(140, 217, 161, 0.24)' : 'rgba(59, 130, 246, 0.20)',
+                    '--nb-selection-bg': dark ? 'rgba(200, 189, 255, 0.28)' : 'rgba(94, 75, 156, 0.20)',
                   } as React.CSSProperties
                 }
                 onFocus={() => {

@@ -180,9 +180,9 @@ export const markdownToHtml = (md: string): string => {
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/__(.*?)__/g, '<strong>$1</strong>')
     .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/==(.*?)==/g, '<mark style="background:rgba(245,158,11,0.35);color:inherit;padding:1px 4px;border-radius:4px;">$1</mark>')
+    .replace(/==(.*?)==/g, '<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">$1</mark>')
     .replace(/~~(.*?)~~/g, '<del>$1</del>')
-    .replace(/`([^`]+)`/g, '<code style="background:rgba(255,255,255,0.08);padding:2px 4px;border-radius:4px;font-family:monospace;font-size:0.9em;">$1</code>')
+    .replace(/`([^`]+)`/g, '<code style="background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-strong);padding:2px 5px;border-radius:var(--radius-xs);font-family:var(--mono);font-size:0.9em;">$1</code>')
     .split('\n')
     .map(line => line ? `<div>${line}</div>` : '<div><br></div>')
     .join('');
@@ -785,7 +785,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
       if (e.shiftKey && key === 'h') {
         e.preventDefault();
-        document.execCommand('hiliteColor', false, 'rgba(245, 158, 11, 0.35)');
+        const sel = window.getSelection();
+        const selectedText = sel?.toString() || 'vurgu';
+        const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        document.execCommand('insertHTML', false, `<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">${escaped}</mark>`);
         handleVisualInput();
         soundEngine.playActionChime('high');
         return;
@@ -815,12 +818,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       else if (format === 'italic') document.execCommand('italic', false);
       else if (format === 'underline') document.execCommand('underline', false);
       else if (format === 'strike') document.execCommand('strikeThrough', false);
-      else if (format === 'highlight') document.execCommand('hiliteColor', false, 'rgba(245, 158, 11, 0.35)');
-      else if (format === 'code') {
+      else if (format === 'highlight') {
+        const sel = window.getSelection();
+        const selectedText = sel?.toString() || 'vurgu';
+        const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        document.execCommand('insertHTML', false, `<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">${escaped}</mark>`);
+      } else if (format === 'code') {
         const sel = window.getSelection();
         const selectedText = sel?.toString() || 'kod';
         const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        document.execCommand('insertHTML', false, `<code style="background:rgba(255,255,255,0.08);padding:2px 4px;border-radius:4px;font-family:monospace;font-size:0.9em;">${escaped}</code>`);
+        document.execCommand('insertHTML', false, `<code style="background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-strong);padding:2px 5px;border-radius:var(--radius-xs);font-family:var(--mono);font-size:0.9em;">${escaped}</code>`);
       } else if (format === 'link') {
         const sel = window.getSelection();
         const selectedText = sel?.toString() || 'bağlantı';
@@ -2652,7 +2659,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                 placeholder="Başlıksız not"
                 className="studio-document-title"
-                style={{ fontFamily: getFontFamily(note.font), overflowWrap: 'anywhere' }}
+                style={{ ...(note.font && note.font !== 'sans' ? { fontFamily: getFontFamily(note.font) } : {}), overflowWrap: 'anywhere' }}
               />
 
               <div className="studio-document-details">

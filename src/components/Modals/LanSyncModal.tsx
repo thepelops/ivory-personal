@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   Download,
   Smartphone,
-  Laptop,
+  Monitor,
   RefreshCw,
   Radio,
   ChevronDown,
@@ -291,7 +291,6 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
     }
   };
 
-  const isMobileSelf = typeof navigator !== 'undefined' && /Mobi|Android/i.test(navigator.userAgent);
   const localEndpoint =
     localLanInfo?.ip && localLanInfo?.port
       ? `${localLanInfo.ip}:${localLanInfo.port}`
@@ -307,68 +306,40 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       bodyClassName="is-flush"
       onClose={onClose}
     >
-      <div className="p-4 sm:p-5 space-y-4 overflow-y-auto text-xs">
+      <div className="lan-sync-body">
         {errorMessage && (
-          <div className="personal-alert is-error rounded-xl" role="alert">
+          <div className="personal-alert is-error lan-sync-alert" role="alert">
             <span>{errorMessage}</span>
           </div>
         )}
 
         {resultMessage && (
-          <div className="personal-alert is-success rounded-xl" role="status">
+          <div className="personal-alert is-success lan-sync-alert" role="status">
             <span>{resultMessage}</span>
           </div>
         )}
 
         {lastSyncNotice && !resultMessage && (
-          <div className="personal-alert is-success rounded-xl" role="status">
+          <div className="personal-alert is-success lan-sync-alert" role="status">
             <span>{lastSyncNotice}</span>
           </div>
         )}
 
-        {/* Consumer-ready Local Discovery View */}
         {nativeAvailable && (
-          <div className="space-y-4">
-            {/* Top "Bu Cihaz" card */}
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="relative w-11 h-11 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-center text-[var(--text-primary)]">
-                    {localLanInfo?.active && (
-                      <span
-                        className="absolute -inset-1 rounded-[14px] border border-[var(--accent-primary)]/25 animate-pulse pointer-events-none"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {isMobileSelf ? <Smartphone size={19} strokeWidth={1.75} /> : <Laptop size={19} strokeWidth={1.75} />}
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[var(--bg-card)] ${
-                        localLanInfo?.active ? 'bg-[var(--accent-button)]' : 'bg-[var(--text-muted)]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      Bu Cihaz
-                    </div>
-                    <div className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">
-                      {deviceName}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                      <span
-                        className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
-                          localLanInfo?.active ? 'bg-[var(--accent-button)]' : 'bg-[var(--text-muted)]'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">
-                        {localLanInfo?.active
-                          ? "Aynı Wi-Fi'de görünür"
-                          : 'Wi-Fi bağlantısı bekleniyor'}
-                      </span>
-                    </div>
-                  </div>
+          <>
+            <section className="lan-sync-self-card" aria-label="Bu cihaz">
+              <div className="lan-sync-self-top">
+                <div className="lan-sync-self-meta">
+                  <span className="lan-sync-eyebrow">BU CİHAZ</span>
+                  <strong className="lan-sync-device-name">{deviceName}</strong>
+                  <span
+                    className={`lan-sync-status-badge${localLanInfo?.active ? ' is-online' : ''}`}
+                  >
+                    <span className="lan-sync-status-dot" aria-hidden="true" />
+                    <span>
+                      {localLanInfo?.active ? 'Çevrimiçi · Aynı Wi-Fi' : 'Bağlantı bekleniyor'}
+                    </span>
+                  </span>
                 </div>
 
                 {onRescanPeers && (
@@ -376,21 +347,18 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                     type="button"
                     disabled={rescanning || busy}
                     onClick={handleRescan}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 rounded-full bg-[var(--accent-button)] text-[var(--on-accent)] hover:opacity-90 active:scale-[0.98] transition-all text-[12px] font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                    className="lan-sync-scan-btn"
                   >
-                    <RefreshCw size={13} className={rescanning ? 'animate-spin' : ''} />
+                    <RefreshCw size={13} className={rescanning ? 'lan-sync-spin' : ''} />
                     <span>{rescanning ? 'Taranıyor…' : 'Cihazları Tara'}</span>
                   </button>
                 )}
               </div>
 
-              {/* Accessible monochrome auto-sync pill toggle */}
-              <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
-                <div className="min-w-0 space-y-0.5 pr-1">
-                  <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                    Otomatik eşitle
-                  </div>
-                  <p className="!m-0 text-[11.5px] leading-snug text-[var(--text-muted)]">
+              <div className="lan-sync-autosync-row">
+                <div className="lan-sync-autosync-copy">
+                  <span className="lan-sync-autosync-title">Otomatik eşitle</span>
+                  <p className="lan-sync-autosync-desc">
                     Aynı ağdaki cihazlarınla kendiliğinden eşitler
                   </p>
                 </div>
@@ -399,71 +367,37 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                   role="switch"
                   aria-checked={autoSync}
                   aria-label="Otomatik eşitle"
+                  className={`personal-sharp-switch${autoSync ? ' is-on' : ''}`}
                   onClick={() => onToggleAutoSync?.(!autoSync)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/40 ${
-                    autoSync
-                      ? 'bg-[var(--accent-button)] border-[var(--accent-button)]'
-                      : 'bg-[var(--bg-main)] border-[var(--border-subtle)]'
-                  }`}
                 >
-                  <span
-                    className={`inline-block h-4 w-4 rounded-full transition-transform ${
-                      autoSync
-                        ? 'translate-x-[22px] bg-[var(--bg-main)]'
-                        : 'translate-x-[3px] bg-[var(--text-muted)]'
-                    }`}
-                  />
+                  <span className="personal-sharp-switch-thumb" aria-hidden="true" />
+                  <span className="personal-sharp-switch-text">
+                    {autoSync ? 'Açık' : 'Kapalı'}
+                  </span>
                 </button>
               </div>
-            </div>
+            </section>
 
-            {/* Nearby Devices Section */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  <Radio
-                    size={12}
-                    className={localLanInfo?.active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}
-                  />
-                  <span>Yakındaki Cihazlar</span>
+            <section className="lan-sync-section" aria-label="Yakındaki cihazlar">
+              <div className="lan-sync-section-head">
+                <span className="lan-sync-section-title">
+                  <Radio size={13} />
+                  <span>YAKINDAKİ CİHAZLAR</span>
                 </span>
-                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-[10.5px] font-medium tabular-nums text-[var(--text-secondary)]">
-                  {peers.length}
-                </span>
+                <span className="lan-sync-count-badge tabular-nums">{peers.length}</span>
               </div>
 
               {peers.length === 0 ? (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-8 text-center flex flex-col items-center gap-4">
-                  <div className="relative w-20 h-20 flex items-center justify-center" aria-hidden="true">
-                    <span
-                      className={`absolute inset-0 rounded-full border border-[var(--accent-primary)]/12 ${
-                        localLanInfo?.active || rescanning ? 'animate-ping' : ''
-                      }`}
-                      style={{ animationDuration: '2.8s' }}
-                    />
-                    <span className="absolute inset-2.5 rounded-full border border-[var(--accent-primary)]/18" />
-                    <span className="absolute inset-5 rounded-full border border-[var(--accent-primary)]/25 bg-[var(--bg-sidebar)]" />
-                    <Radio
-                      size={18}
-                      strokeWidth={1.75}
-                      className={`relative z-10 ${
-                        localLanInfo?.active || rescanning
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }`}
-                    />
-                  </div>
-                  <div className="space-y-1 max-w-[260px]">
-                    <p className="!m-0 text-[13px] font-medium text-[var(--text-primary)]">
-                      {rescanning ? 'Yakındaki cihazlar taranıyor…' : 'Cihaz aranıyor'}
-                    </p>
-                    <p className="!m-0 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-                      Aynı Wi-Fi ağındaki diğer cihazda Ivory&apos;yi açman yeterli.
-                    </p>
-                  </div>
+                <div className="lan-sync-empty">
+                  <p className="lan-sync-empty-title">
+                    {rescanning ? 'Yakındaki cihazlar taranıyor…' : 'Yakında cihaz bulunamadı'}
+                  </p>
+                  <p className="lan-sync-empty-desc">
+                    Aynı Wi-Fi&apos;daki diğer cihazda Ivory&apos;yi açtığında burada listelenir.
+                  </p>
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="lan-sync-peer-list">
                   {peers.map(peer => {
                     const isMobilePeer = /android|mobile|telefon/i.test(peer.deviceName);
                     const isSyncing = syncingPeerId === peer.deviceId;
@@ -473,23 +407,23 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                         type="button"
                         disabled={busy || !onSyncPeerNow}
                         onClick={() => void handlePeerSync(peer)}
-                        className="group w-full rounded-2xl p-3.5 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/45 hover:bg-[var(--bg-hover)] transition-all flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-60"
+                        className="lan-sync-peer-row"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-10 h-10 shrink-0 rounded-xl grid place-items-center border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
-                            {isMobilePeer ? <Smartphone size={18} strokeWidth={1.75} /> : <Laptop size={18} strokeWidth={1.75} />}
+                        <div className="lan-sync-peer-main">
+                          <span className="lan-sync-peer-icon" aria-hidden="true">
+                            {isMobilePeer ? (
+                              <Smartphone size={14} strokeWidth={1.8} />
+                            ) : (
+                              <Monitor size={14} strokeWidth={1.8} />
+                            )}
                           </span>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
-                              {peer.deviceName}
-                            </div>
-                            <div className="text-[11px] text-[var(--text-muted)] truncate">
-                              Aynı ağda · <span className="font-mono text-[10.5px]">{peer.ip}:{peer.port}</span>
-                            </div>
-                          </div>
+                          <span className="lan-sync-peer-name">{peer.deviceName}</span>
+                          <span className="lan-sync-peer-addr tabular-nums">
+                            {peer.ip}:{peer.port}
+                          </span>
                         </div>
-                        <span className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] group-hover:bg-[var(--accent-button)] group-hover:border-[var(--accent-button)] group-hover:text-[var(--on-accent)] text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors shrink-0">
-                          <RefreshCw size={12} className={isSyncing ? 'animate-spin' : ''} />
+                        <span className="lan-sync-peer-btn">
+                          <RefreshCw size={12} className={isSyncing ? 'lan-sync-spin' : ''} />
                           <span>{isSyncing ? 'Eşitleniyor…' : 'Eşitle'}</span>
                         </span>
                       </button>
@@ -497,52 +431,50 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                   })}
                 </div>
               )}
-            </div>
-          </div>
+            </section>
+          </>
         )}
 
-        {/* Collapsible Advanced / Manual Connection Section */}
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] overflow-hidden">
+        <section className="lan-sync-accordion" aria-label="Gelişmiş bağlantı seçenekleri">
           <button
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen(prev => !prev)}
-            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="lan-sync-accordion-trigger"
           >
-            <span className="flex items-center gap-2 font-medium text-[12px]">
-              <SlidersHorizontal size={14} className="opacity-80" />
+            <span className="lan-sync-accordion-title">
+              <SlidersHorizontal size={14} />
               <span>Gelişmiş / Manuel Bağlantı</span>
             </span>
             {advancedOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
           </button>
 
           {advancedOpen && (
-            <div className="px-4 pb-4 pt-3.5 border-t border-[var(--border-subtle)] space-y-4">
+            <div className="lan-sync-accordion-body">
               {localEndpoint && (
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
-                  <span className="text-[11.5px] text-[var(--text-muted)]">Bu cihazın adresi</span>
+                <div className="lan-sync-endpoint-row">
+                  <span className="lan-sync-endpoint-label">Bu cihazın adresi</span>
                   <button
                     type="button"
                     onClick={handleCopyLocalAddress}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] hover:border-[var(--accent-primary)]/40 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                    className="lan-sync-copy-chip"
                     title="Bağlantı adresini kopyala"
                     aria-label="Bağlantı adresini kopyala"
                   >
-                    <span className="select-all">{localEndpoint}</span>
+                    <span className="lan-sync-copy-chip-text">{localEndpoint}</span>
                     {copiedLocalAddr ? (
-                      <Check size={11} className="text-[var(--text-primary)] shrink-0" />
+                      <Check size={12} aria-hidden="true" />
                     ) : (
-                      <Copy size={11} className="shrink-0 opacity-75" />
+                      <Copy size={12} aria-hidden="true" />
                     )}
                   </button>
                 </div>
               )}
+
               {nativeAvailable && onConnectManualIp && (
-                <div className="space-y-2">
-                  <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-                    Manuel IP ile Bağlan
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                <div className="lan-sync-block">
+                  <span className="lan-sync-field-label">Manuel IP ile Bağlan</span>
+                  <div className="lan-sync-inline-row">
                     <input
                       type="text"
                       aria-label="Manuel IP ve Port"
@@ -555,13 +487,13 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                           void handleManualConnect();
                         }
                       }}
-                      className="flex-1 min-h-[40px] rounded-xl font-mono text-xs px-3.5 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
+                      className="lan-sync-input is-mono"
                     />
                     <button
                       type="button"
                       disabled={busy || !manualAddress.trim()}
                       onClick={() => void handleManualConnect()}
-                      className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--text-primary)] text-[var(--text-primary)] text-xs font-semibold transition-colors shrink-0 cursor-pointer disabled:opacity-45"
+                      className="lan-sync-btn-secondary"
                     >
                       <span>Bağlan</span>
                     </button>
@@ -569,8 +501,8 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                 </div>
               )}
 
-              <div className={nativeAvailable ? 'pt-3.5 border-t border-[var(--border-subtle)] space-y-3.5' : 'space-y-3.5'}>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] p-1 bg-[var(--bg-main)]">
+              <div className={`lan-sync-code-section${nativeAvailable ? ' has-divider' : ''}`}>
+                <div className="lan-sync-tabs" role="group" aria-label="Kod aktarım yönü">
                   <button
                     type="button"
                     aria-pressed={codeTab === 'send'}
@@ -579,11 +511,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       setErrorMessage(null);
                       setResultMessage(null);
                     }}
-                    className={`justify-center min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
-                      codeTab === 'send'
-                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
+                    className={`lan-sync-tab${codeTab === 'send' ? ' is-active' : ''}`}
                   >
                     Kodla Gönder
                   </button>
@@ -595,44 +523,39 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       setErrorMessage(null);
                       setResultMessage(null);
                     }}
-                    className={`justify-center min-h-[34px] rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer ${
-                      codeTab === 'receive'
-                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
+                    className={`lan-sync-tab${codeTab === 'receive' ? ' is-active' : ''}`}
                   >
                     Kodla Al
                   </button>
                 </div>
 
                 {codeTab === 'send' ? (
-                  <div className="space-y-3">
-                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
-                      <span className="text-[11px] font-medium">Cihaz Adı</span>
+                  <div className="lan-sync-form">
+                    <label className="lan-sync-field">
+                      <span className="lan-sync-field-label">Cihaz Adı</span>
                       <input
                         type="text"
                         value={deviceName}
                         onChange={e => setDeviceName(e.target.value)}
-                        className="w-full min-h-[38px] rounded-xl px-3.5 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
+                        className="lan-sync-input"
                       />
                     </label>
-                    <div className="space-y-1.5">
-                      <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                        Güvenlik PIN Kodu (6 Hane)
-                      </span>
-                      <div className="flex gap-2">
+
+                    <div className="lan-sync-field">
+                      <span className="lan-sync-field-label">Güvenlik PIN Kodu (6 Hane)</span>
+                      <div className="lan-sync-inline-row is-fixed">
                         <input
                           type="text"
                           aria-label="Güvenlik PIN Kodu"
                           value={pin}
                           maxLength={6}
                           onChange={e => setPin(e.target.value)}
-                          className="flex-1 min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
+                          className="lan-sync-input is-pin"
                         />
                         <button
                           type="button"
                           onClick={() => setPin(String(Math.floor(100000 + Math.random() * 900000)))}
-                          className="inline-flex items-center justify-center min-h-[40px] px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] hover:border-[var(--accent-primary)]/50 text-[var(--text-primary)] transition-colors cursor-pointer"
+                          className="lan-sync-btn-icon"
                           title="Yeni PIN üret"
                           aria-label="Yeni PIN üret"
                         >
@@ -645,7 +568,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={handleGenerate}
-                      className="justify-center w-full min-h-[40px] rounded-xl bg-[var(--accent-button)] hover:opacity-90 text-[var(--on-accent)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="lan-sync-btn-primary"
                     >
                       {busy
                         ? 'Hazırlanıyor…'
@@ -655,60 +578,54 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                     </button>
 
                     {syncToken && (
-                      <div className="rounded-xl p-3.5 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                      <div className="lan-sync-token-card">
+                        <div className="lan-sync-token-head">
+                          <span className="lan-sync-token-title">
                             <ShieldCheck size={14} />
                             <span>Aktarım Hazır</span>
                           </span>
                           <button
                             type="button"
                             onClick={handleCopy}
-                            className="inline-flex items-center gap-1.5 min-h-[30px] px-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-main)] hover:border-[var(--accent-primary)]/50 text-[11px] font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                            className="lan-sync-copy-chip"
                           >
                             {copied ? <Check size={12} /> : <Copy size={12} />}
                             <span>{copied ? 'Kopyalandı' : 'Kopyala'}</span>
                           </button>
                         </div>
-                        <div className="rounded-lg py-2.5 px-3 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-center font-mono text-base font-bold tracking-[0.2em] text-[var(--text-primary)] select-all break-all">
-                          {syncToken}
-                        </div>
-                        {syncAddress && (
-                          <p className="text-[10.5px] text-[var(--text-muted)] font-mono text-center !m-0">
-                            {syncAddress}
-                          </p>
-                        )}
+                        <div className="lan-sync-token-value">{syncToken}</div>
+                        {syncAddress && <p className="lan-sync-token-addr">{syncAddress}</p>}
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
-                      <span className="text-[11px] font-medium">Gönderen Cihazın PIN Kodu</span>
+                  <div className="lan-sync-form">
+                    <label className="lan-sync-field">
+                      <span className="lan-sync-field-label">Gönderen Cihazın PIN Kodu</span>
                       <input
                         type="text"
                         maxLength={6}
                         placeholder="Örn: 749201"
                         value={receivePin}
                         onChange={e => setReceivePin(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.25em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
+                        className="lan-sync-input is-pin"
                       />
                     </label>
-                    <label className="block space-y-1.5 text-[var(--text-secondary)]">
-                      <span className="text-[11px] font-medium">Aktarım Kodu</span>
+                    <label className="lan-sync-field">
+                      <span className="lan-sync-field-label">Aktarım Kodu</span>
                       <input
                         type="text"
                         placeholder="Örn: 3kP9mQ2x"
                         value={inputToken}
                         onChange={e => setInputToken(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl font-mono tracking-[0.18em] text-center text-sm font-bold px-3 py-2 border border-[var(--border-subtle)] bg-[var(--bg-main)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]/60 transition-colors"
+                        className="lan-sync-input is-code"
                       />
                     </label>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={handleReceive}
-                      className="inline-flex items-center justify-center gap-2 w-full min-h-[40px] rounded-xl bg-[var(--accent-button)] hover:opacity-90 text-[var(--on-accent)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="lan-sync-btn-primary"
                     >
                       <Download size={14} />
                       <span>{busy ? 'Alınıyor…' : 'Verileri Al ve Birleştir'}</span>
@@ -718,7 +635,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
               </div>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </PersonalDialog>
   );

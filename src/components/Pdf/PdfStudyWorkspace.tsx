@@ -270,7 +270,7 @@ const PdfThumbnailRow: React.FC<{
         <span>Sayfa {pageNumber}</span>
         <span className="pdf-thumb-badges">
           {annotationCount > 0 && <span title={`${annotationCount} çizim / not`}>• {annotationCount}</span>}
-          {bookmarked && <Bookmark className="w-3 h-3 text-[#f5c542] fill-current" aria-label="Yer imli" />}
+          {bookmarked && <Bookmark className="w-3 h-3 text-[var(--warn)] fill-current" aria-label="Yer imli" />}
         </span>
       </div>
     </button>
@@ -1344,7 +1344,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
               />
               <h2>PDF dosyası henüz eklenmemiş</h2>
               <p>Çalışmaya başlamak için bu çalışma alanına bir PDF belgesi yükleyin.</p>
-              {attachError && <p className="text-[#e4a19a]">{attachError}</p>}
+              {attachError && <p className="text-[var(--bad-strong)]">{attachError}</p>}
               <button
                 type="button"
                 className="pdf-upload-primary"

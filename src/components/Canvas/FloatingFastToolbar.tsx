@@ -64,8 +64,8 @@ export interface FloatingFastToolbarProps {
 /** Converts polar angle (0° = top, clockwise) and radius to CSS (--x, --y) translation variables. */
 function makePolarStyle(deg: number, radius: number, index: number): React.CSSProperties {
   const rad = (deg * Math.PI) / 180;
-  const x = (radius * Math.sin(rad)).toFixed(1);
-  const y = (-radius * Math.cos(rad)).toFixed(1);
+  const x = Math.round(radius * Math.sin(rad));
+  const y = Math.round(-radius * Math.cos(rad));
   return {
     '--x': `${x}px`,
     '--y': `${y}px`,
@@ -95,7 +95,7 @@ const COMPACT_ARC_DOWN_STYLES: readonly React.CSSProperties[] = [246, 224, 202, 
   makePolarStyle(deg, COMPACT_SWATCH_R, idx),
 );
 
-function clampCoords(x: number, y: number, vw: number, vh: number, expanded = false): { x: number; y: number } {
+function clampCoords(x: number, y: number, vw: number, vh: number, expanded = false, round = true): { x: number; y: number } {
   const isCompact = vw < 480;
   const marginX = expanded
     ? (isCompact ? Math.min(112, Math.floor(vw * 0.31)) : 136)
@@ -105,10 +105,9 @@ function clampCoords(x: number, y: number, vw: number, vh: number, expanded = fa
   const maxX = Math.max(minX, vw - marginX);
   const minY = marginY;
   const maxY = Math.max(minY, vh - marginY);
-  return {
-    x: Math.round(Math.max(minX, Math.min(x, maxX))),
-    y: Math.round(Math.max(minY, Math.min(y, maxY))),
-  };
+  const cx = Math.max(minX, Math.min(x, maxX));
+  const cy = Math.max(minY, Math.min(y, maxY));
+  return round ? { x: Math.round(cx), y: Math.round(cy) } : { x: cx, y: cy };
 }
 
 function readInitialPos(): { x: number; y: number } {
@@ -129,14 +128,17 @@ function readInitialPos(): { x: number; y: number } {
   return { x: 104, y: 188 };
 }
 
-/** Ensures very dark ink colors (like #1C1917) still have a visible border ring against the #121212 dark canvas. */
+/** Ensures ink colors that blend into the active Obsidian/Warm Parchment surface still have a visible border ring. */
 function visibleRingColor(hex: string): string {
-  const clean = /^#[\da-f]{6}$/i.test(hex) ? hex.slice(1) : 'd2d4d8';
+  if (!/^#[\da-f]{6}$/i.test(hex)) return 'var(--accent-primary)';
+  const clean = hex.slice(1);
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return lum < 0.18 ? '#d2d4d8' : `#${clean}`;
+  const isLight = typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light';
+  if (isLight) return lum > 0.85 ? 'var(--accent-primary)' : `#${clean}`;
+  return lum < 0.18 ? 'var(--accent-primary)' : `#${clean}`;
 }
 
 export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.memo(({
@@ -158,8 +160,6 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragRafRef = useRef<number | null>(null);
-  const pendingPosRef = useRef<{ x: number; y: number } | null>(null);
   const posRef = useRef<{ x: number; y: number }>(readInitialPos());
   const dragRef = useRef<{
     pointerId: number;
@@ -176,7 +176,10 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
   const [isCompact, setIsCompact] = useState<boolean>(() => (typeof window !== 'undefined' ? window.innerWidth < 480 : false));
   const [isOpen, setIsOpen] = useState(false);
   const [colorArcOpen, setColorArcOpen] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const isOpenRef = useRef(isOpen);
+  const colorArcOpenRef = useRef(colorArcOpen);
+  useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
+  useEffect(() => { colorArcOpenRef.current = colorArcOpen; }, [colorArcOpen]);
 
   // Clamp position only on mount and window resize/orientationchange — NEVER on isOpen toggle (prevents mid-animation layout jump!)
   useEffect(() => {
@@ -246,16 +249,8 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     }
   };
 
-  const cancelDragRaf = () => {
-    if (dragRafRef.current !== null) {
-      cancelAnimationFrame(dragRafRef.current);
-      dragRafRef.current = null;
-    }
-  };
-
   useEffect(() => () => {
     clearCloseTimer();
-    cancelDragRaf();
   }, []);
 
   const openOnPenHover = (event: React.PointerEvent<HTMLElement>) => {
@@ -267,7 +262,6 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
 
   const handleCorePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     clearCloseTimer();
-    cancelDragRaf();
     event.stopPropagation();
     const parent = wrapRef.current?.parentElement;
     const vw = parent && parent.clientWidth > 0 ? parent.clientWidth : window.innerWidth;
@@ -297,24 +291,17 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     const dy = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dx, dy) > 5) {
       drag.moved = true;
-      setDragging(true);
-      setIsOpen(false);
-      setColorArcOpen(false);
+      wrapRef.current?.classList.add('is-dragging');
+      if (isOpenRef.current) setIsOpen(false);
+      if (colorArcOpenRef.current) setColorArcOpen(false);
     }
     if (!drag.moved) return;
-    const next = clampCoords(drag.originX + dx, drag.originY + dy, drag.vw, drag.vh);
+    event.preventDefault();
+    const next = clampCoords(drag.originX + dx, drag.originY + dy, drag.vw, drag.vh, false, false);
     posRef.current = next;
-    pendingPosRef.current = next;
-    // Direct GPU transform update throttled to 1 per rAF — zero React re-render lag!
-    if (dragRafRef.current === null) {
-      dragRafRef.current = requestAnimationFrame(() => {
-        dragRafRef.current = null;
-        const pending = pendingPosRef.current;
-        pendingPosRef.current = null;
-        if (pending && wrapRef.current) {
-          wrapRef.current.style.transform = `translate3d(${pending.x}px, ${pending.y}px, 0)`;
-        }
-      });
+    // Direct synchronous GPU transform update avoids 1-2 frame rAF latency & 60 Hz capping in WebKitGTK
+    if (wrapRef.current) {
+      wrapRef.current.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
     }
   };
 
@@ -323,9 +310,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
-    cancelDragRaf();
-    pendingPosRef.current = null;
-    setDragging(false);
+    wrapRef.current?.classList.remove('is-dragging');
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -334,12 +319,14 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       /* ignore */
     }
     if (drag.moved) {
+      const snapped = { x: Math.round(posRef.current.x), y: Math.round(posRef.current.y) };
+      posRef.current = snapped;
       if (wrapRef.current) {
-        wrapRef.current.style.transform = `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`;
+        wrapRef.current.style.transform = `translate3d(${snapped.x}px, ${snapped.y}px, 0)`;
       }
-      setPos(posRef.current);
+      setPos(snapped);
       try {
-        localStorage.setItem(FAST_POS_KEY, JSON.stringify(posRef.current));
+        localStorage.setItem(FAST_POS_KEY, JSON.stringify(snapped));
       } catch {
         /* ignore */
       }
@@ -401,7 +388,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       data-compact={isCompact ? 'true' : 'false'}
       role="toolbar"
       aria-label="Halka hızlı araç çubuğu"
-      className={`radial-fast-wrap${dragging ? ' is-dragging' : ''}`}
+      className="radial-fast-wrap"
       style={
         {
           transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,

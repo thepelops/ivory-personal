@@ -30,7 +30,10 @@ export function useDialog(open: boolean, ref: RefObject<HTMLElement | null>, onC
     const frame = requestAnimationFrame(() => preferredInitialFocus()?.focus({ preventScroll: true }));
     const keydown = (event: KeyboardEvent) => {
       if (dialog !== openDialogs.at(-1)) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeRef.current(); }
+      if (event.key === 'Escape') {
+        if (document.querySelector('.personal-select-menu')) return;
+        event.preventDefault(); event.stopImmediatePropagation(); closeRef.current();
+      }
       if (event.key !== 'Tab') return;
       const items = focusable(), first = items[0], last = items.at(-1);
       if (!first) { event.preventDefault(); dialog?.focus(); return; }

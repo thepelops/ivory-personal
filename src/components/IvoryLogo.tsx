@@ -8,20 +8,17 @@ export function IvoryLogo({ className = '', size = 20 }: { className?: string; s
       width={size}
       height={size}
       fill="none"
-      stroke="currentColor"
-      strokeWidth={1.85}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      stroke="none"
       aria-hidden="true"
       className={`studio-logo ${className}`.trim()}
       style={{ width: size, height: size, display: 'block', background: 'transparent', flexShrink: 0 } as CSSProperties}
     >
-      {/* Document outline with open bottom-right corner matching Ivory Personal launcher icon */}
-      <path d="M12.5 20.5H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 18 6v4.5" />
-      <line x1="8" y1="8.75" x2="14" y2="8.75" />
-      <line x1="8" y1="12.75" x2="11.5" y2="12.75" />
-      {/* Diagonal pencil */}
-      <path d="m14.2 19.6 4.7-4.7a1.15 1.15 0 0 1 1.63 1.63l-4.7 4.7-2.25.62.62-2.25Z" fill="currentColor" stroke="none" />
+      {/* Kesik Sütun (i monogram): accent top bar + chamfered ivory stem */}
+      <rect x="8" y="3" width="8" height="3" rx="0.75" fill="var(--accent-primary, #d8b98e)" />
+      <path
+        d="M8.75 8.5 H12.5 L16 12 V20.25 A0.75 0.75 0 0 1 15.25 21 H8.75 A0.75 0.75 0 0 1 8 20.25 V9.25 A0.75 0.75 0 0 1 8.75 8.5 Z"
+        fill="currentColor"
+      />
     </svg>
   );
 }
