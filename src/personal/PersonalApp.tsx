@@ -13,7 +13,20 @@ import { focusAudio } from '../utils/focusAudio';
 import { recordFocusAudioMinutes } from '../utils/studyStats';
 import { computeMonthlyBurden, findLatestCyclePaymentEntry, formatMinor, getHomeAlertPlans, getPlanUrgency, recordPlanPayment, rollbackPlanPayment, todayIso } from '../utils/paymentCore';
 import { DEFAULT_FX_RATES, loadFxRates, refreshFxRatesIfNeeded, saveFxRates } from '../utils/fxRates';
-import { checkAppUpdate, downloadAndInstallUpdate, getAutoCheckUpdates, isTauriRuntime, type UpdateCheckResult } from '../utils/appUpdater';
+import {
+  checkAppUpdate,
+  dismissUpdateVersion,
+  downloadAndInstallUpdate,
+  formatUpdateBytesMb,
+  getAutoCheckUpdates,
+  getDismissedUpdateVersion,
+  isAndroidRuntime,
+  isTauriRuntime,
+  openReleaseUrl,
+  parseUpdateNoteItems,
+  type UpdateCheckResult,
+  type UpdateProgressEvent,
+} from '../utils/appUpdater';
 import { syncRustSearchIndex } from '../utils/rustCore';
 import { checkAndSendPaymentNotifications, loadPaymentPreferences, requestPaymentNotificationPermission, savePaymentPreferences, sendTestPaymentNotification } from '../utils/paymentNotifications';
 import { parseIvoryAssistantExport } from '../utils/importIvoryAssistant';
@@ -221,8 +234,12 @@ export function PersonalApp() {
   const [mobileTopMenuOpen, setMobileTopMenuOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [updateDialogDismissed, setUpdateDialogDismissed] = useState(false);
+  const [updateDetailsOpen, setUpdateDetailsOpen] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
   const [updateInstallMsg, setUpdateInstallMsg] = useState('');
+  const [updateInstallTone, setUpdateInstallTone] = useState<'info' | 'success' | 'error'>('info');
+  const [updateNeedsInstallOnly, setUpdateNeedsInstallOnly] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
   const [resolvedColorMode, setResolvedColorMode] = useState<'light' | 'dark'>(() =>
     typeof document !== 'undefined' && (document.documentElement.dataset.colorMode === 'light' || document.documentElement.dataset.colorMode === 'dark')
       ? document.documentElement.dataset.colorMode
@@ -248,19 +265,30 @@ export function PersonalApp() {
   const handleDirectUpdateInstall = async () => {
     if (!availableUpdate) return;
     setUpdateInstalling(true);
-    setUpdateInstallMsg('Güncelleme indiriliyor…');
+    setUpdateInstallTone('info');
+    setUpdateInstallMsg(isAndroidRuntime() ? 'Tarayıcı açılıyor…' : 'Bağlantı kuruluyor…');
+    setUpdateProgress(null);
     try {
-      const res = await downloadAndInstallUpdate(availableUpdate);
+      const res = await downloadAndInstallUpdate(availableUpdate, evt => {
+        setUpdateProgress(evt);
+        setUpdateInstallMsg(evt.message);
+      });
       if (res.ok) {
+        setUpdateNeedsInstallOnly(false);
+        setUpdateInstallTone('success');
         setUpdateInstallMsg(
-          /Android/i.test(navigator.userAgent)
-            ? 'Kurulum ekranı açıldı. Onaylayarak güncelleyebilirsin.'
-            : `İndirildi: ${res.downloadedPath || ''}`
+          res.openedBrowser
+            ? 'Tarayıcı açıldı. İndirilen APK dosyasını açıp güncelleyebilirsin.'
+            : `İndirildi ve doğrulandı: ${res.downloadedPath || ''}`
         );
       } else {
+        setUpdateNeedsInstallOnly(Boolean(res.needsPermission));
+        setUpdateInstallTone('error');
         setUpdateInstallMsg(res.error || 'Güncelleme başlatılamadı.');
       }
     } catch (e) {
+      setUpdateNeedsInstallOnly(false);
+      setUpdateInstallTone('error');
       setUpdateInstallMsg(e instanceof Error ? e.message : 'Güncelleme indirilemedi.');
     } finally {
       setUpdateInstalling(false);
@@ -282,14 +310,14 @@ export function PersonalApp() {
     const timer = window.setTimeout(() => {
       checkAppUpdate()
         .then(res => {
-          if (!cancelled && res.updateAvailable) {
+          if (!cancelled && res.updateAvailable && getDismissedUpdateVersion() !== res.latestVersion) {
             setAvailableUpdate(res);
           }
         })
         .catch(() => {
           /* ignore offline startup errors silently */
         });
-    }, 4000);
+    }, 3000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -2197,45 +2225,112 @@ export function PersonalApp() {
     )}
     {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={graphEnabled ? () => protect(selectView('graph')) : undefined} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
     {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} trustedPeers={trustedLanPeers} incomingPairRequest={incomingPairRequest} pendingPairDeviceIds={pendingPairDeviceIds} deviceName={lanDeviceName} onRenameDevice={handleRenameLanDevice} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} onRequestPair={handleRequestPair} onRespondPair={handleRespondPair} onUnpairPeer={handleUnpairPeer} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} lastSyncError={lanSyncError} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
-    {availableUpdate && !updateDialogDismissed && (
-      <PersonalDialog
-        title="Yeni Güncelleme Hazır"
-        subtitle={`Sürüm v${availableUpdate.latestVersion}`}
-        icon={<Download size={17} />}
-        size="sm"
-        onClose={() => setUpdateDialogDismissed(true)}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>
-            {availableUpdate.notes || 'Yeni iyileştirmeler ve hata düzeltmeleri içeren bir güncelleme hazır.'}
-          </p>
-          {updateInstallMsg && (
-            <div className="personal-alert" role="status">
-              <span>{updateInstallMsg}</span>
+    {availableUpdate && !updateDialogDismissed && (() => {
+      const androidMode = isAndroidRuntime();
+      const noteItems = parseUpdateNoteItems(availableUpdate.notes, 4);
+      const pct = updateProgress?.percent ?? null;
+      const showBar = !androidMode && (updateInstalling || (updateProgress && (updateProgress.phase === 'downloading' || updateProgress.phase === 'verifying' || updateProgress.phase === 'ready' || updateProgress.phase === 'cached')));
+      const progressDetail = updateProgress?.totalBytes
+        ? `${formatUpdateBytesMb(updateProgress.downloadedBytes)} / ${formatUpdateBytesMb(updateProgress.totalBytes)}`
+        : updateProgress?.downloadedBytes
+          ? `${formatUpdateBytesMb(updateProgress.downloadedBytes)} indirildi`
+          : '';
+      const handleDismiss = () => {
+        if (updateInstalling) return;
+        dismissUpdateVersion(availableUpdate.latestVersion);
+        setUpdateDialogDismissed(true);
+      };
+      return (
+        <aside className="personal-update-banner" role="region" aria-label="Yeni güncelleme bildirimi">
+          <div className="personal-update-banner-row">
+            <div className="personal-update-banner-main">
+              <Download size={14} className="personal-update-banner-icon" aria-hidden="true" />
+              <span className="personal-update-banner-title tabular-nums">
+                Yeni sürüm hazır: <strong>v{availableUpdate.latestVersion}</strong>
+              </span>
+            </div>
+            <div className="personal-update-banner-actions">
+              {noteItems.length > 0 && (
+                <button
+                  type="button"
+                  className="personal-update-banner-link"
+                  aria-expanded={updateDetailsOpen}
+                  onClick={() => setUpdateDetailsOpen(v => !v)}
+                >
+                  {updateDetailsOpen ? 'Gizle' : 'Detaylar'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="personal-update-banner-cta"
+                disabled={updateInstalling || (!availableUpdate.downloadUrl && !availableUpdate.releaseUrl)}
+                onClick={() => void handleDirectUpdateInstall()}
+              >
+                {updateInstalling
+                  ? pct !== null
+                    ? `%${pct}`
+                    : 'Açılıyor…'
+                  : androidMode
+                    ? 'İndir'
+                    : updateNeedsInstallOnly
+                      ? 'Kur'
+                      : 'Güncelle'}
+              </button>
+              <button
+                type="button"
+                className="personal-update-banner-close"
+                aria-label="Güncelleme bildirimini kapat"
+                disabled={updateInstalling}
+                onClick={handleDismiss}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          {updateDetailsOpen && noteItems.length > 0 && (
+            <ul className="personal-update-banner-notes">
+              {noteItems.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+              {availableUpdate.releaseUrl && (
+                <li className="is-link-row">
+                  <button
+                    type="button"
+                    className="personal-update-banner-link"
+                    onClick={() => void openReleaseUrl(availableUpdate.releaseUrl)}
+                  >
+                    GitHub sürüm sayfasını aç
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+
+          {showBar && (
+            <div className="personal-update-banner-progress" role="status" aria-live="polite">
+              <div className="personal-update-progress-track">
+                <div
+                  className={`personal-update-progress-fill${pct === null ? ' is-indeterminate' : ''}`}
+                  style={pct !== null ? { width: `${pct}%` } : undefined}
+                />
+              </div>
+              <span className="personal-update-banner-status tabular-nums">
+                {updateProgress?.message || updateInstallMsg}
+                {pct !== null ? ` · %${pct}` : ''}
+                {progressDetail ? ` (${progressDetail})` : ''}
+              </span>
             </div>
           )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
-            <button
-              type="button"
-              className="personal-btn-secondary"
-              disabled={updateInstalling}
-              onClick={() => setUpdateDialogDismissed(true)}
-            >
-              Daha Sonra
-            </button>
-            <button
-              type="button"
-              className="personal-btn-primary"
-              disabled={updateInstalling || !availableUpdate.downloadUrl}
-              onClick={() => void handleDirectUpdateInstall()}
-            >
-              <Download size={15} />
-              <span>{updateInstalling ? 'İndiriliyor…' : 'Şimdi Güncelle'}</span>
-            </button>
-          </div>
-        </div>
-      </PersonalDialog>
-    )}
+
+          {!updateInstalling && updateInstallMsg && (
+            <p className={`personal-update-banner-msg is-${updateInstallTone}`} role={updateInstallTone === 'error' ? 'alert' : 'status'}>
+              {updateInstallMsg}
+            </p>
+          )}
+        </aside>
+      );
+    })()}
     {settingsOpen && (
       <SettingsModal
         initialTab={settingsTab}

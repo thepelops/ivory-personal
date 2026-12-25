@@ -402,6 +402,29 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun openExternalUrl(url: String): String {
+      return try {
+        val clean = url.trim()
+        if (!clean.startsWith("https://github.com/thepelops/ivory-personal/")) {
+          return JSONObject()
+            .put("ok", false)
+            .put("error", "İzin verilmeyen bağlantı adresi.")
+            .toString()
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        JSONObject().put("ok", true).toString()
+      } catch (e: Throwable) {
+        JSONObject()
+          .put("ok", false)
+          .put("error", e.message ?: "Tarayıcı açılamadı.")
+          .toString()
+      }
+    }
+
+    @JavascriptInterface
     fun installApk(apkPath: String): String {
       return try {
         val updatesDir = File(cacheDir, "updates").canonicalFile

@@ -105,7 +105,7 @@ export interface Note {
   notebookCustomFontFamily?: string | null;
   /** Used on notebook-page records for styled keyboard text. */
   notebookRichContent?: string;
-  localPdfs?: { id: string; name: string; pageCount: number; addedAt: number; width: number; height: number; x: number; y: number; pageDimensions?: { width: number; height: number }[]; contentHash?: string; scale?: number }[];
+  localPdfs?: { id: string; name: string; pageCount: number; addedAt: number; width: number; height: number; x: number; y: number; pageDimensions?: { width: number; height: number }[]; contentHash?: string; scale?: number; sourcePath?: string }[];
   pdfBookmarks?: number[];
   pdfReadingFilter?: 'none' | 'sepia' | 'dark';
   pdfLastPage?: number;

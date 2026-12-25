@@ -1370,12 +1370,62 @@ mod app_updater {
         })
     }
 
+    #[derive(Debug, Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct UpdateProgressEvent {
+        pub phase: String,
+        pub downloaded_bytes: u64,
+        pub total_bytes: u64,
+        pub percent: Option<u8>,
+        pub message: String,
+    }
+
+    fn emit_progress(
+        app: &tauri::AppHandle,
+        phase: &str,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+        percent: Option<u8>,
+        message: &str,
+    ) {
+        use tauri::Emitter;
+        let _ = app.emit(
+            "app-update-progress",
+            UpdateProgressEvent {
+                phase: phase.to_string(),
+                downloaded_bytes,
+                total_bytes,
+                percent,
+                message: message.to_string(),
+            },
+        );
+    }
+
+    fn file_matches_sha256(path: &std::path::Path, expected_lower: &str) -> bool {
+        use std::io::Read;
+        let Ok(mut file) = std::fs::File::open(path) else {
+            return false;
+        };
+        let mut hasher = Sha256::new();
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            match file.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => hasher.update(&buf[..n]),
+                Err(_) => return false,
+            }
+        }
+        hex_lower(&hasher.finalize()) == expected_lower
+    }
+
     pub async fn download_verified(
         app: tauri::AppHandle,
         url: String,
         expected_sha256: String,
         file_name: String,
     ) -> Result<String, String> {
+        use std::io::Write;
+
         if !url.starts_with(ALLOWED_DOWNLOAD_PREFIX) {
             return Err("Güvenilmeyen güncelleme adresi reddedildi.".to_string());
         }
@@ -1385,14 +1435,33 @@ mod app_updater {
         }
         let clean_name = sanitize_file_name(&file_name)?;
 
+        let mut dir: PathBuf = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| format!("Önbellek dizini bulunamadı: {e}"))?;
+        dir.push("updates");
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Güncelleme klasörü oluşturulamadı: {e}"))?;
+        let target = dir.join(&clean_name);
+
+        // Reuse an already downloaded and SHA-256-verified installer/APK (e.g. after granting Android install permission).
+        if target.is_file() && file_matches_sha256(&target, &expected) {
+            let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+            emit_progress(&app, "cached", size, size, Some(100), "İndirilen paket hazır.");
+            return Ok(target.to_string_lossy().into_owned());
+        }
+
+        emit_progress(&app, "connecting", 0, 0, None, "Bağlantı kuruluyor…");
+
         let current_version = env!("CARGO_PKG_VERSION");
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(180))
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(30))
             .user_agent(format!("IvoryPersonal/{current_version}"))
             .build()
             .map_err(|e| format!("İndirme istemcisi oluşturulamadı: {e}"))?;
 
-        let response = client
+        let mut response = client
             .get(&url)
             .send()
             .await
@@ -1405,36 +1474,107 @@ mod app_updater {
             ));
         }
 
-        if let Some(len) = response.content_length() {
-            if len as usize > MAX_UPDATE_BYTES {
-                return Err("Güncelleme dosyası güvenlik sınırını aşıyor.".to_string());
-            }
-        }
-
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("İndirme akışı kesildi: {e}"))?;
-        if bytes.len() > MAX_UPDATE_BYTES {
+        let total_bytes = response.content_length().unwrap_or(0);
+        if total_bytes as usize > MAX_UPDATE_BYTES {
             return Err("Güncelleme dosyası güvenlik sınırını aşıyor.".to_string());
         }
 
-        let actual = hex_lower(&Sha256::digest(&bytes));
+        let part_path = dir.join(format!("{clean_name}.part"));
+        let mut part_file = std::fs::File::create(&part_path)
+            .map_err(|e| format!("Geçici güncelleme dosyası açılamadı: {e}"))?;
+        let mut hasher = Sha256::new();
+        let mut downloaded_bytes: u64 = 0;
+        let mut last_percent: Option<u8> = None;
+        let mut last_emit = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(1))
+            .unwrap_or_else(std::time::Instant::now);
+
+        emit_progress(
+            &app,
+            "downloading",
+            0,
+            total_bytes,
+            if total_bytes > 0 { Some(0) } else { None },
+            "İndiriliyor…",
+        );
+
+        let stream_result: Result<(), String> = async {
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|e| format!("İndirme akışı kesildi: {e}"))?
+            {
+                downloaded_bytes = downloaded_bytes.saturating_add(chunk.len() as u64);
+                if downloaded_bytes as usize > MAX_UPDATE_BYTES {
+                    return Err("Güncelleme dosyası güvenlik sınırını aşıyor.".to_string());
+                }
+                part_file
+                    .write_all(&chunk)
+                    .map_err(|e| format!("Güncelleme dosyasına yazılamadı: {e}"))?;
+                hasher.update(&chunk);
+
+                let pct = if total_bytes > 0 {
+                    Some(((downloaded_bytes.saturating_mul(100)) / total_bytes).min(100) as u8)
+                } else {
+                    None
+                };
+                let pct_step = match (last_percent, pct) {
+                    (Some(prev), Some(curr)) => curr >= prev.saturating_add(2) || curr == 100,
+                    (None, Some(_)) => true,
+                    _ => false,
+                };
+                if pct_step || last_emit.elapsed() >= Duration::from_millis(200) {
+                    last_percent = pct;
+                    last_emit = std::time::Instant::now();
+                    emit_progress(
+                        &app,
+                        "downloading",
+                        downloaded_bytes,
+                        total_bytes,
+                        pct,
+                        "İndiriliyor…",
+                    );
+                }
+            }
+            part_file
+                .flush()
+                .map_err(|e| format!("Güncelleme dosyası kaydedilemedi: {e}"))?;
+            drop(part_file);
+            Ok(())
+        }
+        .await;
+
+        if let Err(err) = stream_result {
+            let _ = std::fs::remove_file(&part_path);
+            return Err(err);
+        }
+
+        emit_progress(
+            &app,
+            "verifying",
+            downloaded_bytes,
+            if total_bytes > 0 { total_bytes } else { downloaded_bytes },
+            Some(100),
+            "Dosya doğrulanıyor…",
+        );
+
+        let actual = hex_lower(&hasher.finalize());
         if actual != expected {
+            let _ = std::fs::remove_file(&part_path);
             return Err("SHA-256 doğrulaması başarısız! İndirilen dosya güvenlik nedeniyle reddedildi.".to_string());
         }
 
-        let mut dir: PathBuf = app
-            .path()
-            .app_cache_dir()
-            .map_err(|e| format!("Önbellek dizini bulunamadı: {e}"))?;
-        dir.push("updates");
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| format!("Güncelleme klasörü oluşturulamadı: {e}"))?;
+        std::fs::rename(&part_path, &target)
+            .map_err(|e| format!("Güncelleme dosyası taşınamadı: {e}"))?;
 
-        let target = dir.join(&clean_name);
-        std::fs::write(&target, &bytes)
-            .map_err(|e| format!("Güncelleme dosyası kaydedilemedi: {e}"))?;
+        emit_progress(
+            &app,
+            "ready",
+            downloaded_bytes,
+            if total_bytes > 0 { total_bytes } else { downloaded_bytes },
+            Some(100),
+            "Kuruluma hazır.",
+        );
 
         Ok(target.to_string_lossy().into_owned())
     }
@@ -1474,6 +1614,55 @@ async fn download_verified_update(
     file_name: String,
 ) -> Result<String, String> {
     app_updater::download_verified(app, url, expected_sha256, file_name).await
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    let clean = url.trim();
+    if !clean.starts_with("https://github.com/thepelops/ivory-personal/") {
+        return Err("İzin verilmeyen bağlantı adresi.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", clean])
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(clean)
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(clean)
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        Err("Bu platformda harici tarayıcı açılamadı.".to_string())
+    }
+}
+
+#[tauri::command]
+async fn pdf_read_source_or_copy(
+    app: tauri::AppHandle,
+    id: String,
+    source_path: Option<String>,
+) -> Result<Option<pdf_storage::ReadPdfResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf_storage::read_source_or_copy(&app, &id, source_path.as_deref())
+    })
+    .await
+    .map_err(|e| format!("PDF kaynak okuma hatası: {e}"))?
 }
 
 mod core_bridge {
@@ -1687,9 +1876,11 @@ pub fn run() {
             fetch_lan_peer_notes,
             pdf_copy_write,
             pdf_copy_read,
+            pdf_read_source_or_copy,
             pdf_copy_exists,
             pdf_copy_delete,
             pdf_storage_info,
+            open_release_url,
             vault_read,
             vault_write,
             vault_list,

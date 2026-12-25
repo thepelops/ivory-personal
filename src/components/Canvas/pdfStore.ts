@@ -135,13 +135,54 @@ export async function saveLocalPdf(prepared: PreparedLocalPdf, id: string = cryp
   return pdf;
 }
 
-export async function readLocalPdf(id: string, databaseName = DATABASE): Promise<LocalPdf | undefined> {
+export async function readLocalPdf(
+  id: string,
+  databaseName = DATABASE,
+  sourcePath?: string,
+): Promise<LocalPdf | undefined> {
   const db = await openDatabase(databaseName);
   const fromIdb = await new Promise<LocalPdf | undefined>((resolve, reject) => {
     const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
     request.onsuccess = () => resolve(request.result as LocalPdf | undefined);
     request.onerror = () => reject(request.error || new Error('PDF açılamadı.'));
   });
+
+  // On native Tauri, prefer the live source PDF file when a sourcePath is recorded
+  // so external updates are reflected and the internal app copy stays up to date.
+  if (databaseName === DATABASE && isTauriNative() && sourcePath) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const live = await invoke<{
+        bytes: number[];
+        contentHash: string;
+        fromSource: boolean;
+        syncedCopy: boolean;
+      } | null>('pdf_read_source_or_copy', { id, sourcePath });
+      if (live && live.bytes.length > 0) {
+        if (!fromIdb || live.contentHash !== fromIdb.contentHash) {
+          const updated: LocalPdf = {
+            id,
+            name: fromIdb?.name || sourcePath.split(/[/\\]/).pop() || `${id}.pdf`,
+            size: live.bytes.length,
+            addedAt: fromIdb?.addedAt || Date.now(),
+            contentHash: live.contentHash,
+            bytes: new Uint8Array(live.bytes).buffer,
+          };
+          try {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).put(updated);
+          } catch {
+            // Keep returning fresh bytes even if IDB cache write fails.
+          }
+          return updated;
+        }
+        return fromIdb;
+      }
+    } catch {
+      // Fall back to IndexedDB / local copy below.
+    }
+  }
+
   if (fromIdb) return fromIdb;
 
   // Recover raw PDF copy from the app's local pdfs/ folder if IndexedDB was cleared.

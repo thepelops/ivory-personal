@@ -1,5 +1,19 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-25 (`v0.3.6`) — Uygulama İçi Güncelleyici İlerleme Çubuğu, Önbellek & Temiz Açıklama
+
+- Uygulama sürümü `0.3.5` → `0.3.6` (`versionCode: 3005 → 3006`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- **Yedek:** `_yedek/2026-12-25_updater-ui-ve-ilerleme/`
+
+- **`src-tauri/src/lib.rs` (`app_updater`):** Tek parça `response.bytes().await` yerine `response.chunk().await` ile `.part` dosyasına stream indirme ve eşzamanlı SHA-256 doğrulama eklendi (`connect_timeout: 15s`, `read_timeout: 30s`). Her `%2` / `200ms`'de `app-update-progress` eventi (`phase`, `downloadedBytes`, `totalBytes`, `percent`, `message`) yayınlanır. Zaten indirilmiş ve SHA-256'sı tutan paket varsa yeniden indirmeden anında kurulum ekranını açar (Android izin dönüşü).
+- **`src/utils/appUpdater.ts`:** `parseUpdateNoteItems()` (markdown/parantez/uzun teknik gürültü temizleyici → en fazla 4 kısa madde), `formatUpdateBytesMb()` ve `onProgress` dinleyicisi eklendi.
+- **`src/personal/PersonalApp.tsx`, `src/personal/SettingsModal.tsx`, `src/personal/personal.css`:** Canlı `%` ve `MB / MB` ilerleme çubuğu, başarı/hata renk ayrımı, `Kurulumu Başlat` durumu, temiz madde listesi ve `SettingsModal`'daki sabit `v0.3.3` yerine gerçek `getVersion()` sürüm okuması eklendi.
+- **`src-tauri/gen/android/app/src/main/AndroidManifest.xml` & `MainActivity.kt`:** `REQUEST_INSTALL_PACKAGES` izni kaldırıldı (Xiaomi HyperOS güvenlik kilidi/izni engeli ortadan kalktı); GitHub release whitelist'li `openExternalUrl` eklendi. Android güncellemeleri artık doğrudan tarayıcıdan APK indirir.
+- **`src-tauri/src/lib.rs` (`open_release_url`) & `src-tauri/src/pdf_storage.rs` (`read_source_or_copy`):** Masaüstü için güvenli harici tarayıcı açma ve `sourcePath` kayıtlı PDF'leri doğrudan ana kaynak yolundan okuyup değiştiyse uygulama kopyasını güncelleyen köprü eklendi (`src/types/note.ts`, `pdfStore.ts`, `pdfWorkspace.ts`).
+- **Üst güncelleme şeridi (`PersonalApp.tsx`, `SettingsModal.tsx`, `personal.css`, `appUpdater.ts`):** Tam ekran modal yerine açılışta üstten inen, `×` ile kalıcı kapatılabilen (`localStorage: ivory:dismissed-update-version`), açılır `Detaylar` madde listeli ve `GitHub` bağlantılı şerit eklendi.
+- **Yedekler:** `_yedek/2026-12-25_updater-ui-ve-ilerleme/`, `_yedek/2026-12-25_v036-banner-ve-pdf-kaynak/`.
+- **Doğrulama:** `src-tauri --lib` **9/9**, `cargo check` **0 hata/uyarı**, `test:unit` **35/35**, `build` **0 hata**, `oxlint` **0 hata**.
+
 ## 2026-12-25 (`v0.3.5`) — LocalSend Mantığında Cihaz Eşleme (`lan.rs`) + PDF Ham Kalite ve Disk Kopyası (`pdf_storage.rs`)
 
 - Uygulama sürümü `0.3.4` → `0.3.5` (`versionCode: 3004 → 3005`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).

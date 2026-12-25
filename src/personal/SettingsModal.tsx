@@ -32,10 +32,15 @@ import {
 import {
   checkAppUpdate,
   downloadAndInstallUpdate,
+  formatUpdateBytesMb,
   getAutoCheckUpdates,
+  isAndroidRuntime,
   isTauriRuntime,
+  openReleaseUrl,
+  parseUpdateNoteItems,
   setAutoCheckUpdates,
   type UpdateCheckResult,
+  type UpdateProgressEvent,
 } from '../utils/appUpdater';
 import { PersonalSelect } from '../components/PersonalSelect';
 import { PersonalDialog } from './PersonalDialogs';
@@ -225,14 +230,28 @@ export function SettingsModal({
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<string>('');
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [updateNeedsInstallOnly, setUpdateNeedsInstallOnly] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [appVersion, setAppVersion] = useState<string>('');
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void import('@tauri-apps/api/app')
+      .then(({ getVersion }) => getVersion())
+      .then(v => setAppVersion(v))
+      .catch(() => undefined);
+  }, []);
 
   const handleCheckUpdates = async () => {
     setUpdateChecking(true);
     setUpdateStatus('');
+    setUpdateProgress(null);
+    setUpdateNeedsInstallOnly(false);
     try {
       const result = await checkAppUpdate();
       setUpdateInfo(result);
+      setAppVersion(result.currentVersion);
       if (result.updateAvailable) {
         setUpdateStatus(`Yeni sürüm hazır: v${result.latestVersion}`);
       } else {
@@ -248,19 +267,28 @@ export function SettingsModal({
   const handleInstallUpdate = async () => {
     if (!updateInfo) return;
     setUpdateInstalling(true);
-    setUpdateStatus('Paket indiriliyor ve SHA-256 doğrulanıyor…');
+    setUpdateProgress(null);
+    setUpdateStatus(updateNeedsInstallOnly ? 'Kurulum ekranı açılıyor…' : 'Bağlantı kuruluyor…');
     try {
-      const res = await downloadAndInstallUpdate(updateInfo);
+      const res = await downloadAndInstallUpdate(updateInfo, evt => {
+        setUpdateProgress(evt);
+        setUpdateStatus(evt.message);
+      });
       if (res.ok) {
+        setUpdateNeedsInstallOnly(false);
         setUpdateStatus(
-          res.downloadedPath && !/Android/i.test(navigator.userAgent)
-            ? `Doğrulandı ve indirildi: ${res.downloadedPath}`
-            : 'Kurulum ekranı açıldı. Güncellemeyi onayla.'
+          res.openedBrowser
+            ? 'Tarayıcı açıldı. İndirilen APK dosyasını açıp güncelleyebilirsin.'
+            : res.downloadedPath
+              ? `Doğrulandı ve indirildi: ${res.downloadedPath}`
+              : 'Kurulum ekranı açıldı. Güncellemeyi onayla.'
         );
       } else {
+        setUpdateNeedsInstallOnly(Boolean(res.needsPermission));
         setUpdateStatus(res.error || 'Güncelleme başlatılamadı.');
       }
     } catch (e) {
+      setUpdateNeedsInstallOnly(false);
       setUpdateStatus(e instanceof Error ? e.message : 'Güncelleme indirilemedi.');
     } finally {
       setUpdateInstalling(false);
@@ -469,7 +497,10 @@ export function SettingsModal({
                       <span className="personal-setting-copy">
                         <strong>Sürüm durumu</strong>
                         <small style={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {updateStatus || (isTauriRuntime() ? 'Mevcut sürüm: v0.3.3' : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
+                          {updateStatus ||
+                            (isTauriRuntime()
+                              ? `Mevcut sürüm: ${appVersion ? `v${appVersion}` : 'yüklü sürüm'}`
+                              : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
                         </small>
                       </span>
                       <div className="personal-settings-actions" style={{ marginTop: 0 }}>
@@ -483,27 +514,77 @@ export function SettingsModal({
                         </button>
                       </div>
                     </div>
-                    {updateInfo?.updateAvailable && (
-                      <div className="personal-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-                        <span className="personal-setting-copy">
-                          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
-                            Ivory Personal v{updateInfo.latestVersion} hazır
-                          </strong>
-                          {updateInfo.notes && <small>{updateInfo.notes}</small>}
-                        </span>
-                        <div className="personal-settings-actions">
-                          <button
-                            type="button"
-                            className="personal-btn-primary"
-                            disabled={updateInstalling || !updateInfo.downloadUrl}
-                            onClick={handleInstallUpdate}
-                          >
-                            <Download size={14} />
-                            <span>{updateInstalling ? 'İndiriliyor…' : 'İndir ve Güncelle'}</span>
-                          </button>
+                    {updateInfo?.updateAvailable && (() => {
+                      const items = parseUpdateNoteItems(updateInfo.notes, 4);
+                      const pct = updateProgress?.percent ?? null;
+                      const detail = updateProgress?.totalBytes
+                        ? `${formatUpdateBytesMb(updateProgress.downloadedBytes)} / ${formatUpdateBytesMb(updateProgress.totalBytes)}`
+                        : updateProgress?.downloadedBytes
+                          ? `${formatUpdateBytesMb(updateProgress.downloadedBytes)} indirildi`
+                          : '';
+                      return (
+                        <div className="personal-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                          <span className="personal-setting-copy">
+                            <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              v{updateInfo.currentVersion} → v{updateInfo.latestVersion} hazır
+                            </strong>
+                          </span>
+                          {items.length > 0 && (
+                            <ul className="personal-update-notes">
+                              {items.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
+                          {(updateInstalling || updateProgress) && (
+                            <div className="personal-update-progress" role="status" aria-live="polite">
+                              <div className="personal-update-progress-meta">
+                                <span>{updateProgress?.message || updateStatus || 'Hazırlanıyor…'}</span>
+                                <span className="tabular-nums">{pct !== null ? `%${pct}` : detail}</span>
+                              </div>
+                              <div className="personal-update-progress-track">
+                                <div
+                                  className={`personal-update-progress-fill${pct === null ? ' is-indeterminate' : ''}`}
+                                  style={pct !== null ? { width: `${pct}%` } : undefined}
+                                />
+                              </div>
+                              {pct !== null && detail && (
+                                <small className="personal-update-progress-size tabular-nums">{detail}</small>
+                              )}
+                            </div>
+                          )}
+                          <div className="personal-settings-actions">
+                            <button
+                              type="button"
+                              className="personal-btn-primary"
+                              disabled={updateInstalling || (!updateInfo.downloadUrl && !updateInfo.releaseUrl)}
+                              onClick={handleInstallUpdate}
+                            >
+                              <Download size={14} />
+                              <span>
+                                {updateInstalling
+                                  ? pct !== null
+                                    ? `İndiriliyor (%${pct})`
+                                    : 'Açılıyor…'
+                                  : isAndroidRuntime()
+                                    ? 'Tarayıcıda İndir'
+                                    : updateNeedsInstallOnly
+                                      ? 'Kurulumu Başlat'
+                                      : 'İndir ve Güncelle'}
+                              </span>
+                            </button>
+                            {updateInfo.releaseUrl && (
+                              <button
+                                type="button"
+                                onClick={() => void openReleaseUrl(updateInfo.releaseUrl)}
+                              >
+                                GitHub&apos;da Aç
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
               </>

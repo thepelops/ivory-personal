@@ -29,6 +29,15 @@ pub struct PdfStorageInfo {
     pub total_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadPdfResult {
+    pub bytes: Vec<u8>,
+    pub content_hash: String,
+    pub from_source: bool,
+    pub synced_copy: bool,
+}
+
 fn validate_pdf_id(id: &str) -> Result<String, String> {
     let trimmed = id.trim();
     if trimmed.is_empty()
@@ -174,6 +183,66 @@ pub fn read_copy(app: &tauri::AppHandle, id: &str) -> Result<Option<Vec<u8>>, St
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("Yerel PDF kopyası okunamadı: {e}")),
     }
+}
+
+/// Reads from the original `source_path` when available (syncing the app copy if modified),
+/// falling back seamlessly to `<app_data_dir>/pdfs/<id>.pdf`.
+pub fn read_source_or_copy(
+    app: &tauri::AppHandle,
+    id: &str,
+    source_path: Option<&str>,
+) -> Result<Option<ReadPdfResult>, String> {
+    let clean_id = validate_pdf_id(id)?;
+    if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let src = Path::new(raw_src);
+        let is_pdf = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("pdf"))
+            .unwrap_or(false);
+        if src.is_absolute() && is_pdf {
+            if let Ok(meta) = fs::symlink_metadata(src) {
+                if meta.file_type().is_file() && meta.len() > 0 && meta.len() <= MAX_PDF_COPY_BYTES as u64 {
+                    if let Ok(src_bytes) = fs::read(src) {
+                        let src_hash = sha256_hex(&src_bytes);
+                        let dir = pdfs_root(app)?;
+                        let entries = read_index(&dir);
+                        let existing_hash = entries
+                            .iter()
+                            .find(|e| e.id == clean_id)
+                            .map(|e| e.content_hash.as_str());
+                        let mut synced_copy = false;
+                        if existing_hash != Some(src_hash.as_str()) || !dir.join(format!("{clean_id}.pdf")).is_file() {
+                            let name = src
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("document.pdf");
+                            if write_copy(app, &clean_id, name, &src_hash, &src_bytes).is_ok() {
+                                synced_copy = true;
+                            }
+                        }
+                        return Ok(Some(ReadPdfResult {
+                            bytes: src_bytes,
+                            content_hash: src_hash,
+                            from_source: true,
+                            synced_copy,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(copy_bytes) = read_copy(app, &clean_id)? {
+        let hash = sha256_hex(&copy_bytes);
+        return Ok(Some(ReadPdfResult {
+            bytes: copy_bytes,
+            content_hash: hash,
+            from_source: false,
+            synced_copy: false,
+        }));
+    }
+    Ok(None)
 }
 
 pub fn exists_copy(app: &tauri::AppHandle, id: &str) -> Result<bool, String> {

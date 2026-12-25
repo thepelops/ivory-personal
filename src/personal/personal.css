@@ -4553,6 +4553,246 @@ html[data-ivory-personal] .personal-theme-segment > button:last-child {
   animation: lan-sync-spin 0.9s linear infinite;
 }
 
+/* In-app update dialog & settings progress bar */
+.personal-update-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.personal-update-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.personal-update-notes {
+  margin: 0;
+  padding: 12px 14px 12px 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.personal-update-notes li::marker {
+  color: var(--accent-primary);
+}
+
+.personal-update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sidebar);
+}
+
+.personal-update-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.personal-update-progress-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.personal-update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  transition: width 160ms linear;
+}
+
+.personal-update-progress-fill.is-indeterminate {
+  width: 38%;
+  animation: ivory-update-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes ivory-update-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+.personal-update-progress-size {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.personal-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+/* Top non-blocking update notification banner */
+.personal-update-banner {
+  position: fixed;
+  top: max(10px, var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-top: 2px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.personal-update-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.personal-update-banner-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.personal-update-banner-icon {
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.personal-update-banner-title {
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.personal-update-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.personal-update-banner-link {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.personal-update-banner-link:hover {
+  color: var(--accent-primary);
+}
+
+.personal-update-banner-cta {
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent-button);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.personal-update-banner-cta:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.personal-update-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.personal-update-banner-close:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.personal-update-banner-notes {
+  margin: 0;
+  padding: 8px 10px 8px 24px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.personal-update-banner-notes li::marker {
+  color: var(--accent-primary);
+}
+
+.personal-update-banner-notes li.is-link-row {
+  list-style: none;
+  margin-left: -14px;
+  margin-top: 2px;
+}
+
+.personal-update-banner-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.personal-update-banner-status {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.personal-update-banner-msg {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.personal-update-banner-msg.is-success {
+  color: var(--good);
+}
+
+.personal-update-banner-msg.is-error {
+  color: var(--danger);
+}
+
 .lan-sync-body {
   display: flex;
   flex-direction: column;

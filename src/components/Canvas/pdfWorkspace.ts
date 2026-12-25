@@ -168,7 +168,7 @@ export class PdfWorkspaceRuntime {
     const cached = this.clients.get(pdf.id); if (cached) return cached;
     const pending = this.opening.get(pdf.id); if (pending) return pending;
     const operation = (async () => {
-      const local = await readLocalPdf(pdf.id);
+      const local = await readLocalPdf(pdf.id, undefined, pdf.sourcePath);
       if (this.disposed || this.view?.pdf.id !== pdf.id) return null;
       if (!local) return null;
       const client = new PdfRenderClient(pdf.id);
