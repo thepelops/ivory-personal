@@ -24,6 +24,21 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Generates `num_bytes` cryptographically secure random bytes encoded as lowercase hex.
+pub fn generate_random_bytes_hex(num_bytes: usize) -> Result<String, String> {
+    if num_bytes == 0 || num_bytes > 256 {
+        return Err("Geçersiz rastgele anahtar uzunluğu.".to_string());
+    }
+    let mut buf = vec![0u8; num_bytes];
+    OsRng.fill_bytes(&mut buf);
+    let mut out = String::with_capacity(num_bytes * 2);
+    for b in buf {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    Ok(out)
+}
+
 /// Mirrors `hashPassword` in `src/utils/crypto.ts`.
 pub fn hash_password(password: &str) -> String {
     let mut input = Vec::with_capacity(password.len() + PASSWORD_SALT.len());

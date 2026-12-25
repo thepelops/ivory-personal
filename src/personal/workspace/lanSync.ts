@@ -48,15 +48,149 @@ export interface LanSyncMergeResult {
 export interface LanPeer {
   deviceId: string;
   deviceName: string;
+  platform?: string;
   ip: string;
   port: number;
   fingerprint: string;
+  shortCode?: string;
+  protocolVersion?: number;
+  paired?: boolean;
+  online?: boolean;
+}
+
+export interface TrustedLanPeer {
+  deviceId: string;
+  deviceName: string;
+  pairKey: string;
+  lastIp?: string;
+  lastPort?: number;
+  pairedAt?: number;
+}
+
+export interface IncomingPairRequest {
+  requestId: string;
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+  ip: string;
+  port: number;
+  shortCode: string;
 }
 
 export interface LocalLanInfo {
   ip: string | null;
+  ips?: string[];
   port: number | null;
   active: boolean;
+  scanning?: boolean;
+  deviceId?: string | null;
+  deviceName?: string | null;
+  shortCode?: string | null;
+  discoveryError?: string | null;
+}
+
+const TRUSTED_PEERS_STORAGE_KEY = 'ivory_lan_trusted_peers_v2';
+const DEVICE_ID_STORAGE_KEY = 'ivory_lan_device_id';
+const DEVICE_NAME_STORAGE_KEY = 'ivory_lan_device_name';
+
+export function getDefaultLanDeviceName(): string {
+  if (typeof navigator !== 'undefined' && /Mobi|Android/i.test(navigator.userAgent)) {
+    return 'Ivory Android';
+  }
+  if (typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || navigator.userAgent)) {
+    return 'Ivory Windows';
+  }
+  return 'Ivory Masaüstü';
+}
+
+export function getSavedLanDeviceId(): string {
+  try {
+    let deviceId = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (!deviceId) {
+      deviceId = crypto.randomUUID();
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
+    }
+    return deviceId;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+export function getSavedLanDeviceName(): string {
+  try {
+    const saved = localStorage.getItem(DEVICE_NAME_STORAGE_KEY)?.trim();
+    if (saved) return saved.slice(0, 60);
+  } catch {
+    // Ignore storage errors
+  }
+  return getDefaultLanDeviceName();
+}
+
+export function setSavedLanDeviceName(name: string): string {
+  const clean = name.replace(/[|\r\n\t]/g, ' ').trim().slice(0, 60) || getDefaultLanDeviceName();
+  try {
+    localStorage.setItem(DEVICE_NAME_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage errors
+  }
+  return clean;
+}
+
+export function loadTrustedLanPeers(): TrustedLanPeer[] {
+  try {
+    const raw = localStorage.getItem(TRUSTED_PEERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is TrustedLanPeer => {
+      if (!item || typeof item !== 'object') return false;
+      const p = item as Record<string, unknown>;
+      return (
+        typeof p.deviceId === 'string' &&
+        p.deviceId.trim().length > 0 &&
+        typeof p.deviceName === 'string' &&
+        typeof p.pairKey === 'string' &&
+        p.pairKey.trim().length >= 32
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function saveTrustedLanPeers(list: TrustedLanPeer[]): void {
+  try {
+    localStorage.setItem(TRUSTED_PEERS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function upsertTrustedLanPeer(peer: TrustedLanPeer): TrustedLanPeer[] {
+  const current = loadTrustedLanPeers().filter(p => p.deviceId !== peer.deviceId);
+  const next = [peer, ...current];
+  saveTrustedLanPeers(next);
+  return next;
+}
+
+export function removeTrustedLanPeer(deviceId: string): TrustedLanPeer[] {
+  const next = loadTrustedLanPeers().filter(p => p.deviceId !== deviceId);
+  saveTrustedLanPeers(next);
+  return next;
+}
+
+export function computePairSyncKey(peerFingerprint: string, localFingerprint: string): string {
+  return `${peerFingerprint}|${localFingerprint}`;
+}
+
+export function computeShortCodeLocal(deviceId: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < deviceId.length; i++) {
+    h ^= deviceId.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const n = h % 1_000_000;
+  return `${String(Math.floor(n / 1000)).padStart(3, '0')} ${String(n % 1000).padStart(3, '0')}`;
 }
 
 export interface ParsedLanAddress {

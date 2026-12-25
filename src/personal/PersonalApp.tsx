@@ -25,16 +25,25 @@ import { readPreference, writePreference } from './workspace/local';
 import { decode, readManifest, type Payload } from './workspace/model';
 import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
 import {
+  computePairSyncKey,
   computeWorkspaceFingerprint,
+  getSavedLanDeviceId,
+  getSavedLanDeviceName,
+  loadTrustedLanPeers,
   mergeIncomingNotes,
   mergeIncomingPaymentEntries,
   mergeIncomingPaymentPlans,
   parseIncomingLanWirePayload,
+  removeTrustedLanPeer,
   serializeLanWirePayload,
+  setSavedLanDeviceName,
+  upsertTrustedLanPeer,
   verifyIncomingLogoAsset,
+  type IncomingPairRequest,
   type LanLogoAssetData,
   type LanPeer,
   type LocalLanInfo,
+  type TrustedLanPeer,
 } from './workspace/lanSync';
 import { AUTO_SNAPSHOT_INTERVAL_MS, MAX_NOTE_SNAPSHOTS, optimizeWorkspaceNotes } from './workspace/compact';
 import { flushEditor, useWorkspace } from './useWorkspace';
@@ -301,6 +310,11 @@ export function PersonalApp() {
   const [isDesktopWindow, setIsDesktopWindow] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [lanPeers, setLanPeers] = useState<LanPeer[]>([]);
+  const [trustedLanPeers, setTrustedLanPeers] = useState<TrustedLanPeer[]>(() => loadTrustedLanPeers());
+  const [incomingPairRequest, setIncomingPairRequest] = useState<IncomingPairRequest | null>(null);
+  const [pendingPairDeviceIds, setPendingPairDeviceIds] = useState<string[]>([]);
+  const [lanDeviceName, setLanDeviceName] = useState<string>(() => getSavedLanDeviceName());
+  const [lanSyncError, setLanSyncError] = useState('');
   const [localLanInfo, setLocalLanInfo] = useState<LocalLanInfo>({ ip: null, port: null, active: false });
   const [lanAutoSync, setLanAutoSync] = useState(() => {
     try {
@@ -318,6 +332,8 @@ export function PersonalApp() {
     }
   }, []);
   const [lanSyncNotice, setLanSyncNotice] = useState('');
+  const trustedLanPeersRef = useRef(trustedLanPeers);
+  const lanDeviceNameRef = useRef(lanDeviceName);
   const [fxRates, setFxRates] = useState<FxRatesCache>(DEFAULT_FX_RATES);
   const [paymentPrefs, setPaymentPrefs] = useState<PaymentPreferences>(DEFAULT_PAYMENT_PREFERENCES);
   const [paymentPrefsLoaded, setPaymentPrefsLoaded] = useState(false);
@@ -383,6 +399,8 @@ export function PersonalApp() {
   wsSyncRef.current = ws.sync;
   lanAutoSyncRef.current = lanAutoSync;
   lanSyncOpenRef.current = lanSyncOpen;
+  trustedLanPeersRef.current = trustedLanPeers;
+  lanDeviceNameRef.current = lanDeviceName;
 
   const getDeletedTimestamps = useCallback(() => {
     const deleted = new Map<string, number>();
@@ -395,14 +413,72 @@ export function PersonalApp() {
     return deleted;
   }, []);
 
-  const getLanDeviceId = useCallback(() => {
-    let deviceId = localStorage.getItem('ivory_lan_device_id');
-    if (!deviceId) {
-      deviceId = crypto.randomUUID();
-      localStorage.setItem('ivory_lan_device_id', deviceId);
+  const getLanDeviceId = useCallback(() => getSavedLanDeviceId(), []);
+
+  const pushTrustedPeersToRust = useCallback(async (list: TrustedLanPeer[]) => {
+    if (!isNative()) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('update_lan_trusted_peers', { trustedPeers: list });
+    } catch {
+      // Presence may not be running yet
     }
-    return deviceId;
   }, []);
+
+  const handleRenameLanDevice = useCallback((nextName: string) => {
+    const clean = setSavedLanDeviceName(nextName);
+    setLanDeviceName(clean);
+  }, []);
+
+  const handleUnpairPeer = useCallback((deviceId: string) => {
+    const next = removeTrustedLanPeer(deviceId);
+    setTrustedLanPeers(next);
+    syncedPeerFingerprintsRef.current.delete(deviceId);
+    void pushTrustedPeersToRust(next);
+    setLanPeers(prev => prev.map(p => p.deviceId === deviceId ? { ...p, paired: false } : p));
+  }, [pushTrustedPeersToRust]);
+
+  const handleRequestPair = useCallback(async (peer: LanPeer) => {
+    if (!isNative()) return;
+    setLanSyncError('');
+    setPendingPairDeviceIds(prev => prev.includes(peer.deviceId) ? prev : [...prev, peer.deviceId]);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('request_lan_pairing', { ip: peer.ip, port: peer.port });
+      setLanSyncNotice(`${peer.deviceName} cihazına eşleme isteği gönderildi. Karşı cihazda onaylayın.`);
+    } catch (err) {
+      setPendingPairDeviceIds(prev => prev.filter(id => id !== peer.deviceId));
+      const msg = err instanceof Error ? err.message : String(err);
+      setLanSyncError(msg);
+      throw err;
+    }
+  }, []);
+
+  const handleRespondPair = useCallback(async (accept: boolean) => {
+    const req = incomingPairRequest;
+    if (!req || !isNative()) return;
+    setLanSyncError('');
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const result = await invoke<TrustedLanPeer | null>('respond_lan_pairing', {
+        requestId: req.requestId,
+        accept,
+      });
+      setIncomingPairRequest(null);
+      if (accept && result) {
+        const next = upsertTrustedLanPeer(result);
+        setTrustedLanPeers(next);
+        void pushTrustedPeersToRust(next);
+        setLanPeers(prev => prev.map(p => p.deviceId === result.deviceId ? { ...p, paired: true } : p));
+        setLanSyncNotice(`${result.deviceName} cihazı eşlendi. Artık güvenle eşitlenebilir.`);
+      } else {
+        setLanSyncNotice(`${req.deviceName} eşleme isteği reddedildi.`);
+      }
+    } catch (err) {
+      setIncomingPairRequest(null);
+      setLanSyncError(err instanceof Error ? err.message : String(err));
+    }
+  }, [incomingPairRequest, pushTrustedPeersToRust]);
 
   const buildLanWirePayload = useCallback(async (): Promise<string> => {
     const plans = latestPaymentPlansRef.current;
@@ -474,17 +550,24 @@ export function PersonalApp() {
     lanSyncBusyRef.current = true;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+      const trusted = trustedLanPeersRef.current.find(t => t.deviceId === peer.deviceId);
       const myWireJson = await buildLanWirePayload();
+      const myFp = computeWorkspaceFingerprint(
+        latestNotesRef.current,
+        latestPaymentPlansRef.current,
+        latestPaymentEntriesRef.current,
+      );
       const rawJson = await invoke<string>('fetch_lan_peer_notes', {
         ip: peer.ip,
         port: peer.port,
+        peerDeviceId: peer.deviceId,
         myNotesJson: myWireJson,
         selfDeviceId: getLanDeviceId(),
-        authToken,
+        pairKey: trusted?.pairKey,
       });
       const res = await applyIncomingLanWire(rawJson);
       const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
+      setLanSyncError('');
       if (totalChanges > 0) {
         const parts: string[] = [];
         if (res.added + res.updated > 0) parts.push(`${res.added} yeni / ${res.updated} güncel not`);
@@ -493,8 +576,13 @@ export function PersonalApp() {
         }
         setLanSyncNotice(`${peer.deviceName}: ${parts.join(', ')} eşitlendi.`);
       }
-      syncedPeerFingerprintsRef.current.set(peer.deviceId, peer.fingerprint);
+      // Track BOTH peer and local fingerprint so local edits also trigger automatic push!
+      syncedPeerFingerprintsRef.current.set(peer.deviceId, computePairSyncKey(peer.fingerprint, myFp));
       return { added: res.added, updated: res.updated };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLanSyncError(`${peer.deviceName}: ${msg}`);
+      throw err;
     } finally {
       lanSyncBusyRef.current = false;
     }
@@ -502,20 +590,15 @@ export function PersonalApp() {
 
   const handleRescanPeers = useCallback(async () => {
     if (!isNative()) return;
+    setLanSyncError('');
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('trigger_lan_rescan');
     const [rawPeers, info] = await Promise.all([
-      invoke<[string, string, string, number, string][]>('list_lan_peers'),
+      invoke<LanPeer[]>('list_lan_peers'),
       invoke<LocalLanInfo>('get_local_lan_info').catch(() => ({ ip: null, port: null, active: false })),
     ]);
     setLocalLanInfo(info);
-    setLanPeers(rawPeers.map(([id, name, ip, port, fp]) => ({
-      deviceId: id,
-      deviceName: name,
-      ip,
-      port,
-      fingerprint: fp,
-    })));
+    setLanPeers(rawPeers);
   }, []);
 
   const handleConnectManualIp = useCallback(async (address: string): Promise<{ added: number; updated: number }> => {
@@ -523,15 +606,54 @@ export function PersonalApp() {
     lanSyncBusyRef.current = true;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+      // First probe /api/ivory/v2/info (LocalSend-style mutual discovery)
+      let probed: LanPeer | null = null;
+      try {
+        probed = await invoke<LanPeer>('probe_lan_direct', { address });
+      } catch {
+        probed = null;
+      }
+      if (probed) {
+        setLanPeers(prev => {
+          const rest = prev.filter(p => p.deviceId !== probed!.deviceId);
+          return [probed!, ...rest];
+        });
+        const trusted = trustedLanPeersRef.current.find(t => t.deviceId === probed!.deviceId);
+        if (!trusted && (probed.protocolVersion ?? 2) >= 2) {
+          lanSyncBusyRef.current = false;
+          await handleRequestPair(probed);
+          return { added: 0, updated: 0 };
+        }
+        const myWireJson = await buildLanWirePayload();
+        const rawJson = await invoke<string>('fetch_lan_direct', {
+          address: `${probed.ip}:${probed.port}`,
+          myNotesJson: myWireJson,
+          selfDeviceId: getLanDeviceId(),
+          pairKey: trusted?.pairKey,
+        });
+        const res = await applyIncomingLanWire(rawJson);
+        setLanSyncError('');
+        const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
+        if (totalChanges > 0) {
+          const parts: string[] = [];
+          if (res.added + res.updated > 0) parts.push(`${res.added} yeni / ${res.updated} güncel not`);
+          if (res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries > 0) {
+            parts.push(`${res.addedPlans + res.addedEntries} yeni / ${res.updatedPlans + res.updatedEntries} güncel ödeme`);
+          }
+          setLanSyncNotice(`${probed.deviceName}: ${parts.join(', ')} eşitlendi.`);
+        }
+        return { added: res.added, updated: res.updated };
+      }
+
+      // Fallback to direct legacy sync
       const myWireJson = await buildLanWirePayload();
       const rawJson = await invoke<string>('fetch_lan_direct', {
         address,
         myNotesJson: myWireJson,
         selfDeviceId: getLanDeviceId(),
-        authToken,
       });
       const res = await applyIncomingLanWire(rawJson);
+      setLanSyncError('');
       const totalChanges = res.added + res.updated + res.addedPlans + res.updatedPlans + res.addedEntries + res.updatedEntries;
       if (totalChanges > 0) {
         const parts: string[] = [];
@@ -542,10 +664,13 @@ export function PersonalApp() {
         setLanSyncNotice(`${address}: ${parts.join(', ')} eşitlendi.`);
       }
       return { added: res.added, updated: res.updated };
+    } catch (err) {
+      setLanSyncError(err instanceof Error ? err.message : String(err));
+      throw err;
     } finally {
       lanSyncBusyRef.current = false;
     }
-  }, [buildLanWirePayload, applyIncomingLanWire, getLanDeviceId]);
+  }, [buildLanWirePayload, applyIncomingLanWire, getLanDeviceId, handleRequestPair]);
 
   useEffect(() => {
     if (!isNative() || !ws.engine || (!lanAutoSync && !lanSyncOpen)) {
@@ -554,13 +679,12 @@ export function PersonalApp() {
       return;
     }
     let disposed = false;
-    let unlistenPush: (() => void) | undefined;
+    const unlisteners: Array<() => void> = [];
     const deviceId = getLanDeviceId();
-    const deviceName = /Mobi|Android/i.test(navigator.userAgent) ? 'Ivory Android' : 'Ivory Masaüstü';
-    const authToken = localStorage.getItem('ivory_lan_sync_token') || undefined;
+    const deviceName = lanDeviceNameRef.current;
 
     void import('@tauri-apps/api/event').then(async ({ listen }) => {
-      const unlisten = await listen<string>('lan-notes-received', async event => {
+      const unlistenNotes = await listen<string>('lan-notes-received', async event => {
         if (disposed || (!lanAutoSyncRef.current && !lanSyncOpenRef.current)) return;
         try {
           const res = await applyIncomingLanWire(event.payload);
@@ -577,42 +701,90 @@ export function PersonalApp() {
           // Ignore malformed push payload
         }
       });
-      if (disposed) unlisten();
-      else unlistenPush = unlisten;
+      const unlistenPairReq = await listen<IncomingPairRequest>('lan-pair-request', event => {
+        if (disposed) return;
+        setIncomingPairRequest(event.payload);
+        setLanSyncOpen(true);
+      });
+      const unlistenPairDone = await listen<{
+        requestId: string;
+        deviceId: string;
+        deviceName: string;
+        ip: string;
+        port: number;
+        pairKey: string;
+      }>('lan-pair-completed', async event => {
+        if (disposed) return;
+        const p = event.payload;
+        const next = upsertTrustedLanPeer({
+          deviceId: p.deviceId,
+          deviceName: p.deviceName,
+          pairKey: p.pairKey,
+          lastIp: p.ip,
+          lastPort: p.port,
+          pairedAt: Date.now(),
+        });
+        setTrustedLanPeers(next);
+        setPendingPairDeviceIds(prev => prev.filter(id => id !== p.deviceId));
+        setLanSyncError('');
+        setLanSyncNotice(`${p.deviceName} ile eşleme tamamlandı! Eşitleniyor…`);
+        setLanPeers(prev => prev.map(item => item.deviceId === p.deviceId ? { ...item, paired: true } : item));
+        void pushTrustedPeersToRust(next);
+        await syncWithPeer({
+          deviceId: p.deviceId,
+          deviceName: p.deviceName,
+          ip: p.ip,
+          port: p.port,
+          fingerprint: '',
+          paired: true,
+        }).catch(() => undefined);
+      });
+      const unlistenPairRej = await listen<{ requestId: string; deviceId: string }>('lan-pair-rejected', event => {
+        if (disposed) return;
+        setPendingPairDeviceIds(prev => prev.filter(id => id !== event.payload.deviceId));
+        setLanSyncError('Karşı cihaz eşleme isteğini reddetti.');
+      });
+      if (disposed) {
+        unlistenNotes();
+        unlistenPairReq();
+        unlistenPairDone();
+        unlistenPairRej();
+      } else {
+        unlisteners.push(unlistenNotes, unlistenPairReq, unlistenPairDone, unlistenPairRej);
+      }
     }).catch(() => undefined);
 
     const pollLanState = async () => {
       if (disposed) return;
       try {
         const { invoke } = await import('@tauri-apps/api/core');
-        const [rawPeers, info] = await Promise.all([
-          invoke<[string, string, string, number, string][]>('list_lan_peers'),
-          invoke<LocalLanInfo>('get_local_lan_info').catch(() => ({ ip: null, port: null, active: false })),
+        const [peers, info] = await Promise.all([
+          invoke<LanPeer[]>('list_lan_peers'),
+          invoke<LocalLanInfo>('get_local_lan_info').catch((): LocalLanInfo => ({ ip: null, port: null, active: false })),
         ]);
         if (disposed) return;
-        const infoKey = `${info.active ? 1 : 0}|${info.ip || ''}|${info.port ?? ''}`;
+        const infoKey = `${info.active ? 1 : 0}|${info.scanning ? 1 : 0}|${info.ip || ''}|${info.port ?? ''}|${info.discoveryError || ''}`;
         if (infoKey !== lastLocalLanInfoRef.current) {
           lastLocalLanInfoRef.current = infoKey;
           setLocalLanInfo(info);
         }
-        const peers: LanPeer[] = rawPeers.map(([id, name, ip, port, fp]) => ({
-          deviceId: id,
-          deviceName: name,
-          ip,
-          port,
-          fingerprint: fp,
-        }));
-        const peersKey = peers.map(p => `${p.deviceId}|${p.deviceName}|${p.ip}|${p.port}|${p.fingerprint}`).join(';');
+        const peersKey = peers.map(p => `${p.deviceId}|${p.deviceName}|${p.ip}|${p.port}|${p.fingerprint}|${p.paired ? 1 : 0}`).join(';');
         if (peersKey !== lastLanPeersKeyRef.current) {
           lastLanPeersKeyRef.current = peersKey;
           setLanPeers(peers);
         }
 
         if (lanAutoSyncRef.current) {
+          const myFp = computeWorkspaceFingerprint(
+            latestNotesRef.current,
+            latestPaymentPlansRef.current,
+            latestPaymentEntriesRef.current,
+          );
           for (const peer of peers) {
-            if (disposed) break;
+            if (disposed || !peer.paired) continue;
+            const pairKeyFp = computePairSyncKey(peer.fingerprint, myFp);
             const lastFp = syncedPeerFingerprintsRef.current.get(peer.deviceId);
-            if (lastFp !== peer.fingerprint) {
+            if (lastFp !== pairKeyFp) {
               await syncWithPeer(peer).catch(() => undefined);
             }
           }
@@ -634,22 +806,22 @@ export function PersonalApp() {
             latestPaymentPlansRef.current,
             latestPaymentEntriesRef.current,
           ),
-          authToken,
+          trustedPeers: trustedLanPeersRef.current,
         })
       );
     }).then(() => {
       if (!disposed) void pollLanState();
-    }).catch(err => setError((err as Error).message || 'Yerel ağ keşfi başlatılamadı.'));
+    }).catch(err => setLanSyncError((err as Error).message || 'Yerel ağ keşfi başlatılamadı.'));
 
-    const timer = window.setInterval(() => { void pollLanState(); }, 2500);
+    const timer = window.setInterval(() => { void pollLanState(); }, 2000);
 
     return () => {
       disposed = true;
-      unlistenPush?.();
+      for (const u of unlisteners) u();
       window.clearInterval(timer);
       void import('@tauri-apps/api/core').then(({ invoke }) => invoke('stop_lan_presence')).catch(() => undefined);
     };
-  }, [ws.engine, lanAutoSync, lanSyncOpen, syncWithPeer, buildLanWirePayload, applyIncomingLanWire, getLanDeviceId, setError]);
+  }, [ws.engine, lanAutoSync, lanSyncOpen, lanDeviceName, syncWithPeer, buildLanWirePayload, applyIncomingLanWire, getLanDeviceId, pushTrustedPeersToRust]);
 
   useEffect(() => {
     if (!isNative() || !ws.engine || (!lanAutoSync && !lanSyncOpen)) return;
@@ -2024,7 +2196,7 @@ export function PersonalApp() {
       </div>
     )}
     {palette && <Suspense fallback={null}><CommandPalette isOpen={palette} onClose={() => setPalette(false)} notes={regular} onSelectNote={id => protect(select(id))} onCreateNote={() => protect(create())} onOpenKanban={() => protect(selectView('kanban'))} onOpenSettings={() => { setSettingsTab('window'); setSettingsOpen(true); }} onToggleSidebar={() => setNavOpen(!navOpen)} onOpenHome={() => protect(selectView('home'))} onCreateCanvas={() => protect(create('canvas'))} onOpenNotebooks={() => protect(selectView('notebooks'))} onOpenGraph={graphEnabled ? () => protect(selectView('graph')) : undefined} onOpenPayments={() => protect(selectView('payments'))} onCreatePayment={() => protect(selectView('payments').then(() => setOpenCreatePaymentSignal(n => n + 1)))} /></Suspense>}
-    {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
+    {lanSyncOpen && <Suspense fallback={null}><LanSyncModal isOpen={lanSyncOpen} onClose={() => setLanSyncOpen(false)} notes={ws.notes} paymentPlans={ws.paymentPlans} paymentEntries={ws.paymentEntries} readLogoAssetBase64={ws.readLogoAssetBase64} peers={lanPeers} trustedPeers={trustedLanPeers} incomingPairRequest={incomingPairRequest} pendingPairDeviceIds={pendingPairDeviceIds} deviceName={lanDeviceName} onRenameDevice={handleRenameLanDevice} localLanInfo={localLanInfo} onRescanPeers={handleRescanPeers} onConnectManualIp={handleConnectManualIp} onRequestPair={handleRequestPair} onRespondPair={handleRespondPair} onUnpairPeer={handleUnpairPeer} autoSync={lanAutoSync} onToggleAutoSync={toggleLanAutoSync} lastSyncNotice={lanSyncNotice} lastSyncError={lanSyncError} onSyncPeerNow={syncWithPeer} onApplyMergedNotes={async (merged) => { const deleted = getDeletedTimestamps(); const currentById = new Map(ws.notes.map(item => [item.id, item])); let savedCount = 0; for (const n of merged) { const existing = currentById.get(n.id); const deletedAt = deleted.get(n.id); if (!existing && deletedAt !== undefined && (n.updatedAt || 0) <= deletedAt) continue; if (existing && existing.updatedAt === n.updatedAt && JSON.stringify(existing) === JSON.stringify(n)) continue; await ws.save(n); savedCount++; } setReport(`${savedCount} not değişikliği başarıyla eşitlendi.`); }} onApplyMergedWorkspace={async ({ notes: mergedNotes, paymentPlans: mergedPlans, paymentEntries: mergedEntries, logoAssets }) => { const deleted = getDeletedTimestamps(); for (const [assetPath, asset] of Object.entries(logoAssets)) { const verified = await verifyIncomingLogoAsset(assetPath, asset.data); if (verified) await ws.storeVerifiedLogoAsset(assetPath, verified); } const noteRes = mergeIncomingNotes(mergedNotes, latestNotesRef.current, deleted); const planRes = mergeIncomingPaymentPlans(mergedPlans, latestPaymentPlansRef.current, deleted); const entryRes = mergeIncomingPaymentEntries(mergedEntries, latestPaymentEntriesRef.current, deleted); for (const n of noteRes.changedNotes) await ws.save(n); for (const p of planRes.changedPlans) await ws.savePaymentPlan(p); for (const e of entryRes.changedEntries) await ws.savePaymentEntry(e); const totalNotes = noteRes.changedNotes.length; const totalPayments = planRes.changedPlans.length + entryRes.changedEntries.length; setReport(`${totalNotes} not ve ${totalPayments} ödeme değişikliği başarıyla eşitlendi.`); }} /></Suspense>}
     {availableUpdate && !updateDialogDismissed && (
       <PersonalDialog
         title="Yeni Güncelleme Hazır"

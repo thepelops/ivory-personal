@@ -66,11 +66,22 @@ export class PdfRenderClient {
       page = await pdf.getPage(pageNumber);
       if (this.closed || render.cancelled) throw aborted();
       const base = page.getViewport({ scale: 1 });
-      // Keep full-quality page bitmaps crisp yet memory-safe on tablets.
-      const desired = Math.min(scale || 1, 1600 / base.width, 1600 / base.height, Math.sqrt(900_000 / (base.width * base.height)));
+      // Render at native/high quality capped only by safe GPU/canvas backing store limits.
+      const isCompact = typeof navigator !== 'undefined' && /Mobi|Android|iPad/i.test(navigator.userAgent);
+      const maxSide = isCompact ? 4096 : 8192;
+      const maxPixels = isCompact ? 10_000_000 : 24_000_000;
+      const targetScale = Math.max(0.25, scale || 1);
+      const desired = Math.min(
+        targetScale,
+        maxSide / Math.max(1, base.width),
+        maxSide / Math.max(1, base.height),
+        Math.sqrt(maxPixels / Math.max(1, base.width * base.height)),
+      );
       const viewport = page.getViewport({ scale: desired });
-      canvas = document.createElement('canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.ceil(viewport.width)); canvas.height = Math.max(1, Math.ceil(viewport.height));
       const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF sayfa çizimi başlatılamadı.');
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
       render.task = page.render({ canvas, canvasContext: context, viewport, background: '#ffffff', intent: 'display' });
       const sliceYieldMs = isBackground ? 16 : 4;
       render.task.onContinue = (continueRender: () => void) => {

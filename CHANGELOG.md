@@ -1,5 +1,24 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-25 (`v0.3.5`) — LocalSend Mantığında Cihaz Eşleme (`lan.rs`) + PDF Ham Kalite ve Disk Kopyası (`pdf_storage.rs`)
+
+- Uygulama sürümü `0.3.4` → `0.3.5` (`versionCode: 3004 → 3005`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- **Yedek:** `_yedek/2026-12-25_lan-sync-ve-pdf-kalite/`
+
+### Kök Nedenler & Değişenler
+
+1. **Cihaz Eşleme & LAN Senkronizasyonu (`src-tauri/src/lan.rs`, `lanSync.ts`, `LanSyncModal.tsx`, `PersonalApp.tsx`, `personal.css`):**
+   - **Sabit port & `SO_REUSEADDR`:** Rastgele TCP portu yerine `53318` (çakışırsa `53319..=53333`) + `socket2` ile hem TCP hem UDP soketlerinde `SO_REUSEADDR` eklendi. UDP keşif bind hataları artık yutulmayıp `localLanInfo.discoveryError` olarak UI'da gösteriliyor.
+   - **Çok arayüzlü keşif + LocalSend reply + alt ağ fallback:** `/proc/net/fib_trie` ve öncelik sıralamasıyla fiziksel LAN IP'leri Docker/libvirt'ten öne alındı; tüm arayüzlere multicast join + broadcast, `IVORY_SYNC_V2` beacon alındığında anında UDP unicast cevap + HTTP `POST /api/ivory/v2/register`, ve `Tara` sırasında paralel `/24` HTTP `/api/ivory/v2/info` taraması eklendi. `peers` TTL `12s → 45s`.
+   - **Kalıcı cihaz eşleme (Pairing & Trust):** 6 haneli doğrulama kodlu `POST /api/ivory/v2/pair-request` → onay/ret → OS CSPRNG (`ivory_core::crypto::generate_random_bytes_hex`) ile 256-bit `pairKey` paylaşımı ve `localStorage` kalıcı `trustedPeers` kaydı eklendi. Eski kırılgan `18s last_seen` kilidi ve UI'sız `ivory_lan_sync_token` tuzağı kaldırıldı.
+   - **Çift yönlü şifreli senkronizasyon:** Eşlenmiş cihazlar `/api/ivory/v2/sync` üzerinden AES-256-GCM şifreli veri taşır. `syncedPeerFingerprintsRef` artık `(peerFingerprint, localFingerprint)` çiftini izleyerek yerel değişikliklerin de otomatik push edilmesini sağlar. HTTP gövde okuma `WouldBlock`/`Interrupted` retry'lı ve `Expect: 100-continue` destekli hale getirildi. `fetch_lan_sync_bundle` HTTP durum kodunu doğrular.
+   - **Arayüz:** Düzenlenebilir cihaz adı, gelen eşleme isteği onay kartı, `Eşle` / `Eşitle` / `Kaldır` durumları, hata görünürlüğü ve gelişmiş bölümde tek tık kopyalanabilir Fedora `firewalld` komutu eklendi.
+2. **PDF Ham Kalite & Uygulama Klasörü Kopyası (`src-tauri/src/pdf_storage.rs`, `pdfClient.ts`, `pdfStore.ts`, `pdfWorkspace.ts`, `InfiniteCanvas.tsx`, `PdfStudyWorkspace.tsx`):**
+   - `pdfClient.ts` içindeki `1600px` / `900_000 px` yapay tavan kaldırıldı (masaüstü `8192px` / `24 MP`, mobil/tablet `4096px` / `10 MP` + `imageSmoothingQuality: 'high'`).
+   - `InfiniteCanvas.tsx` render ölçeği tavanı `pdfStudyMode: 2.0 → 4.0`, tuval: `1.35 → 3.0`, ilk açılış: `1.75 → 3.5` (en az `1.5`), dışa aktarma: `1.8 → 3.5` yükseltildi; `pdfWorkspace.ts` cache bütçesi masaüstünde `192 MB`, mobilde `64 MB` yapıldı.
+   - `src-tauri/src/pdf_storage.rs` ile `<app_data_dir>/pdfs/<id>.pdf` (ve `index.json`) atomik ham PDF kopyalama eklendi (max `120 MB`, path traversal + symlink korumalı). `pdfStore.ts` hem kayıt hem silme hem IndexedDB kaybında otomatik kurtarma yapar; `PdfStudyWorkspace.tsx` açılışta eski PDF'leri otomatik disk klasörüne kopyalar.
+3. **Doğrulama:** `ivory-core` **20/20** test, `src-tauri --lib` **9/9** test, `cargo check` **0 hata/uyarı**, `npm run test:unit` **35/35**, `npm run build` (`tsc -b && vite build`) **0 hata**, değiştirilen 8 dosyada `oxlint` **0 hata**.
+
 ## 2026-12-25 (`v0.3.4`) — Sürüm Yükseltme, Eski Sürümlerin Kaldırılması & GitHub Yayını
 
 - Uygulama sürümü `0.3.3` → `0.3.4` (`versionCode: 3003 → 3004`) olarak güncellendi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).

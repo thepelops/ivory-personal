@@ -70,232 +70,10 @@ fn sync_window_theme(
     win_frame::apply_angular_theme(&window, &border_color, &bg_color);
 }
 
-mod lan_sync {
-    use std::io::{Read, Write};
-    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, UdpSocket};
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+mod lan;
+mod pdf_storage;
 
-    const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    const PORT_BASE: u16 = 49152;
-    const PORT_COUNT: u16 = 16384;
-    const MAX_CONCURRENT_CONNS: usize = 8;
-    const MAX_BUNDLE_BYTES: usize = 64 * 1024 * 1024;
-
-    pub struct LanSyncState {
-        pub stop_flag: Mutex<Option<Arc<AtomicBool>>>,
-        pub accept_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
-    }
-
-    impl Default for LanSyncState {
-        fn default() -> Self {
-            Self {
-                stop_flag: Mutex::new(None),
-                accept_thread: Mutex::new(None),
-            }
-        }
-    }
-
-    fn encode_code(ip: Ipv4Addr, port: u16) -> String {
-        let ip_u32 = u32::from(ip) as u64;
-        let port_off = (port - PORT_BASE) as u64;
-        let mut val = (ip_u32 << 14) | port_off;
-        let mut chars = [b'0'; 8];
-        for i in (0..8).rev() {
-            chars[i] = BASE62[(val % 62) as usize];
-            val /= 62;
-        }
-        String::from_utf8_lossy(&chars).into_owned()
-    }
-
-    fn decode_code(input: &str) -> Result<(Ipv4Addr, u16), String> {
-        let trimmed = input.trim();
-        if trimmed.contains(':') {
-            let addr: SocketAddrV4 = trimmed
-                .parse()
-                .map_err(|_| "Geçersiz IP:Port adresi.".to_string())?;
-            return Ok((*addr.ip(), addr.port()));
-        }
-        if trimmed.len() != 8 {
-            return Err("Aktarım kodu 8 haneli olmalıdır.".to_string());
-        }
-        let mut val: u64 = 0;
-        for b in trimmed.bytes() {
-            let digit = BASE62
-                .iter()
-                .position(|&c| c == b)
-                .ok_or_else(|| "Aktarım kodunda geçersiz karakter var.".to_string())?;
-            val = val
-                .checked_mul(62)
-                .and_then(|v| v.checked_add(digit as u64))
-                .ok_or_else(|| "Aktarım kodu çözülemedi.".to_string())?;
-        }
-        let ip_u32 = (val >> 14) as u32;
-        let port_off = (val & 0x3FFF) as u16;
-        let port = PORT_BASE
-            .checked_add(port_off)
-            .ok_or_else(|| "Aktarım kodundaki port geçersiz.".to_string())?;
-        Ok((Ipv4Addr::from(ip_u32), port))
-    }
-
-    fn detect_local_ipv4() -> Result<Ipv4Addr, String> {
-        let targets = ["8.8.8.8:80", "192.168.1.1:80", "10.0.0.1:80", "172.16.0.1:80"];
-        for target in targets {
-            if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-                if sock.connect(target).is_ok() {
-                    if let Ok(SocketAddr::V4(addr)) = sock.local_addr() {
-                        let ip = *addr.ip();
-                        if !ip.is_loopback() && !ip.is_unspecified() {
-                            return Ok(ip);
-                        }
-                    }
-                }
-            }
-        }
-        Err("Yerel Wi-Fi IP adresi algılanamadı. Cihazın bir ağa bağlı olduğundan emin olun.".to_string())
-    }
-
-    fn bind_lan_listener() -> Result<(TcpListener, u16), String> {
-        let seed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| (d.subsec_nanos() as u16) % PORT_COUNT)
-            .unwrap_or(0);
-        for step in 0..256u16 {
-            let port = PORT_BASE + ((seed + step) % PORT_COUNT);
-            if let Ok(listener) = TcpListener::bind(("0.0.0.0", port)) {
-                return Ok((listener, port));
-            }
-        }
-        Err("Yerel aktarım portu açılamadı.".to_string())
-    }
-
-    struct ActiveConnGuard(Arc<AtomicUsize>);
-    impl Drop for ActiveConnGuard {
-        fn drop(&mut self) {
-            self.0.fetch_sub(1, Ordering::Relaxed);
-        }
-    }
-
-    pub fn start_server(bundle: String, state: &LanSyncState) -> Result<(String, String), String> {
-        stop_server(state);
-        let ip = detect_local_ipv4()?;
-        let (listener, port) = bind_lan_listener()?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|e| format!("Port hazırlanamadı: {e}"))?;
-
-        let stop = Arc::new(AtomicBool::new(false));
-        if let Ok(mut guard) = state.stop_flag.lock() {
-            *guard = Some(Arc::clone(&stop));
-        }
-
-        let payload = Arc::new(bundle);
-        let active_conns = Arc::new(AtomicUsize::new(0));
-        let handle = std::thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((mut stream, _)) => {
-                        if active_conns.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT_CONNS {
-                            active_conns.fetch_sub(1, Ordering::Relaxed);
-                            continue;
-                        }
-                        let guard = ActiveConnGuard(Arc::clone(&active_conns));
-                        let payload_ref = Arc::clone(&payload);
-                        std::thread::spawn(move || {
-                            let _conn_guard = guard;
-                            let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-                            let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
-                            let deadline = Instant::now() + Duration::from_secs(5);
-                            let mut raw = Vec::with_capacity(1024);
-                            let mut buf = [0u8; 1024];
-                            let mut header_end = None;
-                            while header_end.is_none() && raw.len() < 4096 && Instant::now() < deadline {
-                                match stream.read(&mut buf) {
-                                    Ok(0) | Err(_) => break,
-                                    Ok(n) => {
-                                        raw.extend_from_slice(&buf[..n]);
-                                        header_end = raw.windows(4).position(|w| w == b"\r\n\r\n");
-                                    }
-                                }
-                            }
-                            let is_valid_req = header_end
-                                .map(|end| {
-                                    let req = String::from_utf8_lossy(&raw[..end]);
-                                    req.lines().next().map(|l| l.starts_with("GET /sync HTTP/1.")).unwrap_or(false)
-                                })
-                                .unwrap_or(false);
-
-                            if !is_valid_req {
-                                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                                let _ = stream.flush();
-                                return;
-                            }
-
-                            let body = payload_ref.as_bytes();
-                            let header = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(header.as_bytes());
-                            let _ = stream.write_all(body);
-                            let _ = stream.flush();
-                        });
-                    }
-                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(120));
-                    }
-                    Err(_) => break,
-                }
-            }
-        });
-        if let Ok(mut guard) = state.accept_thread.lock() {
-            *guard = Some(handle);
-        }
-
-        Ok((encode_code(ip, port), format!("{ip}:{port}")))
-    }
-
-    pub fn stop_server(state: &LanSyncState) {
-        if let Ok(mut guard) = state.stop_flag.lock() {
-            if let Some(flag) = guard.take() {
-                flag.store(true, Ordering::Relaxed);
-            }
-        }
-        if let Ok(mut guard) = state.accept_thread.lock() {
-            if let Some(handle) = guard.take() {
-                let _ = handle.join();
-            }
-        }
-    }
-
-    pub fn fetch_bundle(code_or_addr: String) -> Result<String, String> {
-        let (ip, port) = decode_code(&code_or_addr)?;
-        let addr = SocketAddr::V4(SocketAddrV4::new(ip, port));
-        let mut stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-            .map_err(|_| format!("Gönderen cihaza ({ip}:{port}) bağlanılamadı. İki cihaz da aynı Wi-Fi ağında mı?"))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-        let req = format!("GET /sync HTTP/1.1\r\nHost: {ip}:{port}\r\nConnection: close\r\n\r\n");
-        stream
-            .write_all(req.as_bytes())
-            .map_err(|e| format!("İstek gönderilemedi: {e}"))?;
-        let mut raw = Vec::new();
-        stream
-            .take((MAX_BUNDLE_BYTES + 8192) as u64)
-            .read_to_end(&mut raw)
-            .map_err(|e| format!("Veri okunamadı: {e}"))?;
-        if raw.len() > MAX_BUNDLE_BYTES {
-            return Err("Aktarım verisi izin verilen boyut sınırını aşıyor.".to_string());
-        }
-        let sep = raw
-            .windows(4)
-            .position(|w| w == b"\r\n\r\n")
-            .ok_or_else(|| "Geçersiz aktarım yanıtı.".to_string())?;
-        String::from_utf8(raw[sep + 4..].to_vec())
-            .map_err(|_| "Aktarım verisi çözülemedi.".to_string())
-    }
-}
+use lan::{lan_presence, lan_sync};
 
 #[tauri::command]
 fn start_lan_sync_server(
@@ -317,737 +95,6 @@ async fn fetch_lan_sync_bundle(code_or_addr: String) -> Result<String, String> {
         .map_err(|e| format!("Aktarım görevi hatası: {e}"))?
 }
 
-mod lan_presence {
-    use std::collections::HashMap;
-    use std::hash::{BuildHasher, Hasher};
-    use std::io::{Read, Write};
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-    use tauri::Emitter;
-
-    const DISCOVERY_PORT: u16 = 53318;
-    const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 77, 77);
-    const BEACON_PREFIX: &str = "IVORY_SYNC_V1";
-    const MAX_CONCURRENT_CONNS: usize = 8;
-    const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
-
-    #[derive(Clone)]
-    pub struct PeerInfo {
-        pub device_id: String,
-        pub device_name: String,
-        pub ip: String,
-        pub port: u16,
-        pub fingerprint: String,
-        pub session_token: String,
-        pub last_seen: Instant,
-    }
-
-    pub struct LocalLanInfo {
-        pub ip: Option<String>,
-        pub port: Option<u16>,
-        pub active: bool,
-    }
-
-    impl LocalLanInfo {
-        pub fn to_json(&self) -> String {
-            let ip_json = match &self.ip {
-                Some(ip) => format!("\"{}\"", ip.replace('\\', "\\\\").replace('"', "\\\"")),
-                None => "null".to_string(),
-            };
-            let port_json = match self.port {
-                Some(port) => port.to_string(),
-                None => "null".to_string(),
-            };
-            format!(
-                "{{\"ip\":{},\"port\":{},\"active\":{}}}",
-                ip_json, port_json, self.active
-            )
-        }
-    }
-
-    pub struct LanPresenceState {
-        pub stop_flag: Mutex<Option<Arc<AtomicBool>>>,
-        pub threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
-        pub notes_json: Arc<Mutex<String>>,
-        pub fingerprint: Arc<Mutex<String>>,
-        pub peers: Arc<Mutex<HashMap<String, PeerInfo>>>,
-        pub active_port: Arc<Mutex<Option<u16>>>,
-        pub local_ip: Arc<Mutex<Option<String>>>,
-        pub rescan_requested: Arc<AtomicBool>,
-    }
-
-    impl Default for LanPresenceState {
-        fn default() -> Self {
-            Self {
-                stop_flag: Mutex::new(None),
-                threads: Mutex::new(Vec::new()),
-                notes_json: Arc::new(Mutex::new("[]".to_string())),
-                fingerprint: Arc::new(Mutex::new("0".to_string())),
-                peers: Arc::new(Mutex::new(HashMap::new())),
-                active_port: Arc::new(Mutex::new(None)),
-                local_ip: Arc::new(Mutex::new(None)),
-                rescan_requested: Arc::new(AtomicBool::new(false)),
-            }
-        }
-    }
-
-    fn sanitize_field(input: &str, max_len: usize) -> String {
-        input
-            .chars()
-            .filter(|&c| c != '|' && !c.is_control())
-            .take(max_len)
-            .collect()
-    }
-
-    fn generate_session_token() -> String {
-        let mut out = String::with_capacity(32);
-        for round in 0..2u64 {
-            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            hasher.write_u128(nanos);
-            hasher.write_u64(round ^ (std::process::id() as u64));
-            let val = hasher.finish();
-            out.push_str(&format!("{val:016x}"));
-        }
-        out
-    }
-
-    fn ct_eq(a: &str, b: &str) -> bool {
-        let ab = a.as_bytes();
-        let bb = b.as_bytes();
-        if ab.len() != bb.len() || ab.is_empty() {
-            return false;
-        }
-        let mut diff = 0u8;
-        for (&x, &y) in ab.iter().zip(bb.iter()) {
-            diff |= x ^ y;
-        }
-        diff == 0
-    }
-
-    struct ActiveConnGuard(Arc<AtomicUsize>);
-    impl Drop for ActiveConnGuard {
-        fn drop(&mut self) {
-            self.0.fetch_sub(1, Ordering::Relaxed);
-        }
-    }
-
-    fn detect_local_ipv4() -> Option<Ipv4Addr> {
-        let targets = [
-            "8.8.8.8:80",
-            "1.1.1.1:80",
-            "192.168.1.1:80",
-            "192.168.0.1:80",
-            "192.168.43.1:80",
-            "192.168.137.1:80",
-            "10.0.0.1:80",
-            "172.16.0.1:80",
-        ];
-        let mut fallback: Option<Ipv4Addr> = None;
-        for target in targets {
-            if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-                if sock.connect(target).is_ok() {
-                    if let Ok(SocketAddr::V4(addr)) = sock.local_addr() {
-                        let ip = *addr.ip();
-                        if !ip.is_loopback() && !ip.is_unspecified() && !ip.is_link_local() {
-                            if ip.is_private() {
-                                return Some(ip);
-                            }
-                            if fallback.is_none() {
-                                fallback = Some(ip);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        fallback
-    }
-
-    fn is_local_lan_addr(ip: IpAddr) -> bool {
-        match ip {
-            IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
-            IpAddr::V6(v6) => v6.is_loopback(),
-        }
-    }
-
-    fn send_beacon_once(
-        sock: &UdpSocket,
-        bytes: &[u8],
-        local_ip_arc: &Arc<Mutex<Option<String>>>,
-    ) {
-        let _ = sock.send_to(bytes, SocketAddrV4::new(Ipv4Addr::BROADCAST, DISCOVERY_PORT));
-        let _ = sock.send_to(bytes, SocketAddrV4::new(MULTICAST_ADDR, DISCOVERY_PORT));
-        if let Some(ip) = detect_local_ipv4() {
-            if let Ok(mut guard) = local_ip_arc.lock() {
-                *guard = Some(ip.to_string());
-            }
-            let o = ip.octets();
-            let subnet_bcast = Ipv4Addr::new(o[0], o[1], o[2], 255);
-            let _ = sock.send_to(bytes, SocketAddrV4::new(subnet_bcast, DISCOVERY_PORT));
-        }
-    }
-
-    pub fn start(
-        app: tauri::AppHandle,
-        device_id: String,
-        device_name: String,
-        notes_json: String,
-        fingerprint: String,
-        auth_token: Option<String>,
-        state: &LanPresenceState,
-    ) -> Result<u16, String> {
-        stop(state);
-
-        let clean_id = sanitize_field(&device_id, 80);
-        if clean_id.is_empty() {
-            return Err("Geçersiz cihaz kimliği.".to_string());
-        }
-        let clean_name = sanitize_field(&device_name, 80);
-        let clean_fp = sanitize_field(&fingerprint, 64);
-
-        let explicit_secret = auth_token
-            .map(|t| sanitize_field(t.trim(), 128))
-            .filter(|t| !t.is_empty());
-        let has_explicit_secret = explicit_secret.is_some();
-        let expected_token = explicit_secret.unwrap_or_else(generate_session_token);
-        let advertised_token = if has_explicit_secret {
-            String::new()
-        } else {
-            expected_token.clone()
-        };
-
-        if let Ok(mut guard) = state.notes_json.lock() {
-            *guard = notes_json;
-        }
-        if let Ok(mut guard) = state.fingerprint.lock() {
-            *guard = clean_fp;
-        }
-        if let Ok(mut guard) = state.peers.lock() {
-            guard.clear();
-        }
-
-        let listener = TcpListener::bind("0.0.0.0:0")
-            .map_err(|e| format!("Yerel eşitleme portu açılamadı: {e}"))?;
-        let tcp_port = listener
-            .local_addr()
-            .map_err(|e| format!("Port okunamadı: {e}"))?
-            .port();
-        listener
-            .set_nonblocking(true)
-            .map_err(|e| format!("Port ayarlanamadı: {e}"))?;
-
-        let stop_flag = Arc::new(AtomicBool::new(false));
-        if let Ok(mut guard) = state.stop_flag.lock() {
-            *guard = Some(Arc::clone(&stop_flag));
-        }
-        if let Ok(mut guard) = state.active_port.lock() {
-            *guard = Some(tcp_port);
-        }
-        if let Ok(mut guard) = state.local_ip.lock() {
-            *guard = detect_local_ipv4().map(|ip| ip.to_string());
-        }
-        state.rescan_requested.store(true, Ordering::Release);
-
-        // TCP server thread: authenticated bidirectional sync
-        let notes_arc = Arc::clone(&state.notes_json);
-        let peers_for_tcp = Arc::clone(&state.peers);
-        let tcp_stop = Arc::clone(&stop_flag);
-        let expected_token_arc = Arc::new(expected_token);
-        let active_conns = Arc::new(AtomicUsize::new(0));
-        let tcp_handle = std::thread::spawn(move || {
-            while !tcp_stop.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((mut stream, remote_addr)) => {
-                        if active_conns.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT_CONNS {
-                            active_conns.fetch_sub(1, Ordering::Relaxed);
-                            continue;
-                        }
-                        let conn_guard = ActiveConnGuard(Arc::clone(&active_conns));
-                        let app_handle = app.clone();
-                        let notes_ref = Arc::clone(&notes_arc);
-                        let peers_ref = Arc::clone(&peers_for_tcp);
-                        let token_ref = Arc::clone(&expected_token_arc);
-
-                        std::thread::spawn(move || {
-                            let _guard = conn_guard;
-                            let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
-                            let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
-                            let deadline = Instant::now() + Duration::from_secs(12);
-
-                            let mut raw = Vec::with_capacity(4096);
-                            let mut buf = [0u8; 4096];
-                            let mut header_end = None;
-                            while header_end.is_none() && raw.len() < 16384 && Instant::now() < deadline {
-                                match stream.read(&mut buf) {
-                                    Ok(0) | Err(_) => break,
-                                    Ok(n) => {
-                                        raw.extend_from_slice(&buf[..n]);
-                                        header_end = raw.windows(4).position(|w| w == b"\r\n\r\n");
-                                    }
-                                }
-                            }
-
-                            let Some(hdr_end) = header_end else {
-                                let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                                let _ = stream.flush();
-                                return;
-                            };
-
-                            let hdr_text = String::from_utf8_lossy(&raw[..hdr_end]);
-                            let first_line = hdr_text.lines().next().unwrap_or("");
-                            let is_get_notes = first_line.starts_with("GET /notes HTTP/1.");
-                            let is_post_sync = first_line.starts_with("POST /sync HTTP/1.");
-                            if !is_get_notes && !is_post_sync {
-                                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                                let _ = stream.flush();
-                                return;
-                            }
-
-                            let header_val = |name: &str| -> Option<String> {
-                                hdr_text.lines().find_map(|line| {
-                                    let (k, v) = line.split_once(':')?;
-                                    if k.trim().eq_ignore_ascii_case(name) {
-                                        Some(v.trim().to_string())
-                                    } else {
-                                        None
-                                    }
-                                })
-                            };
-
-                            let provided_token = header_val("x-ivory-sync-token").unwrap_or_default();
-                            let token_ok = ct_eq(&provided_token, &token_ref);
-                            let peer_id = header_val("x-ivory-device-id").unwrap_or_default();
-                            let is_manual_direct = header_val("x-ivory-manual-sync").as_deref() == Some("1");
-
-                            // When an explicit shared secret is configured, always require token_ok.
-                            // Otherwise allow either a UDP-discovered peer with matching session token,
-                            // or an explicit manual IP:Port sync from a private LAN address.
-                            let authorized = if has_explicit_secret {
-                                token_ok
-                            } else if token_ok {
-                                let remote_ip = match remote_addr.ip() {
-                                    IpAddr::V4(v4) => v4.to_string(),
-                                    IpAddr::V6(v6) => v6.to_string(),
-                                };
-                                peers_ref
-                                    .lock()
-                                    .map(|g| {
-                                        g.get(&peer_id)
-                                            .map(|p| p.ip == remote_ip && p.last_seen.elapsed() <= Duration::from_secs(18))
-                                            .unwrap_or(false)
-                                    })
-                                    .unwrap_or(false)
-                            } else {
-                                is_manual_direct
-                                    && !peer_id.is_empty()
-                                    && is_local_lan_addr(remote_addr.ip())
-                            };
-
-                            if !authorized {
-                                let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                                let _ = stream.flush();
-                                return;
-                            }
-
-                            let content_len: usize = header_val("content-length")
-                                .and_then(|v| v.parse::<usize>().ok())
-                                .unwrap_or(0);
-
-                            if is_post_sync && content_len > 0 && content_len <= MAX_PAYLOAD_BYTES {
-                                let body_start = hdr_end + 4;
-                                while raw.len() < body_start + content_len && Instant::now() < deadline {
-                                    match stream.read(&mut buf) {
-                                        Ok(0) | Err(_) => break,
-                                        Ok(n) => raw.extend_from_slice(&buf[..n]),
-                                    }
-                                }
-                                if raw.len() >= body_start + content_len {
-                                    if let Ok(peer_notes) =
-                                        String::from_utf8(raw[body_start..body_start + content_len].to_vec())
-                                    {
-                                        let _ = app_handle.emit("lan-notes-received", peer_notes);
-                                    }
-                                }
-                            }
-
-                            let body = notes_ref
-                                .lock()
-                                .map(|g| g.clone())
-                                .unwrap_or_else(|_| "[]".to_string());
-                            let header = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(header.as_bytes());
-                            let _ = stream.write_all(body.as_bytes());
-                            let _ = stream.flush();
-                        });
-                    }
-                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(120));
-                    }
-                    Err(_) => break,
-                }
-            }
-        });
-
-        // UDP beacon broadcaster thread
-        let bcast_stop = Arc::clone(&stop_flag);
-        let fp_arc = Arc::clone(&state.fingerprint);
-        let local_ip_arc = Arc::clone(&state.local_ip);
-        let rescan_arc = Arc::clone(&state.rescan_requested);
-        let bcast_id = clean_id.clone();
-        let bcast_name = clean_name;
-        let bcast_token = advertised_token;
-        let bcast_handle = std::thread::spawn(move || {
-            let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
-                return;
-            };
-            let _ = sock.set_broadcast(true);
-            while !bcast_stop.load(Ordering::Relaxed) {
-                let fp = fp_arc.lock().map(|g| g.clone()).unwrap_or_default();
-                let msg = if bcast_token.is_empty() {
-                    format!("{BEACON_PREFIX}|{bcast_id}|{bcast_name}|{tcp_port}|{fp}")
-                } else {
-                    format!("{BEACON_PREFIX}|{bcast_id}|{bcast_name}|{tcp_port}|{fp}|{bcast_token}")
-                };
-                let bytes = msg.as_bytes();
-                let burst_count = if rescan_arc.swap(false, Ordering::AcqRel) { 3 } else { 1 };
-                for idx in 0..burst_count {
-                    if bcast_stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    send_beacon_once(&sock, bytes, &local_ip_arc);
-                    if idx + 1 < burst_count {
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
-                }
-                for _ in 0..25 {
-                    if bcast_stop.load(Ordering::Relaxed) || rescan_arc.load(Ordering::Acquire) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-        });
-
-        // UDP discovery listener thread
-        let listen_stop = Arc::clone(&stop_flag);
-        let peers_arc = Arc::clone(&state.peers);
-        let self_id = clean_id;
-        let listen_handle = std::thread::spawn(move || {
-            let Ok(sock) = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)) else {
-                return;
-            };
-            let _ = sock.set_broadcast(true);
-            let _ = sock.join_multicast_v4(&MULTICAST_ADDR, &Ipv4Addr::UNSPECIFIED);
-            let _ = sock.set_read_timeout(Some(Duration::from_millis(250)));
-            let mut buf = [0u8; 1024];
-            while !listen_stop.load(Ordering::Relaxed) {
-                if let Ok((len, src)) = sock.recv_from(&mut buf) {
-                    if let Ok(text) = std::str::from_utf8(&buf[..len]) {
-                        let parts: Vec<&str> = text.trim().split('|').collect();
-                        if parts.len() >= 5 && parts[0] == BEACON_PREFIX {
-                            let peer_id = sanitize_field(parts[1], 80);
-                            if peer_id == self_id || peer_id.is_empty() {
-                                continue;
-                            }
-                            if let Ok(port) = parts[3].parse::<u16>() {
-                                let ip = src.ip().to_string();
-                                let peer_token = parts
-                                    .get(5)
-                                    .map(|s| sanitize_field(s, 128))
-                                    .unwrap_or_default();
-                                if let Ok(mut guard) = peers_arc.lock() {
-                                    guard.insert(
-                                        peer_id.clone(),
-                                        PeerInfo {
-                                            device_id: peer_id,
-                                            device_name: sanitize_field(parts[2], 80),
-                                            ip,
-                                            port,
-                                            fingerprint: sanitize_field(parts[4], 64),
-                                            session_token: peer_token,
-                                            last_seen: Instant::now(),
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        if let Ok(mut guard) = state.threads.lock() {
-            guard.push(tcp_handle);
-            guard.push(bcast_handle);
-            guard.push(listen_handle);
-        }
-
-        Ok(tcp_port)
-    }
-
-    pub fn update_notes(notes_json: String, fingerprint: String, state: &LanPresenceState) {
-        if let Ok(mut guard) = state.notes_json.lock() {
-            *guard = notes_json;
-        }
-        if let Ok(mut guard) = state.fingerprint.lock() {
-            *guard = sanitize_field(&fingerprint, 64);
-        }
-    }
-
-    pub fn list_peers(state: &LanPresenceState) -> Vec<(String, String, String, u16, String)> {
-        let now = Instant::now();
-        let Ok(mut guard) = state.peers.lock() else {
-            return Vec::new();
-        };
-        guard.retain(|_, p| now.duration_since(p.last_seen) <= Duration::from_secs(12));
-        guard
-            .values()
-            .map(|p| {
-                (
-                    p.device_id.clone(),
-                    p.device_name.clone(),
-                    p.ip.clone(),
-                    p.port,
-                    p.fingerprint.clone(),
-                )
-            })
-            .collect()
-    }
-
-    pub fn local_info(state: &LanPresenceState) -> LocalLanInfo {
-        let active = state
-            .stop_flag
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|f| !f.load(Ordering::Relaxed)))
-            .unwrap_or(false);
-        let port = if active {
-            state.active_port.lock().ok().and_then(|g| *g)
-        } else {
-            None
-        };
-        let ip = state
-            .local_ip
-            .lock()
-            .ok()
-            .and_then(|g| g.clone())
-            .or_else(|| detect_local_ipv4().map(|addr| addr.to_string()));
-        LocalLanInfo { ip, port, active }
-    }
-
-    pub fn trigger_rescan(state: &LanPresenceState) -> bool {
-        let active = state
-            .stop_flag
-            .lock()
-            .ok()
-            .and_then(|g| g.as_ref().map(|f| !f.load(Ordering::Relaxed)))
-            .unwrap_or(false);
-        if active {
-            if let Some(ip) = detect_local_ipv4() {
-                if let Ok(mut guard) = state.local_ip.lock() {
-                    *guard = Some(ip.to_string());
-                }
-            }
-            state.rescan_requested.store(true, Ordering::Release);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn stop(state: &LanPresenceState) {
-        state.rescan_requested.store(false, Ordering::Relaxed);
-        if let Ok(mut guard) = state.stop_flag.lock() {
-            if let Some(flag) = guard.take() {
-                flag.store(true, Ordering::Relaxed);
-            }
-        }
-        if let Ok(mut guard) = state.threads.lock() {
-            for handle in guard.drain(..) {
-                let _ = handle.join();
-            }
-        }
-        if let Ok(mut guard) = state.active_port.lock() {
-            *guard = None;
-        }
-        if let Ok(mut guard) = state.local_ip.lock() {
-            *guard = None;
-        }
-    }
-
-    fn parse_ipv4_port(input: &str) -> Result<(Ipv4Addr, u16), String> {
-        let cleaned = input
-            .trim()
-            .trim_start_matches("http://")
-            .trim_start_matches("https://")
-            .trim_end_matches('/');
-        let addr: SocketAddrV4 = cleaned
-            .parse()
-            .map_err(|_| "Geçersiz IP:Port formatı. Örnek: 192.168.1.42:54321".to_string())?;
-        if addr.port() == 0 {
-            return Err("Geçersiz port numarası.".to_string());
-        }
-        Ok((*addr.ip(), addr.port()))
-    }
-
-    pub fn fetch_direct(
-        address: String,
-        my_notes_json: Option<String>,
-        self_device_id: Option<String>,
-        auth_token: Option<String>,
-        peers: &Arc<Mutex<HashMap<String, PeerInfo>>>,
-    ) -> Result<String, String> {
-        let (parsed_ip, port) = parse_ipv4_port(&address)?;
-        let token = auth_token
-            .map(|t| sanitize_field(t.trim(), 128))
-            .filter(|t| !t.is_empty())
-            .or_else(|| {
-                peers.lock().ok().and_then(|g| {
-                    g.values()
-                        .find(|p| p.ip == parsed_ip.to_string() && p.port == port)
-                        .map(|p| p.session_token.clone())
-                        .filter(|t| !t.is_empty())
-                })
-            })
-            .unwrap_or_default();
-        let sender_id = self_device_id
-            .map(|s| sanitize_field(&s, 80))
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "ivory-manual-peer".to_string());
-
-        let ip_str = parsed_ip.to_string();
-        let addr = SocketAddr::V4(SocketAddrV4::new(parsed_ip, port));
-        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-            .map_err(|_| format!("Cihaza ({ip_str}:{port}) bağlanılamadı. İki cihazın da aynı Wi-Fi ağında ve Ivory'nin açık olduğundan emin olun."))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-
-        let token_header = if token.is_empty() {
-            String::new()
-        } else {
-            format!("X-Ivory-Sync-Token: {token}\r\n")
-        };
-
-        if let Some(body) = my_notes_json {
-            let req = format!(
-                "POST /sync HTTP/1.1\r\nHost: {ip_str}:{port}\r\n{token_header}X-Ivory-Device-Id: {sender_id}\r\nX-Ivory-Manual-Sync: 1\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            stream
-                .write_all(req.as_bytes())
-                .and_then(|_| stream.write_all(body.as_bytes()))
-                .and_then(|_| stream.flush())
-                .map_err(|e| format!("İstek gönderilemedi: {e}"))?;
-        } else {
-            let req = format!(
-                "GET /notes HTTP/1.1\r\nHost: {ip_str}:{port}\r\n{token_header}X-Ivory-Device-Id: {sender_id}\r\nX-Ivory-Manual-Sync: 1\r\nConnection: close\r\n\r\n"
-            );
-            stream
-                .write_all(req.as_bytes())
-                .map_err(|e| format!("İstek gönderilemedi: {e}"))?;
-        }
-
-        let mut raw = Vec::new();
-        stream
-            .take((MAX_PAYLOAD_BYTES + 8192) as u64)
-            .read_to_end(&mut raw)
-            .map_err(|e| format!("Notlar okunamadı: {e}"))?;
-        if raw.len() > MAX_PAYLOAD_BYTES {
-            return Err("Eşitleme verisi izin verilen boyut sınırını aşıyor.".to_string());
-        }
-        let sep = raw
-            .windows(4)
-            .position(|w| w == b"\r\n\r\n")
-            .ok_or_else(|| "Geçersiz eşitleme yanıtı.".to_string())?;
-        let hdr = String::from_utf8_lossy(&raw[..sep]);
-        if !hdr.lines().next().unwrap_or("").contains(" 200 ") {
-            return Err("Cihaz manuel eşitleme isteğini reddetti (yetkisiz veya eşleşme anahtarı uyumsuz).".to_string());
-        }
-        String::from_utf8(raw[sep + 4..].to_vec())
-            .map_err(|_| "Not verisi çözülemedi.".to_string())
-    }
-
-    pub fn fetch_peer_notes_with_peers(
-        ip: String,
-        port: u16,
-        my_notes_json: Option<String>,
-        self_device_id: Option<String>,
-        auth_token: Option<String>,
-        peers: &Arc<Mutex<HashMap<String, PeerInfo>>>,
-    ) -> Result<String, String> {
-        let parsed_ip: Ipv4Addr = ip
-            .trim()
-            .parse()
-            .map_err(|_| "Geçersiz cihaz IP adresi.".to_string())?;
-        let token = auth_token
-            .map(|t| sanitize_field(t.trim(), 128))
-            .filter(|t| !t.is_empty())
-            .or_else(|| {
-                peers.lock().ok().and_then(|g| {
-                    g.values()
-                        .find(|p| p.ip == parsed_ip.to_string() && p.port == port)
-                        .map(|p| p.session_token.clone())
-                        .filter(|t| !t.is_empty())
-                })
-            })
-            .ok_or_else(|| "Cihaz doğrulama anahtarı bulunamadı.".to_string())?;
-        let sender_id = self_device_id
-            .map(|s| sanitize_field(&s, 80))
-            .unwrap_or_default();
-
-        let addr = SocketAddr::V4(SocketAddrV4::new(parsed_ip, port));
-        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(4))
-            .map_err(|_| format!("Cihaza ({ip}:{port}) bağlanılamadı."))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-        if let Some(body) = my_notes_json {
-            let req = format!(
-                "POST /sync HTTP/1.1\r\nHost: {ip}:{port}\r\nX-Ivory-Sync-Token: {token}\r\nX-Ivory-Device-Id: {sender_id}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            stream
-                .write_all(req.as_bytes())
-                .and_then(|_| stream.write_all(body.as_bytes()))
-                .and_then(|_| stream.flush())
-                .map_err(|e| format!("İstek gönderilemedi: {e}"))?;
-        } else {
-            let req = format!(
-                "GET /notes HTTP/1.1\r\nHost: {ip}:{port}\r\nX-Ivory-Sync-Token: {token}\r\nX-Ivory-Device-Id: {sender_id}\r\nConnection: close\r\n\r\n"
-            );
-            stream
-                .write_all(req.as_bytes())
-                .map_err(|e| format!("İstek gönderilemedi: {e}"))?;
-        }
-        let mut raw = Vec::new();
-        stream
-            .take((MAX_PAYLOAD_BYTES + 8192) as u64)
-            .read_to_end(&mut raw)
-            .map_err(|e| format!("Notlar okunamadı: {e}"))?;
-        if raw.len() > MAX_PAYLOAD_BYTES {
-            return Err("Eşitleme verisi izin verilen boyut sınırını aşıyor.".to_string());
-        }
-        let sep = raw
-            .windows(4)
-            .position(|w| w == b"\r\n\r\n")
-            .ok_or_else(|| "Geçersiz eşitleme yanıtı.".to_string())?;
-        let hdr = String::from_utf8_lossy(&raw[..sep]);
-        if !hdr.lines().next().unwrap_or("").contains(" 200 ") {
-            return Err("Cihaz eşitleme isteğini reddetti (yetkisiz veya eşleşme uyumsuz).".to_string());
-        }
-        String::from_utf8(raw[sep + 4..].to_vec())
-            .map_err(|_| "Not verisi çözülemedi.".to_string())
-    }
-}
-
 #[tauri::command]
 fn start_lan_presence(
     app: tauri::AppHandle,
@@ -1055,10 +102,18 @@ fn start_lan_presence(
     device_name: String,
     notes_json: String,
     fingerprint: String,
-    auth_token: Option<String>,
+    trusted_peers: Option<Vec<lan_presence::TrustedPeerInput>>,
     state: tauri::State<'_, lan_presence::LanPresenceState>,
 ) -> Result<u16, String> {
-    lan_presence::start(app, device_id, device_name, notes_json, fingerprint, auth_token, &state)
+    lan_presence::start(
+        app,
+        device_id,
+        device_name,
+        notes_json,
+        fingerprint,
+        trusted_peers,
+        &state,
+    )
 }
 
 #[tauri::command]
@@ -1071,9 +126,17 @@ fn update_lan_presence_notes(
 }
 
 #[tauri::command]
+fn update_lan_trusted_peers(
+    trusted_peers: Vec<lan_presence::TrustedPeerInput>,
+    state: tauri::State<'_, lan_presence::LanPresenceState>,
+) {
+    lan_presence::update_trusted_peers(trusted_peers, &state);
+}
+
+#[tauri::command]
 fn list_lan_peers(
     state: tauri::State<'_, lan_presence::LanPresenceState>,
-) -> Vec<(String, String, String, u16, String)> {
+) -> Vec<lan_presence::LanPeerDto> {
     lan_presence::list_peers(&state)
 }
 
@@ -1085,9 +148,8 @@ fn stop_lan_presence(state: tauri::State<'_, lan_presence::LanPresenceState>) {
 #[tauri::command]
 fn get_local_lan_info(
     state: tauri::State<'_, lan_presence::LanPresenceState>,
-) -> tauri::ipc::Response {
-    let info = lan_presence::local_info(&state);
-    tauri::ipc::Response::new(tauri::ipc::InvokeResponseBody::Json(info.to_json()))
+) -> lan_presence::LocalLanInfo {
+    lan_presence::local_info(&state)
 }
 
 #[tauri::command]
@@ -1096,16 +158,73 @@ fn trigger_lan_rescan(state: tauri::State<'_, lan_presence::LanPresenceState>) -
 }
 
 #[tauri::command]
+async fn request_lan_pairing(
+    ip: String,
+    port: u16,
+    state: tauri::State<'_, lan_presence::LanPresenceState>,
+) -> Result<String, String> {
+    let info_opt = state.identity.lock().ok().and_then(|g| g.clone());
+    if info_opt.is_none() {
+        return Err("Yerel eşleme servisi aktif değil.".to_string());
+    }
+    lan_presence::request_pairing(ip, port, &state)
+}
+
+#[tauri::command]
+async fn respond_lan_pairing(
+    request_id: String,
+    accept: bool,
+    state: tauri::State<'_, lan_presence::LanPresenceState>,
+) -> Result<Option<lan_presence::TrustedPeerInput>, String> {
+    lan_presence::respond_pairing(request_id, accept, &state)
+}
+
+#[tauri::command]
+async fn probe_lan_direct(
+    address: String,
+    state: tauri::State<'_, lan_presence::LanPresenceState>,
+) -> Result<lan_presence::LanPeerDto, String> {
+    let identity = state.identity.lock().ok().and_then(|g| g.clone());
+    let fp = state.fingerprint.lock().map(|g| g.clone()).unwrap_or_default();
+    let peers = std::sync::Arc::clone(&state.peers);
+    let trusted = std::sync::Arc::clone(&state.trusted);
+    tauri::async_runtime::spawn_blocking(move || {
+        lan_presence::probe_direct_address(address, identity, fp, &peers, &trusted)
+    })
+    .await
+    .map_err(|e| format!("Cihaz yoklama hatası: {e}"))?
+}
+
+#[tauri::command]
 async fn fetch_lan_direct(
     address: String,
     my_notes_json: Option<String>,
     self_device_id: Option<String>,
-    auth_token: Option<String>,
+    pair_key: Option<String>,
     state: tauri::State<'_, lan_presence::LanPresenceState>,
 ) -> Result<String, String> {
     let peers = std::sync::Arc::clone(&state.peers);
+    let trusted = std::sync::Arc::clone(&state.trusted);
     tauri::async_runtime::spawn_blocking(move || {
-        lan_presence::fetch_direct(address, my_notes_json, self_device_id, auth_token, &peers)
+        let cleaned = address
+            .trim()
+            .trim_start_matches("http://")
+            .trim_start_matches("https://")
+            .trim_end_matches('/');
+        let addr: std::net::SocketAddrV4 = cleaned
+            .parse()
+            .map_err(|_| "Geçersiz IP:Port formatı. Örnek: 192.168.1.42:53318".to_string())?;
+        lan_presence::sync_with_peer_v2(
+            addr.ip().to_string(),
+            addr.port(),
+            None,
+            my_notes_json,
+            self_device_id,
+            pair_key,
+            true,
+            &peers,
+            &trusted,
+        )
     })
     .await
     .map_err(|e| format!("Manuel eşitleme görevi hatası: {e}"))?
@@ -1115,17 +234,83 @@ async fn fetch_lan_direct(
 async fn fetch_lan_peer_notes(
     ip: String,
     port: u16,
+    peer_device_id: Option<String>,
     my_notes_json: Option<String>,
     self_device_id: Option<String>,
-    auth_token: Option<String>,
+    pair_key: Option<String>,
     state: tauri::State<'_, lan_presence::LanPresenceState>,
 ) -> Result<String, String> {
     let peers = std::sync::Arc::clone(&state.peers);
+    let trusted = std::sync::Arc::clone(&state.trusted);
     tauri::async_runtime::spawn_blocking(move || {
-        lan_presence::fetch_peer_notes_with_peers(ip, port, my_notes_json, self_device_id, auth_token, &peers)
+        lan_presence::sync_with_peer_v2(
+            ip,
+            port,
+            peer_device_id,
+            my_notes_json,
+            self_device_id,
+            pair_key,
+            false,
+            &peers,
+            &trusted,
+        )
     })
     .await
     .map_err(|e| format!("Eşitleme görevi hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_copy_write(
+    app: tauri::AppHandle,
+    id: String,
+    name: String,
+    content_hash: String,
+    bytes: Vec<u8>,
+) -> Result<pdf_storage::StoredPdfEntry, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf_storage::write_copy(&app, &id, &name, &content_hash, &bytes)
+    })
+    .await
+    .map_err(|e| format!("PDF kaydetme görevi hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_copy_read(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<Option<Vec<u8>>, String> {
+    tauri::async_runtime::spawn_blocking(move || pdf_storage::read_copy(&app, &id))
+        .await
+        .map_err(|e| format!("PDF okuma görevi hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_copy_exists(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || pdf_storage::exists_copy(&app, &id))
+        .await
+        .map_err(|e| format!("PDF kontrol görevi hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_copy_delete(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || pdf_storage::delete_copy(&app, &id))
+        .await
+        .map_err(|e| format!("PDF silme görevi hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_storage_info(
+    app: tauri::AppHandle,
+) -> Result<pdf_storage::PdfStorageInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || pdf_storage::storage_info(&app))
+        .await
+        .map_err(|e| format!("PDF klasör bilgisi hatası: {e}"))?
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -2490,12 +1675,21 @@ pub fn run() {
             fetch_lan_sync_bundle,
             start_lan_presence,
             update_lan_presence_notes,
+            update_lan_trusted_peers,
             list_lan_peers,
             stop_lan_presence,
             get_local_lan_info,
             trigger_lan_rescan,
+            request_lan_pairing,
+            respond_lan_pairing,
+            probe_lan_direct,
             fetch_lan_direct,
             fetch_lan_peer_notes,
+            pdf_copy_write,
+            pdf_copy_read,
+            pdf_copy_exists,
+            pdf_copy_delete,
+            pdf_storage_info,
             vault_read,
             vault_write,
             vault_list,

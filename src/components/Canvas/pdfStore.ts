@@ -2,7 +2,79 @@ const DATABASE = typeof document !== 'undefined' && document.documentElement.dat
   ? 'ivory-personal-pdfs' : 'ivory-canvas-pdfs';
 const STORE = 'documents';
 const PREVIEW_STORE = 'page-previews';
-const MAX_PDF_BYTES = 60 * 1024 * 1024;
+const MAX_PDF_BYTES = 120 * 1024 * 1024;
+
+export interface PdfStorageInfo {
+  dir: string;
+  count: number;
+  totalBytes: number;
+}
+
+function isTauriNative(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function writeNativePdfCopy(pdf: LocalPdf): Promise<void> {
+  if (!isTauriNative()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('pdf_copy_write', {
+      id: pdf.id,
+      name: pdf.name,
+      contentHash: pdf.contentHash,
+      bytes: Array.from(new Uint8Array(pdf.bytes)),
+    });
+  } catch {
+    // Keep IndexedDB copy intact if disk write fails.
+  }
+}
+
+async function readNativePdfCopy(id: string): Promise<ArrayBuffer | null> {
+  if (!isTauriNative()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const raw = await invoke<number[] | null>('pdf_copy_read', { id });
+    if (!raw || !raw.length) return null;
+    return new Uint8Array(raw).buffer;
+  } catch {
+    return null;
+  }
+}
+
+async function deleteNativePdfCopy(id: string): Promise<void> {
+  if (!isTauriNative()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('pdf_copy_delete', { id });
+  } catch {
+    // Ignore disk cleanup failure.
+  }
+}
+
+export async function getPdfStorageInfo(): Promise<PdfStorageInfo | null> {
+  if (!isTauriNative()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<PdfStorageInfo>('pdf_storage_info');
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureLocalPdfDiskCopy(id: string): Promise<boolean> {
+  if (!isTauriNative()) return false;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const exists = await invoke<boolean>('pdf_copy_exists', { id });
+    if (exists) return true;
+    const local = await readLocalPdf(id);
+    if (!local) return false;
+    await writeNativePdfCopy(local);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type PreparedLocalPdf = { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer };
 export type LocalPdf = PreparedLocalPdf & { id: string };
@@ -40,7 +112,7 @@ function openDatabase(databaseName = DATABASE): Promise<IDBDatabase> {
 
 export async function prepareLocalPdf(file: File): Promise<PreparedLocalPdf> {
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new Error('PDF dosyası seçin.');
-  if (file.size > MAX_PDF_BYTES) throw new Error('PDF en fazla 60 MB olabilir. Daha küçük bir dosya seçin.');
+  if (file.size > MAX_PDF_BYTES) throw new Error('PDF en fazla 120 MB olabilir. Daha küçük bir dosya seçin.');
   if (!file.size) throw new Error('PDF dosyası boş.');
   const bytes = await file.arrayBuffer();
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -59,16 +131,43 @@ export async function saveLocalPdf(prepared: PreparedLocalPdf, id: string = cryp
     tx.onerror = () => reject(tx.error || new Error('PDF kaydedilemedi.'));
     tx.onabort = () => reject(tx.error || new Error('PDF kaydedilemedi.'));
   });
+  await writeNativePdfCopy(pdf);
   return pdf;
 }
 
 export async function readLocalPdf(id: string, databaseName = DATABASE): Promise<LocalPdf | undefined> {
   const db = await openDatabase(databaseName);
-  return await new Promise((resolve, reject) => {
+  const fromIdb = await new Promise<LocalPdf | undefined>((resolve, reject) => {
     const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
     request.onsuccess = () => resolve(request.result as LocalPdf | undefined);
     request.onerror = () => reject(request.error || new Error('PDF açılamadı.'));
   });
+  if (fromIdb) return fromIdb;
+
+  // Recover raw PDF copy from the app's local pdfs/ folder if IndexedDB was cleared.
+  if (databaseName === DATABASE && isTauriNative()) {
+    const diskBytes = await readNativePdfCopy(id);
+    if (diskBytes && diskBytes.byteLength > 0) {
+      const digest = await crypto.subtle.digest('SHA-256', diskBytes);
+      const contentHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      const recovered: LocalPdf = {
+        id,
+        name: `${id}.pdf`,
+        size: diskBytes.byteLength,
+        addedAt: Date.now(),
+        contentHash,
+        bytes: diskBytes,
+      };
+      try {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put(recovered);
+      } catch {
+        // Still return recovered bytes even if IndexedDB cache cannot be populated.
+      }
+      return recovered;
+    }
+  }
+  return undefined;
 }
 
 export async function deleteLocalPdf(id: string): Promise<void> {
@@ -86,6 +185,7 @@ export async function deleteLocalPdf(id: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('PDF silinemedi.'));
   });
+  await deleteNativePdfCopy(id);
 }
 
 function previewPrefix(pdfId: string, contentHash: string) { return `${pdfId}:${contentHash}:`; }

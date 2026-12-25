@@ -4781,29 +4781,118 @@ html[data-ivory-personal] .personal-theme-segment > button:last-child {
   gap: 8px;
 }
 
+.lan-sync-pair-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--accent-border);
+  border-top: 2px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.lan-sync-pair-prompt-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-primary);
+  font-size: 13px;
+}
+
+.personal-dialog .lan-sync-pair-prompt-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.lan-sync-code-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.lan-sync-pair-prompt-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lan-sync-name-edit {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  max-width: 240px;
+}
+
+.personal-dialog .lan-sync-device-name-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.personal-dialog .lan-sync-device-name-btn:hover .lan-sync-device-name {
+  color: var(--accent-primary);
+}
+
+.lan-sync-peer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lan-sync-peer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .personal-dialog .lan-sync-peer-row {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 11px 13px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-card);
   color: var(--text-primary);
   text-align: left;
+}
+
+.personal-dialog .lan-sync-peer-row.is-paired {
+  border-color: var(--good-border);
+}
+
+.personal-dialog .lan-sync-peer-btn {
   cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 
-.personal-dialog .lan-sync-peer-row:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--bg-hover);
+.personal-dialog .lan-sync-peer-btn:hover:not(:disabled) {
+  background: var(--accent-button);
+  border-color: var(--accent-button);
+  color: var(--on-accent);
 }
 
-.personal-dialog .lan-sync-peer-row:disabled {
-  opacity: 0.6;
+.personal-dialog .lan-sync-peer-btn.is-paired {
+  border-color: var(--good-border);
+  color: var(--good);
+}
+
+.personal-dialog .lan-sync-peer-btn:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
 

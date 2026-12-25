@@ -1191,7 +1191,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       const nextZoom = Math.min(1, Math.max(0.08, Math.min((root.clientHeight - 80) / height, (root.clientWidth - 48) / width)));
       applyViewportTransform({ x: (root.clientWidth - width * nextZoom) / 2 - descriptorX * nextZoom, y: 28 - descriptorY * nextZoom }, nextZoom);
       publishViewport();
-      const renderScale = Math.min(1.75, (window.devicePixelRatio || 1) * nextZoom);
+      const renderScale = Math.min(3.5, Math.max(1.5, (window.devicePixelRatio || 1) * nextZoom));
       getPdfRuntime().setView(metadata, 1, renderScale, pdfPageLayout === 'spread');
       await getPdfRuntime().request(metadata, 1, renderScale);
       if (!aliveRef.current || latestNoteRef.current.id !== importingNoteId) return;
@@ -1881,7 +1881,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         const pdf = note.localPdfs?.find(item => item.id === page.pdfAssetId);
         const existing = images.get(page.id);
         const hasOpenBitmap = !!existing && typeof (existing as ImageBitmap).width === 'number' && (existing as ImageBitmap).width > 0 && (existing as ImageBitmap).height > 0;
-        if (pdf && page.pdfPageNumber && !hasOpenBitmap) await renderPdfPage(pdf, page.pdfPageNumber, Math.min(1.8, (window.devicePixelRatio || 1) * v.zoom));
+        if (pdf && page.pdfPageNumber && !hasOpenBitmap) await renderPdfPage(pdf, page.pdfPageNumber, Math.min(3.5, (window.devicePixelRatio || 1) * v.zoom));
       }
       const runtime = getPdfRuntime();
       for (const key of images.keys()) if (key.startsWith('pdf:') || key.startsWith('pdf-preview:')) images.delete(key);
@@ -2154,10 +2154,11 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const selected = note.localPdfs?.find(pdf => pdf.id === activePdf);
     const runtime = getPdfRuntime();
     if (selected) {
-      // Render uncached pages quickly, then refine after navigation settles.
-      const maxRenderScale = pdfStudyMode ? 2.0 : 1.35;
-      const scale = Math.min(maxRenderScale, (window.devicePixelRatio || 1) * viewport.zoom);
-      const previewScale = Math.min(scale, 0.62);
+      // Render at native/raw quality up to safe backing-store limits (pdfClient clamps per platform).
+      const maxRenderScale = pdfStudyMode ? 4.0 : 3.0;
+      const dpr = window.devicePixelRatio || 1;
+      const scale = Math.max(pdfStudyMode ? Math.min(2.0, dpr * 1.5) : 1.0, Math.min(maxRenderScale, dpr * viewport.zoom));
+      const previewScale = Math.min(scale, 0.85);
       const hasRightSpread = pdfStudyMode && pdfPageLayout === 'spread' && activePdfPage < selected.pageCount;
       const requestSpreadView = (targetScale: number) => {
         runtime.setView(selected, activePdfPage, targetScale, pdfPageLayout === 'spread');
@@ -2170,7 +2171,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       const hasFullBitmap = hasLeftBitmap && hasRightBitmap;
       if (!hasFullBitmap) {
         requestSpreadView(previewScale);
-        const timer = setTimeout(() => requestSpreadView(scale), 180);
+        const timer = setTimeout(() => requestSpreadView(scale), 110);
         return () => clearTimeout(timer);
       }
       requestSpreadView(scale);

@@ -1,6 +1,6 @@
 [package]
 name = "ivory-personal"
-version = "0.3.4"
+version = "0.3.5"
 description = "Personal offline Ivory workspace"
 authors = ["pelops"]
 edition = "2021"
@@ -23,6 +23,7 @@ serde_json = "1"
 ivory-core = { path = "../crates/ivory-core" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
 sha2 = "0.10"
+socket2 = "0.6"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"

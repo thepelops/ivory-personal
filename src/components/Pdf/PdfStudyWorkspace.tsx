@@ -34,7 +34,7 @@ import type { Viewport } from '../Canvas/canvasScene';
 import { InfiniteCanvas, type CanvasHandle } from '../Canvas/InfiniteCanvas';
 import { PdfSinglePageIcon, PdfSpreadPagesIcon } from '../Canvas/CanvasNibIcons';
 import { PdfRenderClient } from '../Canvas/pdfClient';
-import { deleteLocalPdf, prepareLocalPdf, readLocalPdfPreview, saveLocalPdf } from '../Canvas/pdfStore';
+import { deleteLocalPdf, ensureLocalPdfDiskCopy, prepareLocalPdf, readLocalPdfPreview, saveLocalPdf } from '../Canvas/pdfStore';
 import { AMBIENT_TRACKS, focusAudio, isRecordedAmbient, type RecordedAmbient } from '../../utils/focusAudio';
 import { recordStudyMinutes, setRecordStudyTime, useStudyStats } from '../../utils/studyStats';
 import { soundEngine } from '../../utils/soundEngine';
@@ -353,6 +353,13 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
   useEffect(() => {
     if (!isReadingMode) setChromeHidden(false);
   }, [isReadingMode, note.id]);
+
+  // Ensure a raw PDF copy exists inside the app's local pdfs/ folder for existing notes
+  const primaryPdfId = note.localPdfs?.[0]?.id;
+  useEffect(() => {
+    if (!primaryPdfId) return;
+    void ensureLocalPdfDiskCopy(primaryPdfId);
+  }, [primaryPdfId]);
 
   const setPdfMode = (next: 'reading' | 'study') => {
     if (next === pdfMode) return;

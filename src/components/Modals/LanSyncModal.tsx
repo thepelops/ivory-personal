@@ -12,16 +12,24 @@ import {
   ChevronDown,
   ChevronRight,
   SlidersHorizontal,
+  Link2,
+  Unlink,
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import type { Note } from '../../types/note';
 import type { PaymentEntry, PaymentPlan } from '../../types/payment';
 import {
+  computeShortCodeLocal,
   createLanSyncBundle,
+  getDefaultLanDeviceName,
   parseAndMergeLanSyncBundle,
   parseManualLanAddress,
+  type IncomingPairRequest,
   type LanLogoAssetData,
   type LanPeer,
   type LocalLanInfo,
+  type TrustedLanPeer,
 } from '../../personal/workspace/lanSync';
 import { isNative } from '../../personal/workspace/directory';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
@@ -35,10 +43,19 @@ export interface LanSyncModalProps {
   paymentEntries?: PaymentEntry[];
   readLogoAssetBase64?: (assetPath: string) => Promise<string | null>;
   peers?: LanPeer[];
+  trustedPeers?: TrustedLanPeer[];
+  incomingPairRequest?: IncomingPairRequest | null;
+  pendingPairDeviceIds?: string[];
+  deviceName?: string;
+  onRenameDevice?: (name: string) => void;
   autoSync?: boolean;
   onToggleAutoSync?: (value: boolean) => void;
   lastSyncNotice?: string;
+  lastSyncError?: string;
   onSyncPeerNow?: (peer: LanPeer) => Promise<{ added: number; updated: number }>;
+  onRequestPair?: (peer: LanPeer) => Promise<void>;
+  onRespondPair?: (accept: boolean) => Promise<void>;
+  onUnpairPeer?: (deviceId: string) => void;
   onApplyMergedNotes: (notes: Note[]) => void;
   onApplyMergedWorkspace?: (payload: {
     notes: Note[];
@@ -66,10 +83,19 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
   paymentEntries = [],
   readLogoAssetBase64,
   peers = [],
+  trustedPeers = [],
+  incomingPairRequest = null,
+  pendingPairDeviceIds = [],
+  deviceName: propDeviceName,
+  onRenameDevice,
   autoSync = false,
   onToggleAutoSync,
   lastSyncNotice,
+  lastSyncError,
   onSyncPeerNow,
+  onRequestPair,
+  onRespondPair,
+  onUnpairPeer,
   onApplyMergedNotes,
   onApplyMergedWorkspace,
   localLanInfo,
@@ -80,15 +106,14 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState(() => !nativeAvailable);
   const [codeTab, setCodeTab] = useState<'send' | 'receive'>('send');
   const [pin, setPin] = useState(() => String(Math.floor(100000 + Math.random() * 900000)));
-  const [deviceName, setDeviceName] = useState(() =>
-    typeof navigator !== 'undefined' && /Mobi|Android/i.test(navigator.userAgent)
-      ? 'Ivory Android'
-      : 'Ivory Masaüstü'
-  );
+  const [localDeviceName, setLocalDeviceName] = useState(() => propDeviceName || getDefaultLanDeviceName());
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(() => propDeviceName || localDeviceName);
   const [syncToken, setSyncToken] = useState('');
   const [syncAddress, setSyncAddress] = useState('');
   const [copied, setCopied] = useState(false);
   const [copiedLocalAddr, setCopiedLocalAddr] = useState(false);
+  const [copiedFirewall, setCopiedFirewall] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rescanning, setRescanning] = useState(false);
   const [manualAddress, setManualAddress] = useState('');
@@ -112,8 +137,23 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
   if (!isOpen) return null;
 
+  const activeDeviceName = propDeviceName || localDeviceName;
+  const trustedById = new Set(trustedPeers.map(t => t.deviceId));
+  const selfShortCode =
+    localLanInfo?.shortCode ||
+    (localLanInfo?.deviceId ? computeShortCodeLocal(localLanInfo.deviceId) : '------');
+  const firewallCmd = `sudo firewall-cmd --permanent --add-port=${localLanInfo?.port || 53318}/tcp --add-port=53318/udp && sudo firewall-cmd --reload`;
+
   const formatErr = (err: unknown, fallback: string) =>
     err instanceof Error ? err.message : typeof err === 'string' && err.trim() ? err : fallback;
+
+  const handleSaveName = () => {
+    const clean = nameDraft.trim() || getDefaultLanDeviceName();
+    setLocalDeviceName(clean);
+    setNameDraft(clean);
+    setEditingName(false);
+    onRenameDevice?.(clean);
+  };
 
   const handleGenerate = async () => {
     try {
@@ -133,7 +173,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
           }
         }
       }
-      const bundle = await createLanSyncBundle(notes, deviceName, pin, {
+      const bundle = await createLanSyncBundle(notes, activeDeviceName, pin, {
         paymentPlans,
         paymentEntries,
         logoAssets: Object.keys(logoAssets).length > 0 ? logoAssets : undefined,
@@ -180,6 +220,17 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
     }
   };
 
+  const handleCopyFirewallCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(firewallCmd);
+      setCopiedFirewall(true);
+      soundEngine.playActionChime('low');
+      setTimeout(() => setCopiedFirewall(false), 2000);
+    } catch {
+      setErrorMessage('Komut panoya kopyalanamadı.');
+    }
+  };
+
   const handleRescan = async () => {
     if (!onRescanPeers || rescanning) return;
     try {
@@ -190,12 +241,28 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
     } catch (err) {
       setErrorMessage(formatErr(err, 'Ağ taraması başlatılamadı.'));
     } finally {
-      setTimeout(() => setRescanning(false), 600);
+      setTimeout(() => setRescanning(false), 700);
     }
   };
 
-  const handlePeerSync = async (peer: LanPeer) => {
-    if (!onSyncPeerNow || busy) return;
+  const handlePeerAction = async (peer: LanPeer) => {
+    if (busy) return;
+    const isPaired = Boolean(peer.paired || trustedById.has(peer.deviceId));
+    if (!isPaired && onRequestPair) {
+      try {
+        setErrorMessage(null);
+        setResultMessage(null);
+        setBusy(true);
+        await onRequestPair(peer);
+        soundEngine.playActionChime('high');
+      } catch (err) {
+        setErrorMessage(formatErr(err, 'Eşleme isteği gönderilemedi.'));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!onSyncPeerNow) return;
     try {
       setErrorMessage(null);
       setResultMessage(null);
@@ -218,7 +285,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
     if (!onConnectManualIp || busy) return;
     const parsed = parseManualLanAddress(manualAddress);
     if (!parsed) {
-      setErrorMessage('Geçerli bir IP:Port adresi girin (örn: 192.168.1.42:54321).');
+      setErrorMessage('Geçerli bir IP:Port adresi girin (örn: 192.168.1.42:53318).');
       return;
     }
     try {
@@ -227,9 +294,11 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       setBusy(true);
       const r = await onConnectManualIp(parsed.normalized);
       soundEngine.playTaskComplete();
-      setResultMessage(
-        `[${formatTimestamp()}] ${parsed.normalized} ile eşitlendi: ${r.added} yeni not, ${r.updated} güncelleme.`
-      );
+      if (r.added > 0 || r.updated > 0) {
+        setResultMessage(
+          `[${formatTimestamp()}] ${parsed.normalized} ile eşitlendi: ${r.added} yeni not, ${r.updated} güncelleme.`
+        );
+      }
     } catch (err) {
       setErrorMessage(formatErr(err, 'Manuel IP eşitlemesi başarısız.'));
     } finally {
@@ -296,10 +365,12 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       ? `${localLanInfo.ip}:${localLanInfo.port}`
       : localLanInfo?.ip || '';
 
+  const shownError = errorMessage || lastSyncError || localLanInfo?.discoveryError || null;
+
   return (
     <PersonalDialog
       title="Cihazları Eşitle"
-      subtitle="Aynı Wi-Fi’daki cihazlarınla tek dokunuşla eşitle."
+      subtitle="Aynı Wi-Fi’daki cihazlarını eşle ve şifreli olarak eşitle."
       ariaLabel="Cihazları Eşitle"
       icon={<Wifi size={17} />}
       size="sm"
@@ -307,9 +378,41 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       onClose={onClose}
     >
       <div className="lan-sync-body">
-        {errorMessage && (
+        {incomingPairRequest && onRespondPair && (
+          <div className="lan-sync-pair-prompt" role="alertdialog" aria-label="Eşleme isteği">
+            <div className="lan-sync-pair-prompt-head">
+              <ShieldCheck size={16} />
+              <strong>Eşleme İsteği</strong>
+            </div>
+            <p className="lan-sync-pair-prompt-desc">
+              <strong>{incomingPairRequest.deviceName}</strong> ({incomingPairRequest.ip}) bu cihazla eşleşmek istiyor.
+              Doğrulama kodu: <span className="lan-sync-code-pill tabular-nums">{incomingPairRequest.shortCode}</span>
+            </p>
+            <div className="lan-sync-pair-prompt-actions">
+              <button
+                type="button"
+                className="lan-sync-btn-primary"
+                onClick={() => void onRespondPair(true)}
+              >
+                <Check size={14} />
+                <span>Onayla ve Eşle</span>
+              </button>
+              <button
+                type="button"
+                className="lan-sync-btn-secondary"
+                onClick={() => void onRespondPair(false)}
+              >
+                <X size={14} />
+                <span>Reddet</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {shownError && (
           <div className="personal-alert is-error lan-sync-alert" role="alert">
-            <span>{errorMessage}</span>
+            <AlertCircle size={14} style={{ flexShrink: 0 }} />
+            <span>{shownError}</span>
           </div>
         )}
 
@@ -330,14 +433,49 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
             <section className="lan-sync-self-card" aria-label="Bu cihaz">
               <div className="lan-sync-self-top">
                 <div className="lan-sync-self-meta">
-                  <span className="lan-sync-eyebrow">BU CİHAZ</span>
-                  <strong className="lan-sync-device-name">{deviceName}</strong>
+                  <span className="lan-sync-eyebrow">BU CİHAZ · KOD: {selfShortCode}</span>
+                  {editingName ? (
+                    <div className="lan-sync-name-edit">
+                      <input
+                        type="text"
+                        value={nameDraft}
+                        maxLength={48}
+                        autoFocus
+                        aria-label="Cihaz adı"
+                        onChange={e => setNameDraft(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') handleSaveName();
+                          if (e.key === 'Escape') setEditingName(false);
+                        }}
+                        className="lan-sync-input"
+                      />
+                      <button type="button" className="lan-sync-btn-secondary" onClick={handleSaveName}>
+                        Kaydet
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="lan-sync-device-name-btn"
+                      title="Cihaz adını değiştir"
+                      onClick={() => {
+                        setNameDraft(activeDeviceName);
+                        setEditingName(true);
+                      }}
+                    >
+                      <strong className="lan-sync-device-name">{activeDeviceName}</strong>
+                    </button>
+                  )}
                   <span
                     className={`lan-sync-status-badge${localLanInfo?.active ? ' is-online' : ''}`}
                   >
                     <span className="lan-sync-status-dot" aria-hidden="true" />
                     <span>
-                      {localLanInfo?.active ? 'Çevrimiçi · Aynı Wi-Fi' : 'Bağlantı bekleniyor'}
+                      {localLanInfo?.active
+                        ? localLanInfo.scanning
+                          ? 'Çevrimiçi · Alt ağ taranıyor…'
+                          : `Çevrimiçi · Port ${localLanInfo.port ?? 53318}`
+                        : 'Bağlantı bekleniyor'}
                     </span>
                   </span>
                 </div>
@@ -349,8 +487,8 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                     onClick={handleRescan}
                     className="lan-sync-scan-btn"
                   >
-                    <RefreshCw size={13} className={rescanning ? 'lan-sync-spin' : ''} />
-                    <span>{rescanning ? 'Taranıyor…' : 'Cihazları Tara'}</span>
+                    <RefreshCw size={13} className={rescanning || localLanInfo?.scanning ? 'lan-sync-spin' : ''} />
+                    <span>{rescanning || localLanInfo?.scanning ? 'Taranıyor…' : 'Tara'}</span>
                   </button>
                 )}
               </div>
@@ -359,7 +497,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                 <div className="lan-sync-autosync-copy">
                   <span className="lan-sync-autosync-title">Otomatik eşitle</span>
                   <p className="lan-sync-autosync-desc">
-                    Aynı ağdaki cihazlarınla kendiliğinden eşitler
+                    Eşlenmiş cihazlarınla değişiklik oldukça şifreli eşitler
                   </p>
                 </div>
                 <button
@@ -390,43 +528,73 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
               {peers.length === 0 ? (
                 <div className="lan-sync-empty">
                   <p className="lan-sync-empty-title">
-                    {rescanning ? 'Yakındaki cihazlar taranıyor…' : 'Yakında cihaz bulunamadı'}
+                    {rescanning || localLanInfo?.scanning ? 'Yakındaki cihazlar taranıyor…' : 'Yakında cihaz bulunamadı'}
                   </p>
                   <p className="lan-sync-empty-desc">
-                    Aynı Wi-Fi&apos;daki diğer cihazda Ivory&apos;yi açtığında burada listelenir.
+                    Diğer cihazda <strong>Cihazları Eşitle</strong> penceresini (veya <strong>Otomatik eşitle</strong>&apos;yi) açın. Linux&apos;ta güvenlik duvarı 53318 portunu kapatıyor olabilir.
                   </p>
                 </div>
               ) : (
                 <div className="lan-sync-peer-list">
                   {peers.map(peer => {
-                    const isMobilePeer = /android|mobile|telefon/i.test(peer.deviceName);
+                    const isMobilePeer = peer.platform === 'android' || peer.platform === 'ios' || /android|mobile|telefon/i.test(peer.deviceName);
+                    const isPaired = Boolean(peer.paired || trustedById.has(peer.deviceId));
+                    const isPending = pendingPairDeviceIds.includes(peer.deviceId);
                     const isSyncing = syncingPeerId === peer.deviceId;
                     return (
-                      <button
-                        key={peer.deviceId}
-                        type="button"
-                        disabled={busy || !onSyncPeerNow}
-                        onClick={() => void handlePeerSync(peer)}
-                        className="lan-sync-peer-row"
-                      >
+                      <div key={peer.deviceId} className={`lan-sync-peer-row${isPaired ? ' is-paired' : ''}`}>
                         <div className="lan-sync-peer-main">
                           <span className="lan-sync-peer-icon" aria-hidden="true">
                             {isMobilePeer ? (
-                              <Smartphone size={14} strokeWidth={1.8} />
+                              <Smartphone size={15} strokeWidth={1.8} />
                             ) : (
-                              <Monitor size={14} strokeWidth={1.8} />
+                              <Monitor size={15} strokeWidth={1.8} />
                             )}
                           </span>
-                          <span className="lan-sync-peer-name">{peer.deviceName}</span>
-                          <span className="lan-sync-peer-addr tabular-nums">
-                            {peer.ip}:{peer.port}
-                          </span>
+                          <div className="lan-sync-peer-copy">
+                            <span className="lan-sync-peer-name">{peer.deviceName}</span>
+                            <span className="lan-sync-peer-addr tabular-nums">
+                              {peer.ip}:{peer.port}
+                              {peer.shortCode ? ` · ${peer.shortCode}` : ''}
+                              {isPaired ? ' · Eşlendi' : ''}
+                            </span>
+                          </div>
                         </div>
-                        <span className="lan-sync-peer-btn">
-                          <RefreshCw size={12} className={isSyncing ? 'lan-sync-spin' : ''} />
-                          <span>{isSyncing ? 'Eşitleniyor…' : 'Eşitle'}</span>
-                        </span>
-                      </button>
+                        <div className="lan-sync-peer-actions">
+                          {isPaired && onUnpairPeer && (
+                            <button
+                              type="button"
+                              className="lan-sync-btn-icon"
+                              title="Eşlemeyi kaldır"
+                              aria-label="Eşlemeyi kaldır"
+                              onClick={() => onUnpairPeer(peer.deviceId)}
+                            >
+                              <Unlink size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy || isPending}
+                            onClick={() => void handlePeerAction(peer)}
+                            className={`lan-sync-peer-btn${isPaired ? ' is-paired' : ''}`}
+                          >
+                            {isPaired ? (
+                              <RefreshCw size={12} className={isSyncing ? 'lan-sync-spin' : ''} />
+                            ) : (
+                              <Link2 size={12} />
+                            )}
+                            <span>
+                              {isPending
+                                ? 'Onay Bekleniyor…'
+                                : isPaired
+                                  ? isSyncing
+                                    ? 'Eşitleniyor…'
+                                    : 'Eşitle'
+                                  : 'Eşle'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -471,14 +639,33 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
                 </div>
               )}
 
+              {nativeAvailable && (
+                <div className="lan-sync-block">
+                  <span className="lan-sync-field-label">Linux / Fedora Güvenlik Duvarı İzni (Tek Sefer)</span>
+                  <div className="lan-sync-inline-row">
+                    <code className="lan-sync-input is-mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+                      {firewallCmd}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyFirewallCmd()}
+                      className="lan-sync-btn-secondary"
+                      title="Komutu kopyala"
+                    >
+                      {copiedFirewall ? <Check size={12} /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {nativeAvailable && onConnectManualIp && (
                 <div className="lan-sync-block">
-                  <span className="lan-sync-field-label">Manuel IP ile Bağlan</span>
+                  <span className="lan-sync-field-label">Manuel IP ile Eşle / Eşitle</span>
                   <div className="lan-sync-inline-row">
                     <input
                       type="text"
                       aria-label="Manuel IP ve Port"
-                      placeholder="192.168.1.42:54321"
+                      placeholder="192.168.1.42:53318"
                       value={manualAddress}
                       onChange={e => setManualAddress(e.target.value)}
                       onKeyDown={e => {
@@ -531,16 +718,6 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
                 {codeTab === 'send' ? (
                   <div className="lan-sync-form">
-                    <label className="lan-sync-field">
-                      <span className="lan-sync-field-label">Cihaz Adı</span>
-                      <input
-                        type="text"
-                        value={deviceName}
-                        onChange={e => setDeviceName(e.target.value)}
-                        className="lan-sync-input"
-                      />
-                    </label>
-
                     <div className="lan-sync-field">
                       <span className="lan-sync-field-label">Güvenlik PIN Kodu (6 Hane)</span>
                       <div className="lan-sync-inline-row is-fixed">

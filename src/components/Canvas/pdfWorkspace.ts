@@ -9,8 +9,9 @@ type Job = { id: string; key: string; pdf: Pdf; page: number; scale: number; pri
 const keyOf = (id: string, page: number) => `pdf:${id}:${page}`;
 const FULL_RADIUS = 2;
 const FULL_CACHE_PAGES = FULL_RADIUS * 2 + 1;
-const FULL_CACHE_BYTES = 32 * 1024 * 1024;
-const PREVIEW_SCALE = 0.24;
+const IS_COMPACT_DEVICE = typeof navigator !== 'undefined' && /Mobi|Android|iPad/i.test(navigator.userAgent);
+const FULL_CACHE_BYTES = IS_COMPACT_DEVICE ? 64 * 1024 * 1024 : 192 * 1024 * 1024;
+const PREVIEW_SCALE = 0.35;
 const PREVIEW_MEMORY_PAGES = 9;
 const INTERACTION_COOLDOWN_MS = 400;
 const PREFETCH_YIELD_MS = 60;
