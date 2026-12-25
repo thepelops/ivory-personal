@@ -35,16 +35,36 @@ import { InfiniteCanvas, type CanvasHandle } from '../Canvas/InfiniteCanvas';
 import { PdfSinglePageIcon, PdfSpreadPagesIcon } from '../Canvas/CanvasNibIcons';
 import { PdfRenderClient } from '../Canvas/pdfClient';
 import { PDF_LARGE_DOC_PAGES, PDF_QUALITY_CHANGED_EVENT, PDF_QUALITY_OPTIONS, readPdfQualityPreference, writePdfQualityPreference, type PdfQualityMode } from '../Canvas/pdfQuality';
-import { deleteLocalPdf, ensureLocalPdfDiskCopy, prepareLocalPdf, readLocalPdfPreview, saveLocalPdf } from '../Canvas/pdfStore';
+import {
+  deleteLocalPdf,
+  ensureLocalPdfDiskCopy,
+  pickNativePdfFiles,
+  prepareLocalPdf,
+  promptPdfOverwritePath,
+  readLocalPdf,
+  readLocalPdfPreview,
+  saveLocalPdf,
+  writeAnnotatedPdfBytes,
+  type PreparedLocalPdfWithPath,
+} from '../Canvas/pdfStore';
+import { exportAnnotatedPdfBytes } from '../Canvas/pdfExport';
 import { AMBIENT_TRACKS, focusAudio, isRecordedAmbient, type RecordedAmbient } from '../../utils/focusAudio';
 import { recordStudyMinutes, setRecordStudyTime, useStudyStats } from '../../utils/studyStats';
 import { soundEngine } from '../../utils/soundEngine';
 import './pdf-study.css';
 
+export interface PdfSaveOutcome {
+  wroteSource: boolean;
+  sourcePath?: string;
+  annotationCount: number;
+  message: string;
+}
+
 export interface PdfStudyWorkspaceProps {
   note: Note;
   onClose: () => void;
   onUpdateNote: (id: string, changes: Partial<Note>) => void;
+  saveHandleRef?: React.MutableRefObject<(() => Promise<PdfSaveOutcome>) | null>;
   returnLabel?: string;
   topbarLeftSlot?: HTMLElement | null;
   topbarRightSlot?: HTMLElement | null;
@@ -141,11 +161,12 @@ function playPomodoroCompletionChime() {
  * Prepares, hashes, stores a PDF in local IndexedDB, reads page dimensions via PdfRenderClient,
  * and returns ready-to-save metadata for a `kind: 'pdf'` Note record.
  */
-export async function importPdfFileToStore(file: File): Promise<{
+export async function importPreparedPdfToStore(
+  prepared: PreparedLocalPdfWithPath,
+): Promise<{
   title: string;
   localPdf: LocalPdfMeta;
 }> {
-  const prepared = await prepareLocalPdf(file);
   const local = await saveLocalPdf(prepared);
   const client = new PdfRenderClient(local.id);
   try {
@@ -155,7 +176,7 @@ export async function importPdfFileToStore(file: File): Promise<{
       throw new Error('PDF sayfa ölçüleri okunamadı.');
     }
     const scale = 1.2;
-    const title = file.name.replace(/\.pdf$/i, '').trim() || file.name;
+    const title = prepared.name.replace(/\.pdf$/i, '').trim() || prepared.name;
     return {
       title,
       localPdf: {
@@ -170,6 +191,7 @@ export async function importPdfFileToStore(file: File): Promise<{
         scale,
         x: 0,
         y: 0,
+        ...(prepared.sourcePath ? { sourcePath: prepared.sourcePath } : {}),
       },
     };
   } catch (error) {
@@ -186,6 +208,14 @@ export async function importPdfFileToStore(file: File): Promise<{
   } finally {
     client.close();
   }
+}
+
+export async function importPdfFileToStore(file: File): Promise<{
+  title: string;
+  localPdf: LocalPdfMeta;
+}> {
+  const prepared = await prepareLocalPdf(file);
+  return importPreparedPdfToStore(prepared);
 }
 
 function formatClock(totalSeconds: number): string {
@@ -282,6 +312,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
   note,
   onClose,
   onUpdateNote,
+  saveHandleRef,
   returnLabel = "PDF'ler",
   topbarLeftSlot = null,
   topbarRightSlot = null,
@@ -812,6 +843,114 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
     [note.id, onUpdateNote],
   );
 
+  const noteRef = useRef(note);
+  noteRef.current = note;
+
+  useEffect(() => {
+    if (!saveHandleRef) return;
+    saveHandleRef.current = async (): Promise<PdfSaveOutcome> => {
+      canvasRef.current?.finish();
+      if (elementsSaveTimerRef.current) {
+        clearTimeout(elementsSaveTimerRef.current);
+        elementsSaveTimerRef.current = null;
+      }
+      const pending = pendingElementsRef.current;
+      pendingElementsRef.current = null;
+      const activeNote = noteRef.current;
+      const latestElements = pending && pending.noteId === activeNote.id
+        ? pending.elements
+        : activeNote.canvasElements || [];
+
+      if (pending) {
+        onUpdateNoteRef.current(pending.noteId, { canvasElements: pending.elements });
+      }
+
+      const pdfMeta = activeNote.localPdfs?.[0];
+      if (!pdfMeta) {
+        return {
+          wroteSource: false,
+          annotationCount: 0,
+          message: 'Çalışma alanı kaydedildi',
+        };
+      }
+
+      const baseLocal = await readLocalPdf(pdfMeta.id, undefined, pdfMeta.sourcePath);
+      if (!baseLocal || !baseLocal.bytes.byteLength) {
+        throw new Error('PDF verisi bulunamadı; yalnızca çalışma alanı kaydedildi.');
+      }
+
+      const exported = await exportAnnotatedPdfBytes({
+        baseBytes: baseLocal.bytes,
+        pdf: pdfMeta,
+        elements: latestElements,
+      });
+
+      let targetPath = pdfMeta.sourcePath;
+      let cancelledPrompt = false;
+      if (!targetPath) {
+        const picked = await promptPdfOverwritePath(pdfMeta.name || activeNote.title || 'belge.pdf');
+        if (picked) {
+          targetPath = picked;
+        } else {
+          cancelledPrompt = true;
+        }
+      }
+
+      const written = await writeAnnotatedPdfBytes({
+        id: pdfMeta.id,
+        name: pdfMeta.name,
+        sourcePath: targetPath,
+        bytes: exported.bytes,
+      });
+
+      const resolvedPath = written.sourcePath ?? targetPath;
+      const metaChanged =
+        (resolvedPath && resolvedPath !== pdfMeta.sourcePath) ||
+        written.exportedHash !== pdfMeta.exportedHash;
+      if (metaChanged) {
+        const nextPdfs = (activeNote.localPdfs || []).map((item, idx) =>
+          idx === 0
+            ? {
+                ...item,
+                ...(resolvedPath ? { sourcePath: resolvedPath } : {}),
+                exportedHash: written.exportedHash,
+              }
+            : item,
+        );
+        onUpdateNoteRef.current(activeNote.id, { localPdfs: nextPdfs });
+      }
+
+      if (written.wroteSource) {
+        return {
+          wroteSource: true,
+          sourcePath: resolvedPath,
+          annotationCount: exported.annotationCount,
+          message:
+            exported.annotationCount > 0
+              ? `PDF dosyasına kaydedildi (${exported.annotationCount} değişiklik)`
+              : 'PDF dosyası güncellendi',
+        };
+      }
+
+      if (cancelledPrompt) {
+        return {
+          wroteSource: false,
+          annotationCount: exported.annotationCount,
+          message: 'Çalışma alanına kaydedildi',
+        };
+      }
+
+      return {
+        wroteSource: false,
+        annotationCount: exported.annotationCount,
+        message: 'PDF ve çalışma alanı cihaza kaydedildi',
+      };
+    };
+    return () => {
+      saveHandleRef.current = null;
+    };
+  }, [saveHandleRef]);
+
   const handleAttachFallbackPdf = async (file?: File) => {
     if (!file || attaching) return;
     setAttaching(true);
@@ -829,6 +968,35 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
     } finally {
       setAttaching(false);
     }
+  };
+
+  const handlePickAttachFallbackPdf = () => {
+    if (attaching) return;
+    setAttachError('');
+    void pickNativePdfFiles(false)
+      .then(async nativeFiles => {
+        if (nativeFiles === null) {
+          attachInputRef.current?.click();
+          return;
+        }
+        const picked = nativeFiles[0];
+        if (!picked) return;
+        setAttaching(true);
+        try {
+          const imported = await importPreparedPdfToStore(picked);
+          onUpdateNote(note.id, {
+            title: note.title || imported.title,
+            localPdfs: [imported.localPdf],
+            pdfLastPage: 1,
+          });
+          setCurrentPage(1);
+        } finally {
+          setAttaching(false);
+        }
+      })
+      .catch(error => {
+        setAttachError(error instanceof Error ? error.message : 'PDF yüklenemedi.');
+      });
   };
 
   const sidebarPages = useMemo(
@@ -1445,7 +1613,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                 type="button"
                 className="pdf-upload-primary"
                 disabled={attaching}
-                onClick={() => attachInputRef.current?.click()}
+                onClick={handlePickAttachFallbackPdf}
               >
                 {attaching ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <FileUp className="w-4 h-4" aria-hidden="true" />}
                 <span>{attaching ? 'Yükleniyor…' : 'PDF Seç'}</span>

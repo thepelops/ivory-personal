@@ -5,7 +5,7 @@ import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { getFolderColor, IVORY_DRAG_ITEM_MIME } from '../../personal/folderColors';
 import { FolderPicker } from '../../personal/FolderPicker';
 import { ItemActionMenu } from '../../personal/ItemActionMenu';
-import { readLocalPdfPreview } from '../Canvas/pdfStore';
+import { pickNativePdfFiles, readLocalPdfPreview, type PreparedLocalPdfWithPath } from '../Canvas/pdfStore';
 import './pdf-study.css';
 
 export interface PdfLibraryProps {
@@ -13,6 +13,7 @@ export interface PdfLibraryProps {
   folders?: Folder[];
   defaultFolderId?: string | null;
   onUploadPdf: (file: File, pdfMode?: 'reading' | 'study', folderId?: string | null) => Promise<void> | void;
+  onUploadPreparedPdf?: (prepared: PreparedLocalPdfWithPath, pdfMode?: 'reading' | 'study', folderId?: string | null) => Promise<void> | void;
   onOpenPdf: (id: string) => void;
   onUpdatePdf?: (id: string, changes: Partial<Note>) => void;
   onManageLinks?: (note: Note) => void;
@@ -75,6 +76,7 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
   folders = [],
   defaultFolderId = null,
   onUploadPdf,
+  onUploadPreparedPdf,
   onOpenPdf,
   onUpdatePdf,
   onManageLinks,
@@ -86,7 +88,7 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [uploadingLocal, setUploadingLocal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [pendingPdfFiles, setPendingPdfFiles] = useState<File[] | null>(null);
+  const [pendingPdfFiles, setPendingPdfFiles] = useState<(File | PreparedLocalPdfWithPath)[] | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(defaultFolderId);
 
   const isBusy = busy || uploadingLocal;
@@ -121,8 +123,15 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
     setErrorMessage('');
     setUploadingLocal(true);
     try {
-      for (const file of filesToUpload) {
-        await onUploadPdf(file, mode, targetFolder);
+      for (const item of filesToUpload) {
+        if (item instanceof File) {
+          await onUploadPdf(item, mode, targetFolder);
+        } else if (onUploadPreparedPdf) {
+          await onUploadPreparedPdf(item, mode, targetFolder);
+        } else {
+          const fallbackFile = new File([item.bytes], item.name, { type: 'application/pdf' });
+          await onUploadPdf(fallbackFile, mode, targetFolder);
+        }
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'PDF yüklenemedi.');
@@ -133,6 +142,24 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
 
   const triggerPicker = () => {
     if (isBusy) return;
+    if (onUploadPreparedPdf) {
+      setErrorMessage('');
+      void pickNativePdfFiles(true)
+        .then(nativeFiles => {
+          if (nativeFiles === null) {
+            fileInputRef.current?.click();
+            return;
+          }
+          if (nativeFiles.length > 0) {
+            setSelectedFolderId(defaultFolderId);
+            setPendingPdfFiles(nativeFiles);
+          }
+        })
+        .catch(error => {
+          setErrorMessage(error instanceof Error ? error.message : 'PDF dosyası açılamadı.');
+        });
+      return;
+    }
     fileInputRef.current?.click();
   };
 

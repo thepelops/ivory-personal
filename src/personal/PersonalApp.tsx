@@ -332,7 +332,7 @@ export function PersonalApp() {
   const [createPrompt, setCreatePrompt] = useState<{ mode: 'document' | 'canvas'; title: string; folderId: string | null } | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string; title: string; paper: NonNullable<Note['notebookPaper']> } | null>(null);
-  const [folderPdfFiles, setFolderPdfFiles] = useState<{ files: File[]; folderId: string } | null>(null);
+  const [folderPdfFiles, setFolderPdfFiles] = useState<{ files: (File | { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string })[]; folderId: string } | null>(null);
   const folderPdfInputRef = useRef<HTMLInputElement>(null);
   const [unlocked, setUnlocked] = useState(new Map<string, { password: string; note: Note; revisionId: string }>());
   const [isDesktopWindow, setIsDesktopWindow] = useState(false);
@@ -399,9 +399,12 @@ export function PersonalApp() {
   const [windowPrefs, setWindowPrefs] = useState<{ startMaximized: boolean; alwaysOnTop: boolean }>({ startMaximized: false, alwaysOnTop: false });
   const [autoSaveMinutes, setAutoSaveMinutes] = useState<number>(5);
   const [saveToastState, setSaveToastState] = useState<'hidden' | 'saving' | 'saved' | 'error'>('hidden');
+  const [saveToastMessage, setSaveToastMessage] = useState<string>('');
+  const [manualSaveToastActive, setManualSaveToastActive] = useState(false);
   const hadActiveSaveRef = useRef(false);
   const manualSaveRequestedRef = useRef(false);
   const saveToastTimerRef = useRef<number | null>(null);
+  const pdfSaveHandleRef = useRef<(() => Promise<{ wroteSource: boolean; sourcePath?: string; annotationCount: number; message: string }>) | null>(null);
   const lastTitlebarDownRef = useRef<{ time: number; x: number; y: number } | null>(null);
   const titlebarDragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
@@ -940,36 +943,51 @@ export function PersonalApp() {
       window.clearTimeout(saveToastTimerRef.current);
       saveToastTimerRef.current = null;
     }
+    const pdfSaver = pdfSaveHandleRef.current;
+    setManualSaveToastActive(true);
     setSaveToastState('saving');
-    protect(
-      wsDrainRef.current()
-        .then(() => wsSyncRef.current())
-        .then(() => {
-          if (manualSaveRequestedRef.current) {
-            manualSaveRequestedRef.current = false;
-            hadActiveSaveRef.current = false;
-            setSaveToastState('saved');
-            saveToastTimerRef.current = window.setTimeout(() => {
-              setSaveToastState('hidden');
-              saveToastTimerRef.current = null;
-            }, 2000);
-          }
-        })
-        .catch(() => {
-          manualSaveRequestedRef.current = false;
-          setSaveToastState('error');
-        })
-    );
-  }, [protect]);
+    setSaveToastMessage(pdfSaver ? 'PDF ve çalışma alanı kaydediliyor…' : 'Kaydediliyor…');
+    flushEditor();
+    const runSave = async () => {
+      let message = 'Cihaza kaydedildi';
+      if (pdfSaver) {
+        const outcome = await pdfSaver();
+        message = outcome.message;
+      }
+      await wsDrainRef.current();
+      await wsSyncRef.current();
+      return message;
+    };
+    void runSave()
+      .then(message => {
+        manualSaveRequestedRef.current = false;
+        hadActiveSaveRef.current = false;
+        setSaveToastMessage(message);
+        setSaveToastState('saved');
+        saveToastTimerRef.current = window.setTimeout(() => {
+          setSaveToastState('hidden');
+          setManualSaveToastActive(false);
+          saveToastTimerRef.current = null;
+        }, 2600);
+      })
+      .catch(err => {
+        manualSaveRequestedRef.current = false;
+        const msg = err instanceof Error ? err.message : String(err);
+        setSaveToastMessage(msg || 'Kayıt başarısız');
+        setSaveToastState('error');
+        setError(msg || 'Kayıt başarısız');
+      });
+  }, [setError]);
   useEffect(() => {
     const isError = ws.status === 'Kayıt başarısız' || ws.hasFailedDraft;
-    if (saveToastTimerRef.current !== null) {
-      window.clearTimeout(saveToastTimerRef.current);
-      saveToastTimerRef.current = null;
-    }
     if (isError) {
+      if (saveToastTimerRef.current !== null) {
+        window.clearTimeout(saveToastTimerRef.current);
+        saveToastTimerRef.current = null;
+      }
       hadActiveSaveRef.current = true;
       manualSaveRequestedRef.current = false;
+      setSaveToastMessage('');
       setSaveToastState('error');
       return;
     }
@@ -977,23 +995,17 @@ export function PersonalApp() {
       if (ws.isSaving) {
         hadActiveSaveRef.current = true;
         setSaveToastState('saving');
-      } else if (ws.status === 'Cihaza kaydedildi') {
-        manualSaveRequestedRef.current = false;
-        hadActiveSaveRef.current = false;
-        setSaveToastState('saved');
-        saveToastTimerRef.current = window.setTimeout(() => {
-          setSaveToastState('hidden');
-          saveToastTimerRef.current = null;
-        }, 2000);
       }
       return;
     }
     // Recover cleanly when a previous error resolves
     if (hadActiveSaveRef.current && ws.status === 'Cihaza kaydedildi' && !ws.isSaving) {
       hadActiveSaveRef.current = false;
+      setSaveToastMessage('Cihaza kaydedildi');
       setSaveToastState('saved');
       saveToastTimerRef.current = window.setTimeout(() => {
         setSaveToastState('hidden');
+        setManualSaveToastActive(false);
         saveToastTimerRef.current = null;
       }, 2000);
     }
@@ -1387,6 +1399,33 @@ export function PersonalApp() {
       setBusy(false);
     }
   };
+  const handleUploadPreparedPdf = async (prepared: { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string }, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null) => {
+    setBusy(true);
+    try {
+      await ws.drain();
+      const { importPreparedPdfToStore } = await import('../components/Pdf/PdfStudyWorkspace');
+      const { title, localPdf } = await importPreparedPdfToStore(prepared);
+      const pdfNote: Note = {
+        ...makeNote('canvas', title, settings.defaultFont),
+        kind: 'pdf',
+        folderId: targetFolderId !== undefined ? targetFolderId : folderId,
+        localPdfs: [localPdf],
+        canvasElements: [],
+        pdfBookmarks: [],
+        pdfReadingFilter: 'none',
+        pdfMode,
+        pdfLastPage: 1,
+      };
+      await ws.save(pdfNote);
+      setActivePdfId(pdfNote.id);
+      setView('pdfs');
+    } catch (e) {
+      ws.setError((e as Error).message || 'PDF yüklenemedi.');
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  };
   const create = async (mode: Note['mode'] = 'document', title = '', content = '', targetFolderId?: string | null) => {
     setNavigating(true);
     try {
@@ -1669,7 +1708,24 @@ export function PersonalApp() {
   const isPdfOpen = view === 'pdfs' && !!currentPdf;
   const isNotebookOpen = view === 'notebooks' && !!currentBook;
   const isStudyMode = isPdfOpen || isNotebookOpen || isCanvasImmersive;
-  const showSaveToast = saveToastState !== 'hidden' && (saveToastState === 'error' || (!focused && !isStudyMode));
+  const showSaveToast = saveToastState !== 'hidden' && (saveToastState === 'error' || manualSaveToastActive || (!focused && !isStudyMode));
+  const topbarSaveButton = (
+    <button
+      type="button"
+      className={`personal-top-btn-save ${saveToastState === 'saving' ? 'is-saving' : saveToastState === 'saved' && manualSaveToastActive ? 'is-saved' : ''}`}
+      aria-label="Kaydet"
+      aria-busy={saveToastState === 'saving'}
+      disabled={saveToastState === 'saving'}
+      title="Kaydet (Ctrl+S)"
+      onClick={triggerManualSave}
+    >
+      {saveToastState === 'saving'
+        ? <span className="personal-save-spinner" aria-hidden="true" />
+        : saveToastState === 'saved' && manualSaveToastActive
+          ? <Check size={15} strokeWidth={2} />
+          : <Save size={15} strokeWidth={1.75} />}
+    </button>
+  );
   const isInternalVault = Boolean(ws.isInternalVault);
   const hasExternalFolder = Boolean(ws.engine.folderName && !isInternalVault);
   const storageShortLabel = isInternalVault ? 'Cihaz kasası aktif' : ws.engine.folderName || 'Yalnızca bu cihazda';
@@ -1698,8 +1754,10 @@ export function PersonalApp() {
             <div ref={setPdfTopbarRight} className="personal-topbar-ctx-right" />
             <span className="personal-top-divider" aria-hidden="true" />
             <div className="personal-top-actions">
-              <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
-                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+              <div className="personal-top-group" role="group" aria-label="Kayıt">
+                {topbarSaveButton}
+              </div>
+              <div className="personal-top-group personal-top-more-group" role="group" aria-label="Diğer araçlar">
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1727,9 +1785,11 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
-                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                {topbarSaveButton}
                 <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümü'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
+              </div>
+              <div className="personal-top-group personal-top-more-group" role="group" aria-label="Diğer araçlar">
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1763,9 +1823,11 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
-                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                {topbarSaveButton}
                 <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
-                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
+                <button type="button" className="personal-top-focus-btn personal-top-btn-focus" aria-label={focused ? 'Odak görünümünü kapat' : 'Odak görünümünü aç'} aria-pressed={focused} title={focused ? 'Odak görünümünü kapat' : 'Odak görünümü'} onClick={() => setFocused(!focused)}>{focused ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}</button>
+              </div>
+              <div className="personal-top-group personal-top-more-group" role="group" aria-label="Diğer araçlar">
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
               </div>
             </div>
@@ -1786,7 +1848,7 @@ export function PersonalApp() {
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve eşitleme">
-                <button type="button" className="personal-top-btn-save" aria-label="Şimdi kaydet" title="Kaydet (Ctrl+S)" onClick={triggerManualSave}><Save size={15} strokeWidth={1.75} /></button>
+                {topbarSaveButton}
                 <button type="button" className="personal-top-btn-lan" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
               </div>
               <span className="personal-top-divider" aria-hidden="true" />
@@ -1808,7 +1870,7 @@ export function PersonalApp() {
         <div className="personal-mobile-more-shade" onMouseDown={() => setMobileTopMenuOpen(false)} aria-hidden="true" />
         <div className="personal-mobile-more-menu" role="menu" aria-label="Diğer araçlar">
           <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); triggerManualSave(); }}>
-            <Save size={15} aria-hidden="true" /><span>Şimdi kaydet</span>
+            <Save size={15} aria-hidden="true" /><span>Kaydet</span>
           </button>
           {!isPdfOpen && (
             <>
@@ -2076,7 +2138,20 @@ export function PersonalApp() {
           onCreateNote={() => protect(create('document', '', '', activeFolder.id))}
           onCreateCanvas={() => protect(create('canvas', '', '', activeFolder.id))}
           onCreateNotebook={() => setFolderNotebookPrompt({ folderId: activeFolder.id, title: 'Yeni defter', paper: 'ruled' })}
-          onUploadPdf={() => folderPdfInputRef.current?.click()}
+          onUploadPdf={() => {
+            if (!folderId) return;
+            const targetFolder = folderId;
+            void import('../components/Canvas/pdfStore')
+              .then(({ pickNativePdfFiles }) => pickNativePdfFiles(true))
+              .then(nativeFiles => {
+                if (nativeFiles === null) {
+                  folderPdfInputRef.current?.click();
+                  return;
+                }
+                if (nativeFiles.length > 0) setFolderPdfFiles({ files: nativeFiles, folderId: targetFolder });
+              })
+              .catch(err => setError(err instanceof Error ? err.message : 'PDF dosyası açılamadı.'));
+          }}
           onEditFolder={() => openEditFolder(activeFolder)}
           onDeleteFolder={() => setDeleteFolderTarget(activeFolder)}
           onMoveItem={handleMoveItemToFolder}
@@ -2089,7 +2164,7 @@ export function PersonalApp() {
       )
       : view === 'profile' ? <ProfileView notes={allNotes} onNavigate={next => protect(selectView(next))} onSelectNote={id => protect(select(id))} />
       : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor="#5e4b9c" onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
-      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
+      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
       : view === 'kanban' ? <TasksKanban notes={regular} onUpdateNote={note => protect(saveNote(note))} onSelectNote={id => protect(select(id))} isSidebarOpen onToggleSidebar={() => setNavOpen(true)} theme="noir" />
       : view === 'payments' ? (
         <PaymentsView
@@ -2189,18 +2264,18 @@ export function PersonalApp() {
       {saveToastState === 'saving' ? (
         <>
           <span className="personal-save-spinner" aria-hidden="true" />
-          <span>Kaydediliyor…</span>
+          <span>{saveToastMessage || 'Kaydediliyor…'}</span>
         </>
       ) : saveToastState === 'error' ? (
         <>
           <span className="personal-device-dot is-error" aria-hidden="true" />
-          <span>Kayıt başarısız</span>
+          <span>{saveToastMessage || 'Kayıt başarısız'}</span>
           <button type="button" onClick={() => protect(ws.retry())}>Kaydı yeniden dene</button>
         </>
       ) : (
         <>
           <span className="personal-device-dot" aria-hidden="true" />
-          <span>Cihaza kaydedildi</span>
+          <span>{saveToastMessage || 'Cihaza kaydedildi'}</span>
         </>
       )}
     </div>
@@ -2686,7 +2761,10 @@ export function PersonalApp() {
               const payload = folderPdfFiles;
               setFolderPdfFiles(null);
               protect(run(async () => {
-                for (const file of payload.files) await handleUploadPdf(file, 'reading', payload.folderId);
+                for (const item of payload.files) {
+                  if (item instanceof File) await handleUploadPdf(item, 'reading', payload.folderId);
+                  else await handleUploadPreparedPdf(item, 'reading', payload.folderId);
+                }
               }));
             }}
           >
@@ -2703,7 +2781,10 @@ export function PersonalApp() {
               const payload = folderPdfFiles;
               setFolderPdfFiles(null);
               protect(run(async () => {
-                for (const file of payload.files) await handleUploadPdf(file, 'study', payload.folderId);
+                for (const item of payload.files) {
+                  if (item instanceof File) await handleUploadPdf(item, 'study', payload.folderId);
+                  else await handleUploadPreparedPdf(item, 'study', payload.folderId);
+                }
               }));
             }}
           >

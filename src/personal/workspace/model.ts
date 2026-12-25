@@ -92,7 +92,7 @@ export function validatePayload(value: unknown): asserts value is Payload {
   if (item.sourceNoteId != null && !isId(item.sourceNoteId)) throw new Error('Kayıt ilişkisi geçersiz.');
   if (item.linkedIds !== undefined && (!Array.isArray(item.linkedIds) || !item.linkedIds.every(isId))) throw new Error('Bağlantı verisi geçersiz.');
   if (item.canvasElements !== undefined && (!Array.isArray(item.canvasElements) || !item.canvasElements.every(e => object(e) && isId(e.id) && finite(e.x) && finite(e.y) && ['sticky', 'text', 'drawing', 'shape', 'sticker', 'image', 'pdfPage', 'noteEmbed'].includes(String(e.type))))) throw new Error('Tuval verisi geçersiz.');
-  if (item.localPdfs !== undefined && (!Array.isArray(item.localPdfs) || !item.localPdfs.every(p => object(p) && isId(p.id) && typeof p.name === 'string'))) throw new Error('PDF verisi geçersiz.');
+  if (item.localPdfs !== undefined && (!Array.isArray(item.localPdfs) || !item.localPdfs.every(p => object(p) && isId(p.id) && typeof p.name === 'string' && isOptionalString(p.sourcePath) && isOptionalString(p.exportedHash)))) throw new Error('PDF verisi geçersiz.');
   if (item.pdfBookmarks !== undefined && (!Array.isArray(item.pdfBookmarks) || !item.pdfBookmarks.every(p => finite(p) && Number.isInteger(p) && p >= 1))) throw new Error('PDF yer imi verisi geçersiz.');
   if (item.pdfReadingFilter !== undefined && !['none', 'sepia', 'dark'].includes(String(item.pdfReadingFilter))) throw new Error('PDF okuma filtresi geçersiz.');
   if (item.pdfLastPage !== undefined && (!finite(item.pdfLastPage) || !Number.isInteger(item.pdfLastPage) || item.pdfLastPage < 1)) throw new Error('PDF sayfa verisi geçersiz.');

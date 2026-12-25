@@ -1665,6 +1665,30 @@ async fn pdf_read_source_or_copy(
     .map_err(|e| format!("PDF kaynak okuma hatası: {e}"))?
 }
 
+#[tauri::command]
+async fn pdf_read_path_file(
+    source_path: String,
+) -> Result<pdf_storage::ReadPathPdfResult, String> {
+    tauri::async_runtime::spawn_blocking(move || pdf_storage::read_path_file(&source_path))
+        .await
+        .map_err(|e| format!("PDF dosya okuma hatası: {e}"))?
+}
+
+#[tauri::command]
+async fn pdf_write_annotated(
+    app: tauri::AppHandle,
+    id: String,
+    name: String,
+    source_path: Option<String>,
+    bytes: Vec<u8>,
+) -> Result<pdf_storage::WriteAnnotatedPdfResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pdf_storage::write_annotated_pdf(&app, &id, &name, source_path.as_deref(), &bytes)
+    })
+    .await
+    .map_err(|e| format!("PDF üzerine yazma görevi hatası: {e}"))?
+}
+
 mod core_bridge {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
@@ -1877,6 +1901,8 @@ pub fn run() {
             pdf_copy_write,
             pdf_copy_read,
             pdf_read_source_or_copy,
+            pdf_read_path_file,
+            pdf_write_annotated,
             pdf_copy_exists,
             pdf_copy_delete,
             pdf_storage_info,

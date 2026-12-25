@@ -19,6 +19,25 @@ pub struct StoredPdfEntry {
     pub content_hash: String,
     pub size: u64,
     pub updated_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_exported_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadPathPdfResult {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    pub content_hash: String,
+    pub source_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteAnnotatedPdfResult {
+    pub exported_hash: String,
+    pub wrote_source: bool,
+    pub source_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,12 +149,41 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-pub fn write_copy(
+fn base_pdf_path(dir: &Path, clean_id: &str) -> PathBuf {
+    dir.join(format!("{clean_id}.base.pdf"))
+}
+
+fn validate_pdf_file_path(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("PDF dosya yolu boş.".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.is_absolute() {
+        return Err("PDF dosya yolu mutlak olmalıdır.".to_string());
+    }
+    let is_pdf = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("pdf"))
+        .unwrap_or(false);
+    if !is_pdf {
+        return Err("Yalnızca .pdf uzantılı dosyalar desteklenir.".to_string());
+    }
+    if let Some(parent) = path.parent() {
+        reject_symlink(parent)?;
+    }
+    reject_symlink(&path)?;
+    Ok(path)
+}
+
+fn write_copy_inner(
     app: &tauri::AppHandle,
     id: &str,
     name: &str,
     content_hash: &str,
     bytes: &[u8],
+    last_exported_hash: Option<String>,
 ) -> Result<StoredPdfEntry, String> {
     let clean_id = validate_pdf_id(id)?;
     if bytes.is_empty() {
@@ -164,6 +212,7 @@ pub fn write_copy(
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0),
+        last_exported_hash,
     };
 
     let mut entries = read_index(&dir);
@@ -171,6 +220,137 @@ pub fn write_copy(
     entries.push(entry.clone());
     let _ = write_index(&dir, &entries);
     Ok(entry)
+}
+
+pub fn write_copy(
+    app: &tauri::AppHandle,
+    id: &str,
+    name: &str,
+    content_hash: &str,
+    bytes: &[u8],
+) -> Result<StoredPdfEntry, String> {
+    write_copy_inner(app, id, name, content_hash, bytes, None)
+}
+
+pub fn read_path_file(source_path: &str) -> Result<ReadPathPdfResult, String> {
+    let src = validate_pdf_file_path(source_path)?;
+    let meta = fs::symlink_metadata(&src)
+        .map_err(|e| format!("PDF dosyası bulunamadı veya okunamadı: {e}"))?;
+    if !meta.file_type().is_file() {
+        return Err("Seçilen konum bir PDF dosyası değil.".to_string());
+    }
+    if meta.len() == 0 {
+        return Err("PDF dosyası boş.".to_string());
+    }
+    if meta.len() > MAX_PDF_COPY_BYTES as u64 {
+        return Err("PDF en fazla 120 MB olabilir. Daha küçük bir dosya seçin.".to_string());
+    }
+    let bytes = fs::read(&src).map_err(|e| format!("PDF dosyası okunamadı: {e}"))?;
+    let content_hash = sha256_hex(&bytes);
+    let name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("document.pdf")
+        .chars()
+        .take(180)
+        .collect();
+    Ok(ReadPathPdfResult {
+        name,
+        bytes,
+        content_hash,
+        source_path: src.to_string_lossy().into_owned(),
+    })
+}
+
+/// Saves annotated PDF bytes over the raw `source_path` (when provided) and updates
+/// `<app_data_dir>/pdfs/<id>.pdf`, while keeping an untouched clean copy at `<id>.base.pdf`
+/// so Ivory never double-renders its own baked annotations on reopen.
+pub fn write_annotated_pdf(
+    app: &tauri::AppHandle,
+    id: &str,
+    name: &str,
+    source_path: Option<&str>,
+    bytes: &[u8],
+) -> Result<WriteAnnotatedPdfResult, String> {
+    let clean_id = validate_pdf_id(id)?;
+    if bytes.is_empty() {
+        return Err("Boş PDF kaydedilemez.".to_string());
+    }
+    if bytes.len() > MAX_PDF_COPY_BYTES {
+        return Err("PDF dosyası boyut sınırını (120 MB) aşıyor.".to_string());
+    }
+
+    let dir = pdfs_root(app)?;
+    let copy_path = dir.join(format!("{clean_id}.pdf"));
+    let base_path = base_pdf_path(&dir, &clean_id);
+    let entries = read_index(&dir);
+    let prev_entry = entries.iter().find(|e| e.id == clean_id);
+
+    // Ensure clean unannotated base copy exists before overwriting <id>.pdf or source_path.
+    if !base_path.is_file() {
+        if copy_path.is_file() {
+            if let Ok(existing_bytes) = fs::read(&copy_path) {
+                if !existing_bytes.is_empty() {
+                    atomic_write(&base_path, &existing_bytes)?;
+                }
+            }
+        } else if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
+            if let Ok(src) = validate_pdf_file_path(raw_src) {
+                if let Ok(meta) = fs::symlink_metadata(&src) {
+                    if meta.file_type().is_file() && meta.len() > 0 && meta.len() <= MAX_PDF_COPY_BYTES as u64 {
+                        if let Ok(src_bytes) = fs::read(&src) {
+                            let src_hash = sha256_hex(&src_bytes);
+                            if prev_entry.and_then(|e| e.last_exported_hash.as_deref()) != Some(src_hash.as_str()) {
+                                atomic_write(&base_path, &src_bytes)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let exported_hash = sha256_hex(bytes);
+    let mut wrote_source = false;
+    let mut saved_source_path: Option<String> = None;
+
+    // Write directly to the open raw source PDF first so permission/lock errors abort cleanly.
+    if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let src = validate_pdf_file_path(raw_src)?;
+        if let Some(parent) = src.parent() {
+            if !parent.exists() {
+                return Err(format!(
+                    "Hedef klasör bulunamadı: {}",
+                    parent.to_string_lossy()
+                ));
+            }
+        }
+        atomic_write(&src, bytes).map_err(|e| {
+            format!("Açık PDF dosyasının üzerine yazılamadı (başka bir uygulamada açık veya yazma izni yok olabilir): {e}")
+        })?;
+        wrote_source = true;
+        saved_source_path = Some(src.to_string_lossy().into_owned());
+    }
+
+    let base_hash = prev_entry
+        .map(|e| e.content_hash.clone())
+        .or_else(|| fs::read(&base_path).ok().map(|b| sha256_hex(&b)))
+        .unwrap_or_else(|| exported_hash.clone());
+
+    write_copy_inner(
+        app,
+        &clean_id,
+        name,
+        &base_hash,
+        bytes,
+        Some(exported_hash.clone()),
+    )?;
+
+    Ok(WriteAnnotatedPdfResult {
+        exported_hash,
+        wrote_source,
+        source_path: saved_source_path,
+    })
 }
 
 pub fn read_copy(app: &tauri::AppHandle, id: &str) -> Result<Option<Vec<u8>>, String> {
@@ -185,39 +365,58 @@ pub fn read_copy(app: &tauri::AppHandle, id: &str) -> Result<Option<Vec<u8>>, St
     }
 }
 
-/// Reads from the original `source_path` when available (syncing the app copy if modified),
-/// falling back seamlessly to `<app_data_dir>/pdfs/<id>.pdf`.
+/// Reads the clean base PDF for Ivory's editable canvas (preferring external updates
+/// from `source_path`, while recognizing bytes Ivory itself previously exported so
+/// drawings are never double-rendered).
 pub fn read_source_or_copy(
     app: &tauri::AppHandle,
     id: &str,
     source_path: Option<&str>,
 ) -> Result<Option<ReadPdfResult>, String> {
     let clean_id = validate_pdf_id(id)?;
+    let dir = pdfs_root(app)?;
+    let base_path = base_pdf_path(&dir, &clean_id);
+    let entries = read_index(&dir);
+    let entry = entries.iter().find(|e| e.id == clean_id);
+    let last_exported = entry.and_then(|e| e.last_exported_hash.as_deref());
+
     if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
-        let src = Path::new(raw_src);
-        let is_pdf = src
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.eq_ignore_ascii_case("pdf"))
-            .unwrap_or(false);
-        if src.is_absolute() && is_pdf {
-            if let Ok(meta) = fs::symlink_metadata(src) {
+        if let Ok(src) = validate_pdf_file_path(raw_src) {
+            if let Ok(meta) = fs::symlink_metadata(&src) {
                 if meta.file_type().is_file() && meta.len() > 0 && meta.len() <= MAX_PDF_COPY_BYTES as u64 {
-                    if let Ok(src_bytes) = fs::read(src) {
+                    if let Ok(src_bytes) = fs::read(&src) {
                         let src_hash = sha256_hex(&src_bytes);
-                        let dir = pdfs_root(app)?;
-                        let entries = read_index(&dir);
-                        let existing_hash = entries
-                            .iter()
-                            .find(|e| e.id == clean_id)
-                            .map(|e| e.content_hash.as_str());
+                        // If source_path matches the exact annotated bytes Ivory wrote,
+                        // return the untouched base copy so editable strokes aren't doubled.
+                        if last_exported == Some(src_hash.as_str()) && base_path.is_file() {
+                            if let Ok(base_bytes) = fs::read(&base_path) {
+                                if !base_bytes.is_empty() {
+                                    let base_hash = sha256_hex(&base_bytes);
+                                    return Ok(Some(ReadPdfResult {
+                                        bytes: base_bytes,
+                                        content_hash: base_hash,
+                                        from_source: false,
+                                        synced_copy: false,
+                                    }));
+                                }
+                            }
+                        }
+
+                        // External update or initial link: refresh local copy (and base copy if tracked).
+                        let existing_hash = entry.map(|e| e.content_hash.as_str());
                         let mut synced_copy = false;
-                        if existing_hash != Some(src_hash.as_str()) || !dir.join(format!("{clean_id}.pdf")).is_file() {
+                        if existing_hash != Some(src_hash.as_str())
+                            || !dir.join(format!("{clean_id}.pdf")).is_file()
+                            || last_exported.is_some()
+                        {
                             let name = src
                                 .file_name()
                                 .and_then(|n| n.to_str())
                                 .unwrap_or("document.pdf");
-                            if write_copy(app, &clean_id, name, &src_hash, &src_bytes).is_ok() {
+                            if base_path.is_file() {
+                                let _ = atomic_write(&base_path, &src_bytes);
+                            }
+                            if write_copy_inner(app, &clean_id, name, &src_hash, &src_bytes, None).is_ok() {
                                 synced_copy = true;
                             }
                         }
@@ -229,6 +428,22 @@ pub fn read_source_or_copy(
                         }));
                     }
                 }
+            }
+        }
+    }
+
+    // Without source_path (or if moved/offline), prefer the clean base PDF for editable strokes.
+    if base_path.is_file() {
+        reject_symlink(&base_path)?;
+        if let Ok(base_bytes) = fs::read(&base_path) {
+            if !base_bytes.is_empty() {
+                let hash = sha256_hex(&base_bytes);
+                return Ok(Some(ReadPdfResult {
+                    bytes: base_bytes,
+                    content_hash: hash,
+                    from_source: false,
+                    synced_copy: false,
+                }));
             }
         }
     }
@@ -264,6 +479,11 @@ pub fn delete_copy(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
     if target.exists() {
         fs::remove_file(&target).map_err(|e| format!("Yerel PDF kopyası silinemedi: {e}"))?;
     }
+    let base_target = base_pdf_path(&dir, &clean_id);
+    reject_symlink(&base_target)?;
+    if base_target.exists() {
+        let _ = fs::remove_file(&base_target);
+    }
     let mut entries = read_index(&dir);
     entries.retain(|e| e.id != clean_id);
     let _ = write_index(&dir, &entries);
@@ -281,7 +501,7 @@ pub fn storage_info(app: &tauri::AppHandle) -> Result<PdfStorageInfo, String> {
                 continue;
             }
             let name = item.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".pdf") {
+            if name.ends_with(".pdf") && !name.ends_with(".base.pdf") {
                 count += 1;
                 total_bytes += item.metadata().map(|m| m.len()).unwrap_or(0);
             }
@@ -305,5 +525,13 @@ mod tests {
         assert!(validate_pdf_id("a/b").is_err());
         assert!(validate_pdf_id("").is_err());
         assert!(validate_pdf_id("bad name.pdf").is_err());
+    }
+
+    #[test]
+    fn validates_pdf_file_paths() {
+        assert!(validate_pdf_file_path("").is_err());
+        assert!(validate_pdf_file_path("relative/test.pdf").is_err());
+        assert!(validate_pdf_file_path("/tmp/not-a-pdf.txt").is_err());
+        assert!(validate_pdf_file_path("/tmp/nonexistent-ivory-test.pdf").is_ok());
     }
 }

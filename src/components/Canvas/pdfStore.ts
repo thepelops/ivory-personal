@@ -14,6 +14,10 @@ function isTauriNative(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export function isTauriDesktop(): boolean {
+  return isTauriNative() && typeof navigator !== 'undefined' && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+}
+
 async function writeNativePdfCopy(pdf: LocalPdf): Promise<void> {
   if (!isTauriNative()) return;
   try {
@@ -77,7 +81,98 @@ export async function ensureLocalPdfDiskCopy(id: string): Promise<boolean> {
 }
 
 export type PreparedLocalPdf = { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer };
+export type PreparedLocalPdfWithPath = PreparedLocalPdf & { sourcePath?: string };
 export type LocalPdf = PreparedLocalPdf & { id: string };
+
+/**
+ * Opens native file dialog on desktop Tauri so the exact filesystem `sourcePath`
+ * is preserved for in-place raw PDF saving. Returns `null` when unavailable
+ * (Android/Web), or `[]` if the user cancelled the dialog.
+ */
+export async function pickNativePdfFiles(multiple = true): Promise<PreparedLocalPdfWithPath[] | null> {
+  if (!isTauriDesktop()) return null;
+  try {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const selected = await open({
+      multiple,
+      filters: [{ name: 'PDF Belgeleri', extensions: ['pdf'] }],
+    });
+    if (!selected) return [];
+    const paths = Array.isArray(selected) ? selected : [selected];
+    const { invoke } = await import('@tauri-apps/api/core');
+    const out: PreparedLocalPdfWithPath[] = [];
+    for (const rawPath of paths) {
+      if (typeof rawPath !== 'string' || !rawPath.trim()) continue;
+      const result = await invoke<{
+        name: string;
+        bytes: number[];
+        contentHash: string;
+        sourcePath: string;
+      }>('pdf_read_path_file', { sourcePath: rawPath });
+      const buffer = new Uint8Array(result.bytes).buffer;
+      out.push({
+        name: result.name,
+        size: buffer.byteLength,
+        addedAt: Date.now(),
+        contentHash: result.contentHash,
+        bytes: buffer,
+        sourcePath: result.sourcePath,
+      });
+    }
+    return out;
+  } catch (err) {
+    throw err instanceof Error ? err : new Error('PDF dosyası açılamadı.');
+  }
+}
+
+export interface SaveAnnotatedPdfResult {
+  exportedHash: string;
+  wroteSource: boolean;
+  sourcePath?: string;
+  cancelledPrompt?: boolean;
+}
+
+export async function promptPdfOverwritePath(defaultFileName: string): Promise<string | null> {
+  if (!isTauriDesktop()) return null;
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const safeName = defaultFileName.toLowerCase().endsWith('.pdf') ? defaultFileName : `${defaultFileName}.pdf`;
+  const target = await save({
+    title: 'Kaydedilecek PDF dosyasını seçin (sonraki kayıtlarda üzerine yazılır)',
+    defaultPath: safeName,
+    filters: [{ name: 'PDF Belgeleri', extensions: ['pdf'] }],
+  });
+  return typeof target === 'string' && target.trim() ? target : null;
+}
+
+export async function writeAnnotatedPdfBytes(params: {
+  id: string;
+  name: string;
+  sourcePath?: string;
+  bytes: Uint8Array;
+}): Promise<SaveAnnotatedPdfResult> {
+  const { id, name, sourcePath, bytes } = params;
+  if (!isTauriNative()) {
+    const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
+    const exportedHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    return { exportedHash, wroteSource: false, sourcePath };
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  const res = await invoke<{
+    exportedHash: string;
+    wroteSource: boolean;
+    sourcePath: string | null;
+  }>('pdf_write_annotated', {
+    id,
+    name,
+    sourcePath: sourcePath || null,
+    bytes: Array.from(bytes),
+  });
+  return {
+    exportedHash: res.exportedHash,
+    wroteSource: res.wroteSource,
+    sourcePath: res.sourcePath ?? sourcePath,
+  };
+}
 
 const dbPromises = new Map<string, Promise<IDBDatabase>>();
 

@@ -1,5 +1,30 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-25 (`v0.3.8`) — Ham PDF Üzerine Kaydetme, Çalışan Kayıt Bildirimi & Üst Bar Temizliği
+
+- Uygulama sürümü `0.3.7` → `0.3.8` (`versionCode: 3007 → 3008`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- **Yedek:** `backup/pre-pdf-save-2026-12-25` git dalı (`v0.3.7`).
+
+### Değişenler
+
+1. **Ham PDF üzerine kaydetme (`pdf-lib` + Rust `pdf_storage`)** ([pdfExport.ts](src/components/Canvas/pdfExport.ts), [pdf_storage.rs](src-tauri/src/pdf_storage.rs), [lib.rs](src-tauri/src/lib.rs)):
+   - `Kaydet` (`Ctrl+S`) artık açık olan PDF dosyasındaki çizimleri, fosforluları (`BlendMode.Multiply`), şekilleri (`rectangle`, `circle`, `line`, `arrow`), metinleri ve yapışkan notları (gömülü `LiberationSans-Regular.ttf` ile Türkçe karakter destekli) doğrudan ham PDF dosyasının üzerine atomik olarak yazar.
+   - Uygulama içi `<id>.base.pdf` temiz taban kopyası ve `lastExportedHash` takibi eklendi; Ivory kendi yazdığı dosyayı yeniden açtığında çizimler **çift çizilmez** ve silgi/düzenleme tam çalışmaya devam eder.
+   - Masaüstü Tauri'de PDF yükleme (`PdfLibrary`, `FolderView`, `PdfStudyWorkspace`) `@tauri-apps/plugin-dialog` ile gerçek `sourcePath` kaydeder; eski `sourcePath`'siz PDF'lerde ilk kayıtta bir kez dosya seçtirilir, sonraki kayıtlarda sessizce aynı dosyanın üzerine yazılır.
+2. **Görünür kayıt akışı ve anında flush** ([PersonalApp.tsx](src/personal/PersonalApp.tsx), [PdfStudyWorkspace.tsx](src/components/Pdf/PdfStudyWorkspace.tsx), [personal.css](src/personal/personal.css)):
+   - `showSaveToast` düzeltildi: manuel kayıt ve hatalarda toast artık PDF, Defter, Tuval ve Odak modunda da görünür (`PDF ve çalışma alanı kaydediliyor…`, `PDF dosyasına kaydedildi (N değişiklik)` vb.).
+   - Kayıt düğmesinde aktif `spinner` / `✓` geri bildirimi eklendi; `Ctrl+S` / `Kaydet`, `PdfStudyWorkspace` içindeki `1.2 sn` debounce'lu çizimleri ve `NoteEditor` taslağını anında flush eder.
+3. **Çift üç nokta / "Şimdi kaydet" hatası düzeltildi** ([personal.css](src/personal/personal.css), [PersonalApp.tsx](src/personal/PersonalApp.tsx)):
+   - `.personal-top-actions button { display: grid; }` özgüllüğünün `.personal-mobile-more-btn { display: none; }` kuralını ezerek masaüstünde PDF/Defter/Tuval üst çubuğunda üç nokta menüsünü ve içindeki ikinci **Şimdi kaydet** öğesini göstermesi giderildi.
+   - Tüm üst bar modlarında `.personal-top-more-group` tutarlı sarmalandı; mobil menüdeki metin **Kaydet** olarak sadeleştirildi.
+
+### Doğrulama
+
+- `npm run test:unit` (`payment-*.test.ts` + `pdf-*.test.ts`): **44/44 geçti** (yeni [pdf-export.test.ts](tests/pdf-export.test.ts) dahil).
+- `npm run lint`: **0 hata**.
+- `npm run build` (`tsc -b && vite build`): **0 hata** (`3.00s`).
+- `cargo check` & `cargo test --lib pdf_storage`: **0 hata, 2/2 geçti**.
+
 ## 2026-12-25 (`v0.3.7`) — Akıllı Ham PDF Kalitesi, Bölgesel (Tile) Çizim & Çizim Önceliği Kuralları
 
 - Uygulama sürümü `0.3.6` → `0.3.7` (`versionCode: 3006 → 3007`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
