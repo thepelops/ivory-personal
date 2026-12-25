@@ -11,6 +11,9 @@ export interface WorkspaceDirectory {
 interface IvoryAndroidBridge {
   pickDirectoryAsync(callbackId: string): void;
   saveBackupAsync(callbackId: string, fileName: string, content: string): void;
+  pickPdfFilesAsync?(callbackId: string, multiple: boolean): void;
+  writePdfUriAsync?(callbackId: string, contentUri: string, sourceFilePath: string, defaultFileName: string): void;
+  deleteTempFile?(tempPath: string): string;
   getPersistedDirectory(): string;
   clearPersistedDirectory?(): string;
   readFile(treeUri: string, relativePath: string): string;
@@ -143,6 +146,46 @@ export async function saveAndroidBackup(fileName: string, content: string): Prom
     (bridge, id) => bridge.saveBackupAsync(id, fileName, content)
   );
   return Boolean((res.saved ?? res.ok) && !res.cancelled);
+}
+
+export interface AndroidPickedPdf {
+  tempPath: string;
+  name: string;
+  contentUri: string;
+}
+
+export async function pickAndroidPdfFiles(multiple = true): Promise<AndroidPickedPdf[] | null> {
+  const bridge = androidBridge();
+  if (!bridge?.pickPdfFilesAsync) return null;
+  const res = await callAndroidAsync<{ cancelled?: boolean; files?: AndroidPickedPdf[] }>(
+    (b, id) => b.pickPdfFilesAsync!(id, multiple)
+  );
+  if (res.cancelled) return [];
+  return Array.isArray(res.files) ? res.files : [];
+}
+
+export async function writeAndroidPdfUri(
+  contentUri: string,
+  sourceFilePath: string,
+  defaultFileName: string,
+): Promise<{ wroteSource: boolean; uri?: string; cancelled?: boolean } | null> {
+  const bridge = androidBridge();
+  if (!bridge?.writePdfUriAsync) return null;
+  const res = await callAndroidAsync<{ cancelled?: boolean; wroteSource?: boolean; uri?: string }>(
+    (b, id) => b.writePdfUriAsync!(id, contentUri, sourceFilePath, defaultFileName)
+  );
+  if (res.cancelled) return { wroteSource: false, cancelled: true };
+  return { wroteSource: Boolean(res.wroteSource), uri: res.uri };
+}
+
+export function deleteAndroidTempFile(tempPath: string): void {
+  const bridge = androidBridge();
+  if (!bridge?.deleteTempFile) return;
+  try {
+    bridge.deleteTempFile(tempPath);
+  } catch {
+    // Ignore temp cleanup failure.
+  }
 }
 
 export class InternalVaultDirectory implements WorkspaceDirectory {

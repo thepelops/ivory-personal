@@ -38,6 +38,7 @@ pub struct WriteAnnotatedPdfResult {
     pub exported_hash: String,
     pub wrote_source: bool,
     pub source_path: Option<String>,
+    pub annotated_path: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -314,22 +315,29 @@ pub fn write_annotated_pdf(
     let mut wrote_source = false;
     let mut saved_source_path: Option<String> = None;
 
+    let is_content_uri = source_path
+        .map(str::trim)
+        .map(|s| s.starts_with("content://"))
+        .unwrap_or(false);
+
     // Write directly to the open raw source PDF first so permission/lock errors abort cleanly.
-    if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
-        let src = validate_pdf_file_path(raw_src)?;
-        if let Some(parent) = src.parent() {
-            if !parent.exists() {
-                return Err(format!(
-                    "Hedef klasör bulunamadı: {}",
-                    parent.to_string_lossy()
-                ));
+    if !is_content_uri {
+        if let Some(raw_src) = source_path.map(str::trim).filter(|s| !s.is_empty()) {
+            let src = validate_pdf_file_path(raw_src)?;
+            if let Some(parent) = src.parent() {
+                if !parent.exists() {
+                    return Err(format!(
+                        "Hedef klasör bulunamadı: {}",
+                        parent.to_string_lossy()
+                    ));
+                }
             }
+            atomic_write(&src, bytes).map_err(|e| {
+                format!("Açık PDF dosyasının üzerine yazılamadı (başka bir uygulamada açık veya yazma izni yok olabilir): {e}")
+            })?;
+            wrote_source = true;
+            saved_source_path = Some(src.to_string_lossy().into_owned());
         }
-        atomic_write(&src, bytes).map_err(|e| {
-            format!("Açık PDF dosyasının üzerine yazılamadı (başka bir uygulamada açık veya yazma izni yok olabilir): {e}")
-        })?;
-        wrote_source = true;
-        saved_source_path = Some(src.to_string_lossy().into_owned());
     }
 
     let base_hash = prev_entry
@@ -337,7 +345,7 @@ pub fn write_annotated_pdf(
         .or_else(|| fs::read(&base_path).ok().map(|b| sha256_hex(&b)))
         .unwrap_or_else(|| exported_hash.clone());
 
-    write_copy_inner(
+    let entry = write_copy_inner(
         app,
         &clean_id,
         name,
@@ -350,6 +358,7 @@ pub fn write_annotated_pdf(
         exported_hash,
         wrote_source,
         source_path: saved_source_path,
+        annotated_path: dir.join(&entry.file_name).to_string_lossy().into_owned(),
     })
 }
 

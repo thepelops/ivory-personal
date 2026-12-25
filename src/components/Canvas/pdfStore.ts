@@ -1,3 +1,10 @@
+import {
+  deleteAndroidTempFile,
+  hasAndroidBridge,
+  pickAndroidPdfFiles,
+  writeAndroidPdfUri,
+} from '../../personal/workspace/directory';
+
 const DATABASE = typeof document !== 'undefined' && document.documentElement.dataset.ivoryPersonal === 'true'
   ? 'ivory-personal-pdfs' : 'ivory-canvas-pdfs';
 const STORE = 'documents';
@@ -85,11 +92,42 @@ export type PreparedLocalPdfWithPath = PreparedLocalPdf & { sourcePath?: string 
 export type LocalPdf = PreparedLocalPdf & { id: string };
 
 /**
- * Opens native file dialog on desktop Tauri so the exact filesystem `sourcePath`
- * is preserved for in-place raw PDF saving. Returns `null` when unavailable
- * (Android/Web), or `[]` if the user cancelled the dialog.
+ * Opens native file dialog on desktop Tauri or Android SAF (`ACTION_OPEN_DOCUMENT`)
+ * so the exact writable filesystem `sourcePath` or persistable `content://` URI
+ * is preserved for in-place raw PDF saving. Returns `null` when unavailable (Web),
+ * or `[]` if the user cancelled the dialog.
  */
 export async function pickNativePdfFiles(multiple = true): Promise<PreparedLocalPdfWithPath[] | null> {
+  if (hasAndroidBridge()) {
+    const picked = await pickAndroidPdfFiles(multiple);
+    if (picked === null) return null;
+    if (!picked.length) return [];
+    const { invoke } = await import('@tauri-apps/api/core');
+    const out: PreparedLocalPdfWithPath[] = [];
+    for (const item of picked) {
+      try {
+        const result = await invoke<{
+          name: string;
+          bytes: number[];
+          contentHash: string;
+          sourcePath: string;
+        }>('pdf_read_path_file', { sourcePath: item.tempPath });
+        const buffer = new Uint8Array(result.bytes).buffer;
+        out.push({
+          name: item.name || result.name,
+          size: buffer.byteLength,
+          addedAt: Date.now(),
+          contentHash: result.contentHash,
+          bytes: buffer,
+          sourcePath: item.contentUri,
+        });
+      } finally {
+        deleteAndroidTempFile(item.tempPath);
+      }
+    }
+    return out;
+  }
+
   if (!isTauriDesktop()) return null;
   try {
     const { open } = await import('@tauri-apps/plugin-dialog');
@@ -141,7 +179,9 @@ export async function promptPdfOverwritePath(defaultFileName: string): Promise<s
     defaultPath: safeName,
     filters: [{ name: 'PDF Belgeleri', extensions: ['pdf'] }],
   });
-  return typeof target === 'string' && target.trim() ? target : null;
+  if (typeof target !== 'string' || !target.trim()) return null;
+  const trimmed = target.trim();
+  return trimmed.toLowerCase().endsWith('.pdf') ? trimmed : `${trimmed}.pdf`;
 }
 
 export async function writeAnnotatedPdfBytes(params: {
@@ -157,16 +197,35 @@ export async function writeAnnotatedPdfBytes(params: {
     return { exportedHash, wroteSource: false, sourcePath };
   }
   const { invoke } = await import('@tauri-apps/api/core');
+  const isContentUri = Boolean(sourcePath && sourcePath.startsWith('content://'));
   const res = await invoke<{
     exportedHash: string;
     wroteSource: boolean;
     sourcePath: string | null;
+    annotatedPath: string;
   }>('pdf_write_annotated', {
     id,
     name,
-    sourcePath: sourcePath || null,
+    sourcePath: isContentUri ? null : (sourcePath || null),
     bytes: Array.from(bytes),
   });
+
+  if (hasAndroidBridge() && res.annotatedPath) {
+    const androidWrite = await writeAndroidPdfUri(
+      sourcePath || '',
+      res.annotatedPath,
+      name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`,
+    );
+    if (androidWrite) {
+      return {
+        exportedHash: res.exportedHash,
+        wroteSource: androidWrite.wroteSource,
+        sourcePath: androidWrite.uri ?? sourcePath,
+        cancelledPrompt: androidWrite.cancelled,
+      };
+    }
+  }
+
   return {
     exportedHash: res.exportedHash,
     wroteSource: res.wroteSource,

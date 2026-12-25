@@ -158,10 +158,22 @@ test('exportAnnotatedPdfBytes embeds drawings, highlighters, shapes, text and Tu
       content: 'İkinci sayfa özeti: önemli formül!',
       pdfPageRef: { id: 'pdf-export-test', page: 2 },
     },
+    {
+      id: 'image-1',
+      type: 'image',
+      x: 120,
+      y: 520,
+      width: 120,
+      height: 80,
+      rotation: 15,
+      // 1x1 red PNG
+      imageData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      pdfPageRef: { id: 'pdf-export-test', page: 1 },
+    },
   ];
 
   const result = await exportAnnotatedPdfBytes({ baseBytes, pdf: meta, elements, fontBytes });
-  assert.equal(result.annotationCount, 7);
+  assert.equal(result.annotationCount, 8);
   assert.ok(result.bytes.byteLength > baseBytes.byteLength);
 
   const reloaded = await PDFDocument.load(result.bytes);

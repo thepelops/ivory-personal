@@ -38,6 +38,7 @@ import { PDF_LARGE_DOC_PAGES, PDF_QUALITY_CHANGED_EVENT, PDF_QUALITY_OPTIONS, re
 import {
   deleteLocalPdf,
   ensureLocalPdfDiskCopy,
+  isTauriDesktop,
   pickNativePdfFiles,
   prepareLocalPdf,
   promptPdfOverwritePath,
@@ -887,7 +888,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
 
       let targetPath = pdfMeta.sourcePath;
       let cancelledPrompt = false;
-      if (!targetPath) {
+      if (!targetPath && isTauriDesktop()) {
         const picked = await promptPdfOverwritePath(pdfMeta.name || activeNote.title || 'belge.pdf');
         if (picked) {
           targetPath = picked;
@@ -902,6 +903,10 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
         sourcePath: targetPath,
         bytes: exported.bytes,
       });
+
+      if (written.cancelledPrompt) {
+        cancelledPrompt = true;
+      }
 
       const resolvedPath = written.sourcePath ?? targetPath;
       const metaChanged =

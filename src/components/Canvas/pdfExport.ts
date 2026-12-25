@@ -3,8 +3,10 @@ import {
   LineCapStyle,
   PDFDocument,
   StandardFonts,
+  degrees,
   rgb,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
   type RGB,
 } from 'pdf-lib';
@@ -165,7 +167,7 @@ function resolvePageNumber(
   pdf: LocalPdfMeta,
   layouts: PdfExportPageLayout[],
 ): number | null {
-  if (el.type === 'pdfPage' || el.type === 'noteEmbed' || el.type === 'sticker' || el.type === 'image') {
+  if (el.type === 'pdfPage' || el.type === 'noteEmbed') {
     return null;
   }
   if (el.pdfPageRef) {
@@ -446,6 +448,189 @@ function drawTextOrSticky(
   }
 }
 
+function decodeDataUrl(dataUrl: string): { mime: string; bytes: Uint8Array } | null {
+  const match = dataUrl.match(/^data:([^;,]+);base64,(.+)$/i);
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const base64 = match[2].replace(/\s+/g, '');
+  try {
+    if (typeof atob === 'function') {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return { mime, bytes };
+    }
+    const nodeBuf = (globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } }).Buffer;
+    if (nodeBuf) {
+      return { mime, bytes: new Uint8Array(nodeBuf.from(base64, 'base64')) };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function convertDataUrlToPngBytes(dataUrl: string): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  return new Promise<Uint8Array | null>(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = Math.max(1, img.naturalWidth || img.width);
+        const h = Math.max(1, img.naturalHeight || img.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { resolve(null); return; }
+        ctx.drawImage(img, 0, 0, w, h);
+        const pngUrl = canvas.toDataURL('image/png');
+        resolve(decodeDataUrl(pngUrl)?.bytes ?? null);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+async function embedImageElement(
+  pdfDoc: PDFDocument,
+  imageData: string,
+  cache: Map<string, PDFImage | null>,
+): Promise<PDFImage | null> {
+  if (cache.has(imageData)) return cache.get(imageData) ?? null;
+  const decoded = decodeDataUrl(imageData);
+  let embedded: PDFImage | null = null;
+  try {
+    if (decoded?.mime === 'image/png') {
+      embedded = await pdfDoc.embedPng(decoded.bytes);
+    } else if (decoded?.mime === 'image/jpeg' || decoded?.mime === 'image/jpg') {
+      embedded = await pdfDoc.embedJpg(decoded.bytes);
+    } else {
+      const pngBytes = await convertDataUrlToPngBytes(imageData);
+      if (pngBytes) embedded = await pdfDoc.embedPng(pngBytes);
+    }
+  } catch {
+    embedded = null;
+  }
+  cache.set(imageData, embedded);
+  return embedded;
+}
+
+function renderStickerToPngBytes(content: string, widthPx: number, heightPx: number): Uint8Array | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const pixelScale = 3;
+    const w = Math.max(32, Math.round(widthPx * pixelScale));
+    const h = Math.max(32, Math.round(heightPx * pixelScale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = `${Math.min(w, h) * 0.8}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(content || '🎀', w / 2, h / 2);
+    const pngUrl = canvas.toDataURL('image/png');
+    return decodeDataUrl(pngUrl)?.bytes ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function drawRotatedBox(
+  page: PDFPage,
+  img: PDFImage,
+  topLeft: { x: number; y: number },
+  w: number,
+  h: number,
+  rotationDeg = 0,
+) {
+  if (!rotationDeg) {
+    page.drawImage(img, {
+      x: topLeft.x,
+      y: topLeft.y - h,
+      width: w,
+      height: h,
+    });
+    return;
+  }
+  // CSS clockwise rotation around element center -> PDF counter-clockwise rotation around draw origin (bottom-left).
+  const pdfAngleDeg = -rotationDeg;
+  const rad = (pdfAngleDeg * Math.PI) / 180;
+  const cx = topLeft.x + w / 2;
+  const cy = topLeft.y - h / 2;
+  const dx = -w / 2;
+  const dy = -h / 2;
+  const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+  page.drawImage(img, {
+    x: cx + rx,
+    y: cy + ry,
+    width: w,
+    height: h,
+    rotate: degrees(pdfAngleDeg),
+  });
+}
+
+async function drawImageElement(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  el: CanvasElement,
+  layout: PdfExportPageLayout,
+  scale: number,
+  box: { x: number; y: number; width: number; height: number },
+  imageCache: Map<string, PDFImage | null>,
+): Promise<boolean> {
+  if (!el.imageData) return false;
+  const img = await embedImageElement(pdfDoc, el.imageData, imageCache);
+  if (!img) return false;
+  const w = Math.max(4, (el.width || 300) / scale);
+  const h = Math.max(4, (el.height || 200) / scale);
+  const topLeft = canvasToPdfPoint(el.x, el.y, layout, scale, box);
+  drawRotatedBox(page, img, topLeft, w, h, el.rotation || 0);
+  return true;
+}
+
+async function drawStickerElement(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  el: CanvasElement,
+  layout: PdfExportPageLayout,
+  scale: number,
+  box: { x: number; y: number; width: number; height: number },
+  stickerCache: Map<string, PDFImage | null>,
+): Promise<boolean> {
+  const widthPx = el.width || 48;
+  const heightPx = el.height || 48;
+  const content = el.content || '🎀';
+  const cacheKey = `${content}|${Math.round(widthPx)}x${Math.round(heightPx)}`;
+  let img = stickerCache.get(cacheKey);
+  if (img === undefined) {
+    const bytes = renderStickerToPngBytes(content, widthPx, heightPx);
+    if (bytes) {
+      try {
+        img = await pdfDoc.embedPng(bytes);
+      } catch {
+        img = null;
+      }
+    } else {
+      img = null;
+    }
+    stickerCache.set(cacheKey, img);
+  }
+  if (!img) return false;
+  const w = Math.max(6, widthPx / scale);
+  const h = Math.max(6, heightPx / scale);
+  const topLeft = canvasToPdfPoint(el.x, el.y, layout, scale, box);
+  drawRotatedBox(page, img, topLeft, w, h, el.rotation || 0);
+  return true;
+}
+
 export interface ExportAnnotatedPdfOptions {
   baseBytes: ArrayBuffer | Uint8Array;
   pdf: LocalPdfMeta;
@@ -460,8 +645,8 @@ export interface ExportAnnotatedPdfResult {
 }
 
 /**
- * Burns all PDF-bound canvas elements (drawings, highlighters, shapes, text, sticky notes)
- * directly onto a fresh copy of the clean base PDF bytes.
+ * Burns all PDF-bound canvas elements (drawings, highlighters, shapes, text, sticky notes,
+ * images, and stickers) directly onto a fresh copy of the clean base PDF bytes.
  */
 export async function exportAnnotatedPdfBytes(
   options: ExportAnnotatedPdfOptions,
@@ -471,9 +656,10 @@ export async function exportAnnotatedPdfBytes(
   const pages = pdfDoc.getPages();
   const { layouts, scale } = computePdfPageLayouts(pdf);
 
-  // Sync effective page layout dimensions with actual PDF boxes when missing or mismatched.
   const hasText = elements.some(el => (el.type === 'text' || el.type === 'sticky') && (el.type === 'sticky' || (el.content || '').trim().length > 0));
   const textFont = hasText ? await loadUnicodeFont(pdfDoc, fontBytes) : null;
+  const imageCache = new Map<string, PDFImage | null>();
+  const stickerCache = new Map<string, PDFImage | null>();
 
   let annotationCount = 0;
   for (const el of elements) {
@@ -494,6 +680,14 @@ export async function exportAnnotatedPdfBytes(
     } else if ((el.type === 'text' || el.type === 'sticky') && textFont) {
       drawTextOrSticky(page, el, layout, scale, box, textFont.font, textFont.unicode);
       annotationCount++;
+    } else if (el.type === 'image') {
+      if (await drawImageElement(pdfDoc, page, el, layout, scale, box, imageCache)) {
+        annotationCount++;
+      }
+    } else if (el.type === 'sticker') {
+      if (await drawStickerElement(pdfDoc, page, el, layout, scale, box, stickerCache)) {
+        annotationCount++;
+      }
     }
   }
 

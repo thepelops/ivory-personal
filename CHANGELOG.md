@@ -1,5 +1,21 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-25 (`v0.3.9`) — Android SAF Üzerine Yazma & PDF Resim/Çıkartma Aktarımı
+
+- Uygulama sürümü `0.3.8` → `0.3.9` (`versionCode: 3008 → 3009`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+
+### Değişenler
+
+1. **Android SAF kalıcı okuma ve doğrudan üzerine yazma** ([MainActivity.kt](src-tauri/gen/android/app/src/main/java/com/pelops/ivorypersonal/MainActivity.kt), [directory.ts](src/personal/workspace/directory.ts), [pdfStore.ts](src/components/Canvas/pdfStore.ts), [pdf_storage.rs](src-tauri/src/pdf_storage.rs)):
+   - `pickPdfFilesAsync` (`ACTION_OPEN_DOCUMENT` + `takePersistableUriPermission(READ | WRITE)`) ile Android'de seçilen PDF'lerin `content://` URI'si `sourcePath` olarak saklanır (Base64 kullanmadan geçici dosya akışıyla).
+   - `writePdfUriAsync` ile `Kaydet` doğrudan orijinal `content://` PDF dosyasının üzerine `rwt`/`wt` akışıyla yazar; eski veya salt okunur URI'lerde bir kez `ACTION_CREATE_DOCUMENT` açıp kalıcı yazma izni alır ve sonraki kayıtlarda sessizce üzerine yazar.
+   - `pdf_write_annotated` sonucu artık `annotatedPath` döndürür; Android Kotlin köprüsü büyük PDF'leri dahi WebView belleğini şişirmeden doğrudan diske aktarır.
+2. **Resim ve çıkartma (sticker) desteği** ([pdfExport.ts](src/components/Canvas/pdfExport.ts)):
+   - PNG/JPEG/WebP resimler (döndürme açısıyla birlikte) ve çıkartmalar ham `.pdf` içine doğrudan gömülür; böylece çizim, imza, fosforlu, şekil, Türkçe metin, yapışkan not, resim ve çıkartmaların tamamı dosyaya işlenir.
+3. **Masaüstü dosya uzantı güvenliği & yerel kurulum**:
+   - `promptPdfOverwritePath` masaüstünde kullanıcı `.pdf` yazmadan kaydetse bile uzantıyı otomatik ekler.
+   - Yerel Linux kurulumu (`~/.local/bin/ivory-personal`) güncel sürüme yükseltilir.
+
 ## 2026-12-25 (`v0.3.8`) — Ham PDF Üzerine Kaydetme, Çalışan Kayıt Bildirimi & Üst Bar Temizliği
 
 - Uygulama sürümü `0.3.7` → `0.3.8` (`versionCode: 3007 → 3008`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).

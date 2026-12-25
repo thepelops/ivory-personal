@@ -1,6 +1,6 @@
 [package]
 name = "ivory-personal"
-version = "0.3.8"
+version = "0.3.9"
 description = "Personal offline Ivory workspace"
 authors = ["pelops"]
 edition = "2021"

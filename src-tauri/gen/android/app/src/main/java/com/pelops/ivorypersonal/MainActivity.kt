@@ -11,6 +11,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import android.view.View
@@ -28,7 +29,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : TauriActivity() {
@@ -707,6 +711,276 @@ class MainActivity : TauriActivity() {
           .put("ok", false)
           .put("error", e.message ?: "Klasör listelenemedi.")
           .toString()
+      }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+      return try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) {
+              val n = cursor.getString(idx)
+              if (!n.isNullOrBlank()) return n
+            }
+          }
+        }
+        uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "document.pdf"
+      } catch (_: Throwable) {
+        "document.pdf"
+      }
+    }
+
+    private fun tryTakePersistableReadWrite(uri: Uri) {
+      try {
+        contentResolver.takePersistableUriPermission(
+          uri,
+          Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+      } catch (_: Throwable) {
+        try {
+          contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+          )
+        } catch (_: Throwable) {
+        }
+      }
+    }
+
+    private fun streamFileToUri(sourceFile: File, targetUri: Uri) {
+      val stream = try {
+        contentResolver.openOutputStream(targetUri, "rwt")
+      } catch (_: Throwable) {
+        null
+      } ?: try {
+        contentResolver.openOutputStream(targetUri, "wt")
+      } catch (_: Throwable) {
+        null
+      } ?: contentResolver.openOutputStream(targetUri)
+        ?: throw IllegalStateException("PDF dosyasına yazma akışı açılamadı.")
+
+      stream.use { output ->
+        FileInputStream(sourceFile).use { input ->
+          val buffer = ByteArray(64 * 1024)
+          while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+          }
+          output.flush()
+        }
+      }
+    }
+
+    private fun isSafeAppInternalFile(file: File): Boolean {
+      return try {
+        val canonical = file.canonicalFile
+        val filesRoot = filesDir.canonicalFile.path + File.separator
+        val cacheRoot = cacheDir.canonicalFile.path + File.separator
+        val parentFilesRoot = filesDir.parentFile?.canonicalFile?.path?.let { it + File.separator }
+        canonical.isFile && (
+          canonical.path.startsWith(filesRoot) ||
+            canonical.path.startsWith(cacheRoot) ||
+            (parentFilesRoot != null && canonical.path.startsWith(parentFilesRoot))
+        )
+      } catch (_: Throwable) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun pickPdfFilesAsync(callbackId: String, multiple: Boolean) {
+      runOnUiThread {
+        try {
+          val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+            addFlags(
+              Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+          }
+          launchActivityForResult(intent) { result ->
+            if (result == null || result.resultCode != Activity.RESULT_OK) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true).put("files", JSONArray()))
+              return@launchActivityForResult
+            }
+            val data = result.data
+            val uris = mutableListOf<Uri>()
+            val clip = data?.clipData
+            if (clip != null && clip.itemCount > 0) {
+              for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+              }
+            } else {
+              data?.data?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true).put("files", JSONArray()))
+              return@launchActivityForResult
+            }
+            Thread {
+              try {
+                val outFiles = JSONArray()
+                for (uri in uris) {
+                  tryTakePersistableReadWrite(uri)
+                  val displayName = queryDisplayName(uri)
+                  val safeName = if (displayName.endsWith(".pdf", ignoreCase = true)) displayName else "$displayName.pdf"
+                  val tempFile = File(cacheDir, "pdf_import_${UUID.randomUUID()}.pdf")
+                  val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("PDF okunamadı: $safeName")
+                  input.use { src ->
+                    FileOutputStream(tempFile).use { dst ->
+                      val buf = ByteArray(64 * 1024)
+                      while (true) {
+                        val read = src.read(buf)
+                        if (read <= 0) break
+                        dst.write(buf, 0, read)
+                      }
+                      dst.flush()
+                    }
+                  }
+                  outFiles.put(
+                    JSONObject()
+                      .put("tempPath", tempFile.absolutePath)
+                      .put("name", safeName)
+                      .put("contentUri", uri.toString())
+                  )
+                }
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject().put("ok", true).put("files", outFiles)
+                )
+              } catch (e: Throwable) {
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject().put("error", e.message ?: "PDF seçilemedi.")
+                )
+              }
+            }.start()
+          }
+        } catch (e: Throwable) {
+          deliverBridgeCallback(
+            callbackId,
+            JSONObject().put("error", e.message ?: "PDF seçici açılamadı.")
+          )
+        }
+      }
+    }
+
+    private fun launchCreatePdfForOverwrite(
+      callbackId: String,
+      sourceFile: File,
+      defaultFileName: String
+    ) {
+      runOnUiThread {
+        try {
+          val safeTitle = if (defaultFileName.endsWith(".pdf", ignoreCase = true)) {
+            defaultFileName
+          } else {
+            "$defaultFileName.pdf"
+          }
+          val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_TITLE, safeTitle)
+            addFlags(
+              Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+          }
+          launchActivityForResult(intent) { result ->
+            if (result == null || result.resultCode != Activity.RESULT_OK) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true).put("wroteSource", false))
+              return@launchActivityForResult
+            }
+            val newUri = result.data?.data
+            if (newUri == null) {
+              deliverBridgeCallback(callbackId, JSONObject().put("cancelled", true).put("wroteSource", false))
+              return@launchActivityForResult
+            }
+            Thread {
+              try {
+                tryTakePersistableReadWrite(newUri)
+                streamFileToUri(sourceFile, newUri)
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject()
+                    .put("ok", true)
+                    .put("wroteSource", true)
+                    .put("uri", newUri.toString())
+                )
+              } catch (e: Throwable) {
+                deliverBridgeCallback(
+                  callbackId,
+                  JSONObject().put("error", e.message ?: "PDF dosyasına yazılamadı.")
+                )
+              }
+            }.start()
+          }
+        } catch (e: Throwable) {
+          deliverBridgeCallback(
+            callbackId,
+            JSONObject().put("error", e.message ?: "PDF kaydetme ekranı açılamadı.")
+          )
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun writePdfUriAsync(
+      callbackId: String,
+      contentUriStr: String,
+      sourceFilePath: String,
+      defaultFileName: String
+    ) {
+      val sourceFile = File(sourceFilePath)
+      if (!isSafeAppInternalFile(sourceFile)) {
+        deliverBridgeCallback(
+          callbackId,
+          JSONObject().put("error", "Geçersiz geçici PDF dosya yolu.")
+        )
+        return
+      }
+      val cleanUri = contentUriStr.trim()
+      if (cleanUri.startsWith("content://")) {
+        Thread {
+          try {
+            val targetUri = Uri.parse(cleanUri)
+            streamFileToUri(sourceFile, targetUri)
+            deliverBridgeCallback(
+              callbackId,
+              JSONObject()
+                .put("ok", true)
+                .put("wroteSource", true)
+                .put("uri", cleanUri)
+            )
+          } catch (_: Throwable) {
+            // Original URI may be read-only (e.g. opened from chat/email or legacy import).
+            // Ask once for a writable destination and persist that URI for subsequent saves.
+            launchCreatePdfForOverwrite(callbackId, sourceFile, defaultFileName)
+          }
+        }.start()
+      } else {
+        launchCreatePdfForOverwrite(callbackId, sourceFile, defaultFileName)
+      }
+    }
+
+    @JavascriptInterface
+    fun deleteTempFile(tempPath: String): String {
+      return try {
+        val file = File(tempPath).canonicalFile
+        val cacheRoot = cacheDir.canonicalFile.path + File.separator
+        if (file.path.startsWith(cacheRoot) && file.isFile) {
+          file.delete()
+        }
+        JSONObject().put("ok", true).toString()
+      } catch (_: Throwable) {
+        JSONObject().put("ok", false).toString()
       }
     }
   }
