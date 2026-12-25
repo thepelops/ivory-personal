@@ -1,7 +1,7 @@
 {
   "name": "ivory-personal",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.3.7",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -15,7 +15,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4180 --open /personal.html",
     "test": "playwright test personal- --project=chromium --project=webkit",
-    "test:unit": "node --test tests/payment-*.test.ts",
+    "test:unit": "node --test tests/payment-*.test.ts tests/pdf-quality.test.ts",
     "check": "node scripts/check-personal-environment.mjs",
     "lint": "oxlint",
     "tauri": "tauri",

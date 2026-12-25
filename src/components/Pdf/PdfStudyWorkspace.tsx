@@ -34,6 +34,7 @@ import type { Viewport } from '../Canvas/canvasScene';
 import { InfiniteCanvas, type CanvasHandle } from '../Canvas/InfiniteCanvas';
 import { PdfSinglePageIcon, PdfSpreadPagesIcon } from '../Canvas/CanvasNibIcons';
 import { PdfRenderClient } from '../Canvas/pdfClient';
+import { PDF_LARGE_DOC_PAGES, PDF_QUALITY_CHANGED_EVENT, PDF_QUALITY_OPTIONS, readPdfQualityPreference, writePdfQualityPreference, type PdfQualityMode } from '../Canvas/pdfQuality';
 import { deleteLocalPdf, ensureLocalPdfDiskCopy, prepareLocalPdf, readLocalPdfPreview, saveLocalPdf } from '../Canvas/pdfStore';
 import { AMBIENT_TRACKS, focusAudio, isRecordedAmbient, type RecordedAmbient } from '../../utils/focusAudio';
 import { recordStudyMinutes, setRecordStudyTime, useStudyStats } from '../../utils/studyStats';
@@ -348,6 +349,53 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
   const pdfMode: 'reading' | 'study' = note.pdfMode ?? 'study';
   const isReadingMode = pdfMode === 'reading';
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [pdfQuality, setPdfQuality] = useState<PdfQualityMode>(readPdfQualityPreference);
+  const isLargePdf = pageCount >= PDF_LARGE_DOC_PAGES;
+
+  useEffect(() => {
+    const onQualityChanged = (event: Event) => {
+      const next = (event as CustomEvent<{ mode?: PdfQualityMode }>).detail?.mode;
+      setPdfQuality(next || readPdfQualityPreference());
+    };
+    window.addEventListener(PDF_QUALITY_CHANGED_EVENT, onQualityChanged);
+    return () => window.removeEventListener(PDF_QUALITY_CHANGED_EVENT, onQualityChanged);
+  }, []);
+
+  const handleSelectPdfQuality = (next: PdfQualityMode) => {
+    if (next === pdfQuality) return;
+    setPdfQuality(next);
+    writePdfQualityPreference(next);
+  };
+
+  // Debounce heavy canvasElements persistence so rapid strokes on large test books
+  // don't trigger full Revision-DAG canonicalization + SHA-256 on every pen lift.
+  const pendingElementsRef = useRef<{ noteId: string; elements: CanvasElement[] } | null>(null);
+  const elementsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushPendingElements = useCallback(() => {
+    if (elementsSaveTimerRef.current) {
+      clearTimeout(elementsSaveTimerRef.current);
+      elementsSaveTimerRef.current = null;
+    }
+    const pending = pendingElementsRef.current;
+    if (!pending) return;
+    pendingElementsRef.current = null;
+    onUpdateNoteRef.current(pending.noteId, { canvasElements: pending.elements });
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPendingElements();
+    };
+    window.addEventListener('pagehide', flushPendingElements);
+    window.addEventListener('beforeunload', flushPendingElements);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingElements);
+      window.removeEventListener('beforeunload', flushPendingElements);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushPendingElements();
+    };
+  }, [flushPendingElements]);
 
   // Reset Zen chrome hide when switching out of Reading Mode or changing PDF
   useEffect(() => {
@@ -364,6 +412,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
   const setPdfMode = (next: 'reading' | 'study') => {
     if (next === pdfMode) return;
     canvasRef.current?.finish();
+    flushPendingElements();
     onUpdateNote(note.id, { pdfMode: next });
     if (next === 'reading') {
       setTimerOpen(false);
@@ -504,30 +553,33 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
     };
   }, [timerOpen, viewMenuOpen]);
 
-  // Annotation counts per page for sidebar badges
+  // Annotation counts per page for sidebar badges (computed lazily only when sidebar is open).
   const annotationsByPage = useMemo(() => {
     const counts = new Map<number, number>();
+    if (!showSidebar) return counts;
     for (const el of note.canvasElements || []) {
       const p = el.pdfPageRef?.page;
       if (p) counts.set(p, (counts.get(p) || 0) + 1);
     }
     return counts;
-  }, [note.canvasElements]);
+  }, [showSidebar, note.canvasElements]);
 
   const goToPage = useCallback(
     (target: number) => {
       const snapped = snapPageForLayout(target, pageCount, pdfPageLayout);
       canvasRef.current?.finish();
+      flushPendingElements();
       setCurrentPage(snapped);
       if (note.pdfLastPage !== snapped) {
         onUpdateNote(note.id, { pdfLastPage: snapped });
       }
     },
-    [pageCount, pdfPageLayout, note.id, note.pdfLastPage, onUpdateNote],
+    [pageCount, pdfPageLayout, note.id, note.pdfLastPage, onUpdateNote, flushPendingElements],
   );
 
   const togglePageLayout = () => {
     canvasRef.current?.finish();
+    flushPendingElements();
     const nextLayout: PdfPageLayout = pdfPageLayout === 'spread' ? 'single' : 'spread';
     setPdfPageLayout(nextLayout);
     if (nextLayout === 'spread') {
@@ -691,14 +743,23 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
 
   const handleClose = () => {
     canvasRef.current?.finish();
+    flushPendingElements();
     onClose();
   };
 
   const handleUpdateElements = useCallback(
     (elements: CanvasElement[]) => {
-      onUpdateNote(note.id, { canvasElements: elements });
+      pendingElementsRef.current = { noteId: noteIdRef.current, elements };
+      if (elementsSaveTimerRef.current) clearTimeout(elementsSaveTimerRef.current);
+      elementsSaveTimerRef.current = setTimeout(() => {
+        elementsSaveTimerRef.current = null;
+        const pending = pendingElementsRef.current;
+        if (!pending) return;
+        pendingElementsRef.current = null;
+        onUpdateNoteRef.current(pending.noteId, { canvasElements: pending.elements });
+      }, 1200);
     },
-    [note.id, onUpdateNote],
+    [],
   );
 
   const handleUpdateViewport = useCallback(
@@ -934,6 +995,34 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                     <span>Test Kitabı</span>
                   </button>
                 </div>
+
+                <div className="pdf-focus-divider" role="separator" />
+
+                <div className="pdf-focus-section-head">
+                  <span className="pdf-focus-section-title">Görüntü Kalitesi</span>
+                </div>
+                <div className="pdf-quality-segment" role="group" aria-label="PDF görüntü kalitesi">
+                  {PDF_QUALITY_OPTIONS.map(option => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={pdfQuality === option.id}
+                      title={option.shortDesc}
+                      onClick={() => handleSelectPdfQuality(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="pdf-quality-hint">
+                  {pdfQuality === 'raw'
+                    ? isLargePdf
+                      ? `Aktif sayfa ve zoom bölgesi 1:1 ham; çizimde bekler. Büyük kitap kuralı etkin (${pageCount} sayfa).`
+                      : 'Aktif sayfa ve zoom bölgesi 1:1 ham; çizim sırasında dengeli modda bekler.'
+                    : pdfQuality === 'high'
+                      ? 'Net tam sayfa görünümü; yakınlaştırma bölgesi (tile) kapalıdır.'
+                      : 'En düşük RAM/CPU tüketimi; hızlı sayfa geçişi için önerilir.'}
+                </p>
 
                 <div className="pdf-focus-divider" role="separator" />
 

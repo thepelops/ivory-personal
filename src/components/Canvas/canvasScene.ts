@@ -1778,7 +1778,8 @@ export class LiveInkRenderer {
   }
 }
 
-export type SceneOptions = { isDarkBg?: boolean; notebookPageSide?: 'single' | 'left' | 'right'; notebookRenderZoom?: number; notebookCoverColor?: string; notebookStart?: number; notebookTotalPages?: number; notebookSurfaceOnly?: boolean; notebookRegions?: { pageNumber: number; x: number; y: number; width: number; height: number }[]; notebookPageTexts?: ReadonlyMap<number, { content?: string; richContent?: string }>; notebookTypography?: { fontFamily: string; fontSize: number; fontScale?: number; textColor?: string | null }; viewport: Viewport; dpr: number; width: number; height: number; textColor: string; images: Map<string, CanvasImageSource>; paperTexture?: CanvasImageSource | null; editingId?: string | null; background?: string; gridColor?: string; gridOpacity?: number; paper?: 'dots' | 'blank' | 'ruled' | 'grid'; pdfPages?: CanvasElement[]; notebookPages?: { x: number; y: number; width: number; height: number; paperColor: string; ruleColor: string; paper: 'dots' | 'blank' | 'ruled' | 'grid' }[]; pdfStates?: Map<string, 'opening' | 'rendering' | 'ready' | 'missing' | 'error'>; pdfErrors?: Map<string, string>; layer?: 'all' | 'background' | 'pdf' | 'content'; stickyParents?: CanvasElement[] };
+export type PdfTileRenderInfo = { bitmap: ImageBitmap; crop: { rx: number; ry: number; rw: number; rh: number }; fullWidth: number; fullHeight: number };
+export type SceneOptions = { isDarkBg?: boolean; notebookPageSide?: 'single' | 'left' | 'right'; notebookRenderZoom?: number; notebookCoverColor?: string; notebookStart?: number; notebookTotalPages?: number; notebookSurfaceOnly?: boolean; notebookRegions?: { pageNumber: number; x: number; y: number; width: number; height: number }[]; notebookPageTexts?: ReadonlyMap<number, { content?: string; richContent?: string }>; notebookTypography?: { fontFamily: string; fontSize: number; fontScale?: number; textColor?: string | null }; viewport: Viewport; dpr: number; width: number; height: number; textColor: string; images: Map<string, CanvasImageSource>; pdfTiles?: ReadonlyMap<string, PdfTileRenderInfo>; paperTexture?: CanvasImageSource | null; editingId?: string | null; background?: string; gridColor?: string; gridOpacity?: number; paper?: 'dots' | 'blank' | 'ruled' | 'grid'; pdfPages?: CanvasElement[]; notebookPages?: { x: number; y: number; width: number; height: number; paperColor: string; ruleColor: string; paper: 'dots' | 'blank' | 'ruled' | 'grid' }[]; pdfStates?: Map<string, 'opening' | 'rendering' | 'ready' | 'missing' | 'error'>; pdfErrors?: Map<string, string>; layer?: 'all' | 'background' | 'pdf' | 'content'; stickyParents?: CanvasElement[] };
 
 export function stickyTextColor(color: string): string {
   const hex = /^#[\da-f]{6}$/i.test(color) ? color.slice(1) : 'FEF08A';
@@ -1960,14 +1961,41 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
     ctx.fillStyle = '#fff'; ctx.fillRect(page.x, page.y, pw, ph);
     ctx.strokeStyle = '#d4d4d8'; ctx.lineWidth = 1;
     ctx.strokeRect(page.x, page.y, pw, ph);
-    const full = options.images.get('pdf:' + page.pdfAssetId + ':' + page.pdfPageNumber);
-    const preview = options.images.get('pdf-preview:pdf:' + page.pdfAssetId + ':' + page.pdfPageNumber);
+    const pdfKeyStr = 'pdf:' + page.pdfAssetId + ':' + page.pdfPageNumber;
+    const full = options.images.get(pdfKeyStr);
+    const preview = options.images.get('pdf-preview:' + pdfKeyStr);
     const bitmap = isOpenBitmap(full) ? full : isOpenBitmap(preview) ? preview : undefined;
+    const tile = options.pdfTiles?.get(pdfKeyStr);
+    const validTile = tile && isOpenBitmap(tile.bitmap) ? tile : undefined;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     if (bitmap) {
       const pw = page.width || 612, ph = page.height || 792;
       const ratio = Math.min(pw / bitmap.width, ph / bitmap.height);
       const width = bitmap.width * ratio, height = bitmap.height * ratio;
-      ctx.drawImage(bitmap, page.x + (pw - width) / 2, page.y + (ph - height) / 2, width, height);
+      const ox = page.x + (pw - width) / 2, oy = page.y + (ph - height) / 2;
+      ctx.drawImage(bitmap, ox, oy, width, height);
+      if (validTile) {
+        ctx.drawImage(
+          validTile.bitmap,
+          ox + validTile.crop.rx * width,
+          oy + validTile.crop.ry * height,
+          validTile.crop.rw * width,
+          validTile.crop.rh * height,
+        );
+      }
+    } else if (validTile) {
+      const pw = page.width || 612, ph = page.height || 792;
+      const ratio = Math.min(pw / Math.max(1, validTile.fullWidth), ph / Math.max(1, validTile.fullHeight));
+      const width = validTile.fullWidth * ratio, height = validTile.fullHeight * ratio;
+      const ox = page.x + (pw - width) / 2, oy = page.y + (ph - height) / 2;
+      ctx.drawImage(
+        validTile.bitmap,
+        ox + validTile.crop.rx * width,
+        oy + validTile.crop.ry * height,
+        validTile.crop.rw * width,
+        validTile.crop.rh * height,
+      );
     } else {
       ctx.fillStyle = '#64748b'; ctx.font = font(16); ctx.textAlign = 'center';
       const state = options.pdfStates?.get(page.id);

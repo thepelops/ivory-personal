@@ -727,6 +727,48 @@
   font-weight: 600;
 }
 
+.pdf-quality-segment {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.pdf-quality-segment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-main);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.pdf-quality-segment button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.pdf-quality-segment button[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.pdf-quality-hint {
+  margin: -4px 0 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 .pdf-study-window-controls {
   display: inline-flex;
   align-items: center;

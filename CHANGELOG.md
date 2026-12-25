@@ -1,5 +1,41 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-25 (`v0.3.7`) — Akıllı Ham PDF Kalitesi, Bölgesel (Tile) Çizim & Çizim Önceliği Kuralları
+
+- Uygulama sürümü `0.3.6` → `0.3.7` (`versionCode: 3006 → 3007`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- `package.json` `test:unit` komutuna `tests/pdf-quality.test.ts` eklendi.
+- **Yedek:** `_yedek/2026-12-25_pdf-ham-kalite/`
+
+### Değişenler
+
+1. **Kalite politika motoru** ([pdfQuality.ts](src/components/Canvas/pdfQuality.ts)):
+   - Cihaz bazlı `localStorage` tercihi (`ivory-pdf-quality`: `balanced` / `high` / `raw`, varsayılan `raw` = **Akıllı Ham**) + `ivory:pdf-quality-changed` olayı eklendi; Revision-DAG / LAN Sync şeması kırılmadı.
+   - Yüzlerce sayfalık test kitapları (`≥150` sayfa) ve yoğun çizimli sayfalar (`≥150` öğe) için otomatik koruma: komşu ön yükleme yarıçapını `2 → 1` (mobilde `0`), tile taşma payını `%14 → %8` daraltır ve kalem bekleme süresini `1000ms → 1300ms` uzatır.
+2. **PDF render motoru** ([pdfClient.ts](src/components/Canvas/pdfClient.ts)):
+   - `render()` artık `{ bitmap, actualScale, requestedScale, capped, fullWidth, fullHeight }` döndürür; `maxImageSize: -1` açıkça ayarlandı.
+   - `renderRegion()` (`getViewport({ scale, offsetX, offsetY })`) eklendi; yakınlaştırmada dev tam-sayfa bitmap yerine yalnızca ekranda görünen bölge 1:1 vektör/ham çizilir (sayfa döndürme ve CropBox ile uyumlu).
+3. **Önbellek & Pen-First Guard** ([pdfWorkspace.ts](src/components/Canvas/pdfWorkspace.ts)):
+   - Aktif sayfa `tiles` katmanı, komşuların her zaman dengeli ölçekte (`1.15×–1.5×`) tutulması, `capped` sayfalarda sonsuz yeniden-render önleme ve küçük kaydırmalarda tile yeniden kullanım (`cropContains`) eklendi.
+   - `notifyInkInteraction()` kalem/fosforlu/silgi sırasında ham tile, önizleme ve komşu prefetch işlerini anında iptal eder (ilk temel sayfa çizimi korunur).
+   - Tile OOM/GPU hatasında `rawFallbackActive` ile güvenli tam-sayfa görünümüne düşülür; bozuk Türkçe hata metni (`PDF sayfası çizilemedi.`) düzeltildi.
+4. **Tuval & katman iyileştirmeleri** ([canvasScene.ts](src/components/Canvas/canvasScene.ts), [InfiniteCanvas.tsx](src/components/Canvas/InfiniteCanvas.tsx)):
+   - `imageSmoothingQuality = 'high'` ve temel bitmap üstüne pixel-hizalı tile bindirme eklendi.
+   - İlk açılıştaki `0.85×` tam-sayfa çift render bug'ı kaldırıldı.
+   - Bellek içi sayfa bazlı çizim indeksi (`Map<page, CanvasElement[]>`) eklendi (`erase()` ve `contentCache` yenileme artık tüm kitap yerine sadece aktif sayfayı tarar).
+   - Ham modda GPU belleğini 4× katlamamak için yalnızca `pdfCanvas` DPR/bütçesi yükseltildi (masaüstü `6.5 MP / 2.5×`, mobil `3.6 MP / 2.0×`); 1000+ çizimli PDF'lerde undo geçmişi `30 → 20` ile sınırlandı.
+5. **Arayüz & kayıt debounce** ([PdfStudyWorkspace.tsx](src/components/Pdf/PdfStudyWorkspace.tsx), [pdf-study.css](src/components/Pdf/pdf-study.css)):
+   - **Görünüm → Görüntü Kalitesi** 3'lü seçicisi (`Dengeli` / `Yüksek` / `Akıllı Ham`) ve büyük kitap kuralı bilgi satırı eklendi (yalnızca `theme-tokens.css` token'ları).
+   - `canvasElements` kaydı `1200ms` debounce ile birleştirildi; `goToPage`, `togglePageLayout`, `setPdfMode`, `handleClose`, `visibilitychange`, `pagehide`, `beforeunload` ve unmount anında senkron flush edilir.
+   - `annotationsByPage` sayımı yalnızca kenar çubuğu açıkken hesaplanır.
+
+### Doğrulama
+
+- `npm run test:unit` (`payment-*.test.ts` + `pdf-quality.test.ts`): **41/41 geçti**.
+- Canlı Playwright (Chromium) 200 sayfalık vektörel PDF testi: açılışta `cachePages: 2 / ~15.3 MB / renderStarts: 2`, %400 yakınlaştırmada `tileCount: 1 (~11.4 MB)` net vektör tile, sayfa 88 & 150 geçiş + çizim/silgi sonrası `cachePages: 3 / ~39–43 MB`, **0 konsol hatası**, **0 sayfa hatası**; Obsidian ve Warm Parchment temalarında görsel doğrulandı.
+- `./node_modules/.bin/oxlint --quiet` (değişen 7 TS/TSX dosyası): **0 hata** (`76` mevcut uyarı).
+- `npm run build` (`tsc -b && vite build`): **0 hata** (`1.93s`).
+- Not: `pdfStore.ts` binary IPC / `sourcePath` doldurma (`Seçenek C`) sonraki ayrı adım olarak bırakıldı.
+
 ## 2026-12-25 (`v0.3.6`) — Uygulama İçi Güncelleyici İlerleme Çubuğu, Önbellek & Temiz Açıklama
 
 - Uygulama sürümü `0.3.5` → `0.3.6` (`versionCode: 3005 → 3006`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).

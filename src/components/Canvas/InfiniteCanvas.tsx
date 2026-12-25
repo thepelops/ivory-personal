@@ -6,6 +6,7 @@ import { elementBounds, selectionBounds, moveElement, scaleElement, hitTestEleme
 import { deleteLocalPdf, prepareLocalPdf, saveLocalPdf } from './pdfStore';
 import { PdfRenderClient } from './pdfClient';
 import { PdfWorkspaceRuntime } from './pdfWorkspace';
+import { computePdfRenderPlan, computeVisiblePageCrop, PDF_QUALITY_CHANGED_EVENT, readPdfQualityPreference, type PdfQualityMode } from './pdfQuality';
 import { LiveInkRenderer } from './canvasScene';
 import { recognizeStrokesToText } from '../../utils/inkRecognition';
 import { NotebookBinding } from '../Notebook/NotebookBinding';
@@ -422,6 +423,59 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const pdfImportClientRef = useRef<PdfRenderClient | null>(null);
   const latestNoteRef = useRef(note); latestNoteRef.current = note;
   const pdfDimensionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pdfQuality, setPdfQuality] = useState<PdfQualityMode>(readPdfQualityPreference);
+  const pageInkIndexRef = useRef<{ elements: CanvasElement[]; byPage: Map<number, CanvasElement[]>; unpaged: CanvasElement[] } | null>(null);
+  const getPageInkIndex = (source: CanvasElement[]) => {
+    const cached = pageInkIndexRef.current;
+    if (cached && cached.elements === source) return cached;
+    if (cached && source.length === cached.elements.length + 1 && cached.elements.every((el, idx) => el === source[idx])) {
+      const added = source[source.length - 1];
+      const byPage = new Map(cached.byPage);
+      let unpaged = cached.unpaged;
+      const pageNum = added.pdfPageRef?.page;
+      if (pageNum) {
+        const bucket = byPage.get(pageNum);
+        byPage.set(pageNum, bucket ? [...bucket, added] : [added]);
+      } else {
+        unpaged = [...unpaged, added];
+      }
+      const next = { elements: source, byPage, unpaged };
+      pageInkIndexRef.current = next;
+      return next;
+    }
+    const byPage = new Map<number, CanvasElement[]>();
+    const unpaged: CanvasElement[] = [];
+    for (let i = 0; i < source.length; i++) {
+      const el = source[i];
+      const pageNum = el.pdfPageRef?.page;
+      if (pageNum) {
+        let bucket = byPage.get(pageNum);
+        if (!bucket) { bucket = []; byPage.set(pageNum, bucket); }
+        bucket.push(el);
+      } else {
+        unpaged.push(el);
+      }
+    }
+    const next = { elements: source, byPage, unpaged };
+    pageInkIndexRef.current = next;
+    return next;
+  };
+  const getVisiblePdfElements = (source: CanvasElement[], leftPage: number, rightPage: number | null) => {
+    const index = getPageInkIndex(source);
+    const leftBucket = index.byPage.get(leftPage) || [];
+    const rightBucket = rightPage ? (index.byPage.get(rightPage) || []) : [];
+    if (!index.unpaged.length && !rightBucket.length) return leftBucket;
+    if (!index.unpaged.length && !leftBucket.length) return rightBucket;
+    return [...index.unpaged, ...leftBucket, ...rightBucket];
+  };
+  useEffect(() => {
+    const onQualityChange = (event: Event) => {
+      const next = (event as CustomEvent<{ mode?: PdfQualityMode }>).detail?.mode;
+      setPdfQuality(next || readPdfQualityPreference());
+    };
+    window.addEventListener(PDF_QUALITY_CHANGED_EVENT, onQualityChange);
+    return () => window.removeEventListener(PDF_QUALITY_CHANGED_EVENT, onQualityChange);
+  }, []);
   const layerKeysRef = useRef({ background: '', pdf: '' });
   const contentCacheRef = useRef<{ elements: CanvasElement[]; key: string; texture: CanvasImageSource | null; imageVersion: number } | null>(null);
   const imageVersionRef = useRef(0);
@@ -574,7 +628,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     if (notebookRegions) { notebookHistoryRef.current.record(before || elementsRef.current, next, notebookRegions); publishHistory(); return; }
     const h = historyRef.current;
     if (before && h.entries[h.index] !== before) h.entries[h.index] = before;
-    h.entries = [...h.entries.slice(0, h.index + 1), next].slice(-30);
+    const maxEntries = pdfStudyMode && next.length > 1000 ? 20 : 30;
+    h.entries = [...h.entries.slice(0, h.index + 1), next].slice(-maxEntries);
     h.index = h.entries.length - 1; publishHistory();
   };
   const updateAndSaveElements = (next: CanvasElement[], recordHistory = true) => {
@@ -1098,7 +1153,17 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       for (const [key, bitmap] of runtime.bitmaps) if (bitmap.width > 0 && bitmap.height > 0) imagesRef.current.set(key, bitmap);
       for (const [key, bitmap] of runtime.previews) if (bitmap.width > 0 && bitmap.height > 0) imagesRef.current.set(`pdf-preview:${key}`, bitmap);
       const root = containerRef.current;
-      if (root) { root.dataset.pdfCacheBytes = String(runtime.cacheBytes); root.dataset.pdfCachePages = String(runtime.bitmaps.size); root.dataset.pdfPreviewPages = String(runtime.diagnostics.previewStarts); root.dataset.pdfActiveRenders = String(runtime.activeRenders); root.dataset.pdfMaxConcurrent = String(runtime.diagnostics.maxConcurrentRenders); root.dataset.pdfRenderStarts = String(runtime.diagnostics.renderStarts); }
+      if (root) {
+        root.dataset.pdfCacheBytes = String(runtime.cacheBytes);
+        root.dataset.pdfCachePages = String(runtime.bitmaps.size);
+        root.dataset.pdfTileCount = String(runtime.tiles.size);
+        root.dataset.pdfTileBytes = String(runtime.tileCacheBytes);
+        root.dataset.pdfPreviewPages = String(runtime.diagnostics.previewStarts);
+        root.dataset.pdfActiveRenders = String(runtime.activeRenders);
+        root.dataset.pdfMaxConcurrent = String(runtime.diagnostics.maxConcurrentRenders);
+        root.dataset.pdfRenderStarts = String(runtime.diagnostics.renderStarts);
+        root.dataset.pdfRawFallback = String(runtime.isRawFallbackActive);
+      }
       if (root) root.dataset.pdfPreviewWriteFailures = String(runtime.diagnostics.previewWriteFailures);
       pdfVersionRef.current++;
       const curKey = activePdfKeyRef.current;
@@ -1239,7 +1304,22 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     if (shape === 'line' || shape === 'arrow') return { ...g.draft!, x: start.x, y: start.y, endX: start.x + dx, endY: start.y + dy };
     return { ...g.draft!, x: Math.min(start.x, start.x + dx), y: Math.min(start.y, start.y + dy), width: Math.max(1, Math.abs(dx)), height: Math.max(1, Math.abs(dy)) };
   };
-  const erase = (p: Point) => { const current = elementsRef.current, next = current.filter(el => el.type === 'sticky' || !hitTestElement(toVisualEl(el), p, 14 / viewportRef.current.zoom)); if (next.length !== current.length) previewElements(next); };
+  const erase = (p: Point) => {
+    const current = elementsRef.current;
+    if (pdfStudyMode && activePdf) {
+      const spreadInfo = getActiveSpreadInfo();
+      const candidates = getVisiblePdfElements(current, activePdfPage, spreadInfo?.rightPage ?? null);
+      const removedIds = new Set<string>();
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (el.type !== 'sticky' && hitTestElement(toVisualEl(el), p, 14 / viewportRef.current.zoom)) removedIds.add(el.id);
+      }
+      if (removedIds.size > 0) previewElements(current.filter(el => !removedIds.has(el.id)));
+      return;
+    }
+    const next = current.filter(el => el.type === 'sticky' || !hitTestElement(toVisualEl(el), p, 14 / viewportRef.current.zoom));
+    if (next.length !== current.length) previewElements(next);
+  };
   const capture = (id: number) => { try { containerRef.current?.setPointerCapture(id); capturedRef.current.add(id); } catch { /* Window fallback handles devices without capture. */ } };
   const clearPdfLongPress = () => { const press = pdfLongPressRef.current; if (press) window.clearTimeout(press.timer); pdfLongPressRef.current = null; };
   const arrangePdfAt = (point: Point) => {
@@ -1401,16 +1481,17 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       // Palm Rejection / Stylus-Only mode: 1-finger touch ALWAYS pans smoothly, never creates ink/shapes/eraser strokes.
       g.kind = 'pan'; g.start = client; g.last = client;
     }
-    else if (penEraserButton && inputTool === 'eraser') { g.kind = 'erase'; erase(p); }
+    else if (penEraserButton && inputTool === 'eraser') { g.kind = 'erase'; pdfRuntimeRef.current?.notifyInkInteraction(); erase(p); }
     else if (event.button === 1 || spaceRef.current || (event.pointerType === 'touch' && fingerPanEnabled && inputTool === 'select' && !lassoMode && !multiSelectMode)) { g.start = client; g.last = client; }
     else if (inputTool === 'laser') {
       g.kind = 'laser';
       laserStrokeIdRef.current++;
       laserTrailRef.current.push({ x: p.x, y: p.y, t: performance.now(), strokeId: laserStrokeIdRef.current });
     }
-    else if (inputTool === 'eraser') { g.kind = 'erase'; erase(p); }
+    else if (inputTool === 'eraser') { g.kind = 'erase'; pdfRuntimeRef.current?.notifyInkInteraction(); erase(p); }
     else if (inputTool === 'pen' || inputTool === 'highlighter') {
       g.kind = 'draw'; g.ruler = rulerEnabled;
+      pdfRuntimeRef.current?.notifyInkInteraction();
       const cachedRect = containerRectRef.current;
       const downRect = cachedRect.width > 0 && cachedRect.height > 0 ? cachedRect : containerRef.current!.getBoundingClientRect();
       const firstSample = pointerSample(event.nativeEvent, downRect, viewportRef.current);
@@ -1534,6 +1615,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       return;
     }
     if (g.kind === 'draw') {
+      pdfRuntimeRef.current?.notifyInkInteraction();
       const points = g.draft!.points!, r = rect;
       for (const sample of pointerSamples(event)) {
         const sampledPoint = pointerSample(sample, r, viewportRef.current);
@@ -1599,6 +1681,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       }
     } else if (g.kind === 'shape') g.draft = shapeDraft(g, p, event.shiftKey);
     else if (g.kind === 'erase') {
+      pdfRuntimeRef.current?.notifyInkInteraction();
       const steps = Math.max(1, Math.ceil(Math.hypot(p.x - previous.x, p.y - previous.y) / (7 / viewportRef.current.zoom)));
       for (let i = 1; i <= steps; i++) erase({ x: previous.x + (p.x - previous.x) * i / steps, y: previous.y + (p.y - previous.y) * i / steps });
     }
@@ -1667,6 +1750,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       }
     }
     else if (g.kind === 'draw' || (g.kind === 'shape' && g.moved)) {
+      pdfRuntimeRef.current?.notifyInkInteraction();
       let draft = g.draft!;
       if (g.kind === 'draw' && shapeAssistEnabled && !draft.isHighlighter) {
         draft = recognizeFreehandShape(draft, g.viewport.zoom);
@@ -1676,6 +1760,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     } else if ((g.kind === 'drag' || g.kind === 'resize') && !g.moved) {
       previewElements(g.before);
     } else if ((g.kind === 'drag' || g.kind === 'resize' || g.kind === 'erase') && elementsRef.current !== g.before) {
+      pdfRuntimeRef.current?.notifyInkInteraction();
       const final = elementsRef.current; elementsRef.current = g.before; updateAndSaveElements(final);
     } else if (g.kind === 'lasso' || g.kind === 'box') {
       const area = { left: Math.min(g.start.x, g.last.x), top: Math.min(g.start.y, g.last.y), right: Math.max(g.start.x, g.last.x), bottom: Math.max(g.start.y, g.last.y) };
@@ -1699,7 +1784,12 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     // Fast-path during active freehand stroke: when canvas dimensions and cached layers are already warm,
     // draw ONLY the incremental live stroke + predicted tail onto liveCanvas without touching DOM or layer keys.
     const targetW = Math.floor(width * dpr), targetH = Math.floor(height * dpr);
-    const layersSized = liveCanvas.width === targetW && liveCanvas.height === targetH && canvas.width === targetW && canvas.height === targetH;
+    // Keep only pdfCanvas slightly sharper in raw mode without multiplying GPU memory across all 4 layers.
+    const pdfMaxDpr = pdfStudyMode && pdfQuality === 'raw' ? (isCoarsePointer ? 2 : 2.5) : maxDpr;
+    const pdfPixelBudget = pdfStudyMode && pdfQuality === 'raw' ? (isCoarsePointer ? 3_600_000 : 6_500_000) : pixelBudget;
+    const pdfDpr = Math.min(pdfMaxDpr, window.devicePixelRatio || 1, Math.sqrt(pdfPixelBudget / Math.max(1, width * height)));
+    const pdfTargetW = Math.floor(width * pdfDpr), pdfTargetH = Math.floor(height * pdfDpr);
+    const layersSized = liveCanvas.width === targetW && liveCanvas.height === targetH && canvas.width === targetW && canvas.height === targetH && pdfCanvas.width === pdfTargetW && pdfCanvas.height === pdfTargetH;
     const theme = themeColorsRef.current;
     const isLegacyDefaultCanvas = note.canvasBackgroundColor?.toLowerCase() === '#121212' && (!note.canvasRuleColor || note.canvasRuleColor.toLowerCase() === '#343434');
     const resolvedCanvasBg = isLegacyDefaultCanvas ? theme.bg : (note.canvasBackgroundColor || theme.bg);
@@ -1725,7 +1815,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         return;
       }
     }
-    for (const layer of [backgroundCanvas, pdfCanvas, canvas, liveCanvas]) if (layer.width !== targetW || layer.height !== targetH) { layer.width = targetW; layer.height = targetH; layerKeysRef.current = { background: '', pdf: '' }; contentCacheRef.current = null; }
+    for (const layer of [backgroundCanvas, canvas, liveCanvas]) if (layer.width !== targetW || layer.height !== targetH) { layer.width = targetW; layer.height = targetH; layerKeysRef.current = { background: '', pdf: '' }; contentCacheRef.current = null; }
+    if (pdfCanvas.width !== pdfTargetW || pdfCanvas.height !== pdfTargetH) { pdfCanvas.width = pdfTargetW; pdfCanvas.height = pdfTargetH; layerKeysRef.current.pdf = ''; }
     const ctx = liveCanvas.getContext('2d', { desynchronized: true }) || liveCanvas.getContext('2d'), contentCtx = canvas.getContext('2d'), backgroundCtx = backgroundCanvas.getContext('2d'), pdfCtx = pdfCanvas.getContext('2d'); if (!ctx || !contentCtx || !backgroundCtx || !pdfCtx) return;
     const isIncrementalLiveDraw = !!(g?.kind === 'draw' && g.draft && !g.ruler);
     if (!isIncrementalLiveDraw) {
@@ -1760,10 +1851,11 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       renderScene(backgroundCtx, [], { ...options, layer: 'background', pdfPages: [] }); layerKeysRef.current.background = backgroundKey;
     }
     const pdfPagesSig = pdfPages.length ? pdfPages.map(p => `${p.id}:${p.x}:${p.y}:${p.width}:${p.height}`).join(',') : '';
-    const pdfLayerKey = `${vpKey}|${pdfPagesSig}|${pdfVersionRef.current}`;
+    const pdfLayerKey = `${vpKey}|${pdfDpr}|${pdfPagesSig}|${pdfVersionRef.current}`;
     if (layerKeysRef.current.pdf !== pdfLayerKey) {
       pdfCtx.setTransform(1, 0, 0, 1, 0, 0); pdfCtx.clearRect(0, 0, pdfCanvas.width, pdfCanvas.height);
-      renderScene(pdfCtx, [], { ...options, layer: 'pdf', background: undefined, notebookPages: undefined, pdfStates: pdfRuntimeRef.current?.states }); layerKeysRef.current.pdf = pdfLayerKey;
+      pdfCtx.imageSmoothingEnabled = true; pdfCtx.imageSmoothingQuality = 'high';
+      renderScene(pdfCtx, [], { ...options, dpr: pdfDpr, layer: 'pdf', background: undefined, notebookPages: undefined, pdfStates: pdfRuntimeRef.current?.states, pdfTiles: pdfRuntimeRef.current?.tiles }); layerKeysRef.current.pdf = pdfLayerKey;
     }
     const contentOptions = { ...options, layer: 'content' as const, background: undefined, notebookPages: undefined, pdfPages: [] };
     const contentKey = `${vpKey}|${isDarkBg ? 1 : 0}|${options.textColor}|${options.editingId || ''}|${note.font || ''}|${note.notebookCustomFontId || ''}|${notebookFontVersion || 0}|${pdfStudyMode ? activePdfPage : 0}|${isSpreadView ? 1 : 0}`;
@@ -1801,8 +1893,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       } else {
         contentCtx.setTransform(1, 0, 0, 1, 0, 0); contentCtx.clearRect(0, 0, canvas.width, canvas.height);
         const visibleContentElements = pdfStudyMode && activePdf
-          ? currentEls
-              .filter(el => !el.pdfPageRef || el.pdfPageRef.page === activePdfPage || (spreadInfo && el.pdfPageRef.page === spreadInfo.rightPage))
+          ? getVisiblePdfElements(currentEls, activePdfPage, spreadInfo?.rightPage ?? null)
               .map(el => (spreadInfo && el.pdfPageRef?.page === spreadInfo.rightPage ? moveElement(el, spreadInfo.dx, spreadInfo.dy) : el))
           : currentEls;
         renderScene(contentCtx, visibleContentElements, contentOptions);
@@ -2154,27 +2245,51 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const selected = note.localPdfs?.find(pdf => pdf.id === activePdf);
     const runtime = getPdfRuntime();
     if (selected) {
-      // Render at native/raw quality up to safe backing-store limits (pdfClient clamps per platform).
-      const maxRenderScale = pdfStudyMode ? 4.0 : 3.0;
+      const isCompact = typeof navigator !== 'undefined' && /Mobi|Android|iPad/i.test(navigator.userAgent);
+      const isSpread = pdfStudyMode && pdfPageLayout === 'spread' && activePdfPage < selected.pageCount;
       const dpr = window.devicePixelRatio || 1;
-      const scale = Math.max(pdfStudyMode ? Math.min(2.0, dpr * 1.5) : 1.0, Math.min(maxRenderScale, dpr * viewport.zoom));
-      const previewScale = Math.min(scale, 0.85);
-      const hasRightSpread = pdfStudyMode && pdfPageLayout === 'spread' && activePdfPage < selected.pageCount;
-      const requestSpreadView = (targetScale: number) => {
-        runtime.setView(selected, activePdfPage, targetScale, pdfPageLayout === 'spread');
-        if (hasRightSpread) {
-          void runtime.request(selected, activePdfPage + 1, targetScale, 0);
+      const pageIdx = getPageInkIndex(elementsRef.current);
+      const activePageInkCount =
+        (pageIdx.byPage.get(activePdfPage)?.length || 0) +
+        (isSpread ? (pageIdx.byPage.get(activePdfPage + 1)?.length || 0) : 0);
+      const plan = computePdfRenderPlan({
+        quality: pdfQuality,
+        pdfStudyMode,
+        pdfMode,
+        pageCount: selected.pageCount,
+        spread: isSpread,
+        isCompact,
+        dpr,
+        viewportZoom: viewport.zoom,
+        pdfWorldScale: selected.scale || PDF_SCALE,
+        activePageInkCount,
+      });
+
+      const tiles: { page: number; scale: number; crop: { rx: number; ry: number; rw: number; rh: number } }[] = [];
+      if (plan.shouldRequestTile && root.clientWidth > 0 && root.clientHeight > 0) {
+        const layouts = pdfPageLayouts(selected);
+        const leftBox = layouts[activePdfPage - 1];
+        if (leftBox) {
+          const crop = computeVisiblePageCrop(leftBox, viewport, root.clientWidth, root.clientHeight, plan.tileOverscanRatio);
+          if (crop) tiles.push({ page: activePdfPage, scale: plan.tileTargetScale, crop });
         }
-      };
-      const hasLeftBitmap = runtime.bitmaps.has(pdfKey(selected.id, activePdfPage));
-      const hasRightBitmap = !hasRightSpread || runtime.bitmaps.has(pdfKey(selected.id, activePdfPage + 1));
-      const hasFullBitmap = hasLeftBitmap && hasRightBitmap;
-      if (!hasFullBitmap) {
-        requestSpreadView(previewScale);
-        const timer = setTimeout(() => requestSpreadView(scale), 110);
-        return () => clearTimeout(timer);
+        if (isSpread) {
+          const rightBox = spreadRightVisualLayout(layouts, activePdfPage);
+          if (rightBox) {
+            const crop = computeVisiblePageCrop(rightBox, viewport, root.clientWidth, root.clientHeight, plan.tileOverscanRatio);
+            if (crop) tiles.push({ page: activePdfPage + 1, scale: plan.tileTargetScale, crop });
+          }
+        }
       }
-      requestSpreadView(scale);
+
+      runtime.setView(selected, activePdfPage, plan.activeBaseScale, isSpread, {
+        neighborRadius: plan.neighborRadius,
+        neighborScale: plan.neighborScale,
+        fullCacheBytes: plan.fullCacheBytes,
+        settleDelayMs: plan.settleDelayMs,
+        inkCooldownMs: plan.inkCooldownMs,
+        tiles,
+      });
       return;
     }
     if (note.localPdfs?.length) {
@@ -2182,7 +2297,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       setActivePdf(firstPdf.id);
       setActivePdfPage(Math.max(1, Math.min(firstPdf.pageCount, controlledPdfPage || note.pdfLastPage || 1)));
     }
-  }, [viewport, note.localPdfs, note.pdfLastPage, controlledPdfPage, pdfStudyMode, pdfPageLayout, canvasWidth, visibilityTick, activePdf, activePdfPage, bookMode, requestDraw, getPdfRuntime]);
+  }, [viewport, note.localPdfs, note.pdfLastPage, controlledPdfPage, pdfStudyMode, pdfMode, pdfQuality, pdfPageLayout, canvasWidth, visibilityTick, activePdf, activePdfPage, bookMode, requestDraw, getPdfRuntime]);
   useEffect(() => {
     const root = containerRef.current; if (!root) return;
     let size = { width: root.clientWidth, height: root.clientHeight };
