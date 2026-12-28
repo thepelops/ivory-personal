@@ -239,16 +239,13 @@ html[data-ivory-personal] .select-all {
   white-space: nowrap;
   font-weight: 600;
   font-size: 15.5px;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   flex-shrink: 0;
   color: var(--text-strong);
 }
 
-.personal-brand > span:last-child {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--text-muted);
-  letter-spacing: 0;
+.personal-brand > span {
+  white-space: nowrap;
 }
 
 .personal-mark {
@@ -3680,8 +3677,7 @@ html[data-ivory-personal] .studio-document mark {
   .personal-topbar-title-input { flex: 1 1 0; min-width: 0; width: 100%; max-width: 100%; height: 36px; padding: 0 6px; font-size: 13px; }
   .personal-topbar-ctx-title { flex: 1 1 0; min-width: 0; max-width: none; }
   .personal-top-right { margin-left: auto; flex: 0 0 auto; }
-  .personal-topbar .personal-brand { font-size: 16px; }
-  .personal-topbar .personal-brand > span:last-child { display: none; }
+  .personal-topbar .personal-brand { font-size: 15px; gap: 7px; }
   .personal-global-search {
     margin-left: auto;
     flex: 0 0 auto;
@@ -3785,7 +3781,7 @@ html[data-ivory-personal] .studio-document mark {
   .personal-topbar { gap: 4px; padding: var(--safe-top) max(8px, var(--safe-right)) 0 max(8px, var(--safe-left)); }
   .personal-mobile-nav,
   .personal-mobile-back { min-width: 38px; }
-  .personal-topbar .personal-brand { gap: 7px; font-size: 15px; }
+  .personal-topbar .personal-brand { gap: 6px; font-size: 14px; }
   .personal-app.personal-editor-open .personal-topbar .personal-brand { font-size: 0; gap: 0; }
   .personal-global-search { width: 38px; }
   .personal-top-actions button,

@@ -27,7 +27,6 @@ interface Props {
   themeLabel?: string;
 }
 function readLastPage(id: string) { try { const n = Number(localStorage.getItem(`ivory-notebook-page:${id}`)); return Number.isSafeInteger(n) && n > 0 ? n : 1; } catch { return 1; } }
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const compactNotebookQuery = '(max-width: 1023px), (pointer: coarse) and (max-width: 1366px)';
 const mobileNotebookQuery = '(max-width: 767px)';
 const PAPER_LAYOUTS: Array<{ id: NonNullable<Note['notebookPaper']>; label: string }> = [
@@ -184,14 +183,20 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     }, 600);
   }, [flushPendingPages]);
   const [viewport, setViewport] = useState<Viewport>({ zoom: 0, panX: 0, panY: 0 });
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(reducedMotion);
+  const viewportRef = useRef<Viewport>(viewport);
+  viewportRef.current = viewport;
   const [pageTurnDebug, setPageTurnDebug] = useState(false);
-  const pageTurnAnimation = notebook.notebookPageTurnAnimation ?? !prefersReducedMotion;
+  // Notebook toggle is the sole authority for page-turn motion (defaults to enabled).
+  const pageTurnAnimation = notebook.notebookPageTurnAnimation ?? true;
   const [turn, setTurn] = useState<PageTurnState | null>(null);
   const [riffle, setRiffle] = useState<RiffleState | null>(null);
   const [preparing, setPreparing] = useState(false);
   const turnAbort = useRef<AbortController | null>(null);
   const pendingPage = useRef<number | null>(null);
+  const queuedTarget = useRef<number | null>(null);
+  const stageSizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const compactLayoutRef = useRef(compactLayout);
+  compactLayoutRef.current = compactLayout;
   const textures = useRef(new Set<PageTurnTexture>());
   const releaseImages = useRef<(() => void) | null>(null);
   const turnGeneration = useRef(0);
@@ -268,20 +273,37 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     releaseTurnResources();
     if (pendingPage.current !== null) { setCurrentPage(pendingPage.current); pendingPage.current = null; }
     locked.current = false; setPreparing(false); setTurn(null); setRiffle(null);
+    const nextQueued = queuedTarget.current;
+    queuedTarget.current = null;
+    if (nextQueued !== null && alive.current) {
+      requestAnimationFrame(() => {
+        if (alive.current && !locked.current) {
+          void goToRef.current(nextQueued);
+        }
+      });
+    }
   }, [releaseTurnResources]);
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; releaseTurnResources(); };
+    return () => { alive.current = false; queuedTarget.current = null; releaseTurnResources(); };
   }, [releaseTurnResources]);
   useEffect(() => { soundEngine.preparePageTurn(); }, []);
   useEffect(() => {
     const root = stageRef.current; if (!root) return;
     const query = window.matchMedia(compactNotebookQuery);
     const mobileQuery = window.matchMedia(mobileNotebookQuery);
+    stageSizeRef.current = { w: root.clientWidth, h: root.clientHeight };
     const update = () => {
-      const next = query.matches || root.clientWidth < 700;
-      if (locked.current) finishTurn();
-      if (!notebook.notebookPageLayout) canvasRef.current?.finish();
+      const w = root.clientWidth;
+      const h = root.clientHeight;
+      const prev = stageSizeRef.current;
+      stageSizeRef.current = { w, h };
+      const next = query.matches || w < 700;
+      const layoutFlipped = !notebook.notebookPageLayout && next !== compactLayoutRef.current;
+      const significantResize = prev.w > 0 && (Math.abs(w - prev.w) > 64 || Math.abs(h - prev.h) > 160);
+      // Avoid cancelling an active page turn on minor chrome/scrollbar/IME pixel jitters.
+      if (locked.current && (layoutFlipped || significantResize)) finishTurn();
+      if (!notebook.notebookPageLayout && layoutFlipped) canvasRef.current?.finish();
       setCompactLayout(next);
       setMobileViewport(mobileQuery.matches);
     };
@@ -293,11 +315,14 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     try { localStorage.setItem(`ivory-notebook-page:${notebook.id}`, String(page)); } catch { /* Session navigation still works. */ }
   }, [notebook.id, page]);
   useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => { setPrefersReducedMotion(query.matches); if (query.matches) finishTurn(); };
-    const hide = () => { if (document.hidden) finishTurn(); };
-    query.addEventListener('change', update); document.addEventListener('visibilitychange', hide);
-    return () => { query.removeEventListener('change', update); document.removeEventListener('visibilitychange', hide); };
+    const hide = () => {
+      if (document.hidden) {
+        queuedTarget.current = null;
+        finishTurn();
+      }
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); };
   }, [finishTurn]);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -349,15 +374,36 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     updateNotebook({ notebookPageLayout: layout });
   };
   const goTo = async (target: number, knownMaxCount?: number) => {
-    if (locked.current) return;
     const effectiveCount = Math.max(count, knownMaxCount || 0);
     target = Math.max(1, Math.min(effectiveCount, target));
+    if (locked.current) {
+      // Queue the latest requested page so rapid clicks feel responsive instead of being dropped.
+      queuedTarget.current = target;
+      return;
+    }
     if (target === page) return;
     canvasRef.current?.finish();
     flushPendingPages();
     const nextStart = singlePage ? target : Math.floor((target - 1) / 2) * 2 + 1;
     const nextVisibleCount: 1 | 2 = singlePage ? 1 : 2;
-    if (!pageTurnAnimation || nextStart === start || !viewport.zoom || nextVisibleCount !== visibleCount) { setCurrentPage(target); return; }
+    if (!pageTurnAnimation || nextStart === start || nextVisibleCount !== visibleCount) { setCurrentPage(target); return; }
+
+    let activeViewport = canvasRef.current?.getViewport?.() ?? viewportRef.current;
+    if (!activeViewport.zoom || activeViewport.zoom <= 0) {
+      // Wait briefly for InfiniteCanvas's initial fitNotebook measurement before falling back.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        if (!alive.current) return;
+        activeViewport = canvasRef.current?.getViewport?.() ?? viewportRef.current;
+        if (activeViewport.zoom > 0) break;
+      }
+      if (!activeViewport.zoom || activeViewport.zoom <= 0) {
+        setCurrentPage(target);
+        return;
+      }
+      viewportRef.current = activeViewport;
+    }
+
     const distance = Math.abs(target - page);
     if (distance > visibleCount) {
       const direction: 'next' | 'previous' = target > page ? 'next' : 'previous';
@@ -365,10 +411,10 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       const staggerMs = 42;
       const leafDurMs = 210;
       const totalMs = (leafCount - 1) * staggerMs + leafDurMs;
-      const pageWidth = PAGE_WIDTH * viewport.zoom;
-      const gutter = singlePage ? 0 : PAGE_GUTTER * viewport.zoom;
-      const spreadWidth = singlePage ? pageWidth : (PAGE_OFFSET + PAGE_WIDTH) * viewport.zoom;
-      const spreadHeight = PAGE_HEIGHT * viewport.zoom;
+      const pageWidth = PAGE_WIDTH * activeViewport.zoom;
+      const gutter = singlePage ? 0 : PAGE_GUTTER * activeViewport.zoom;
+      const spreadWidth = singlePage ? pageWidth : (PAGE_OFFSET + PAGE_WIDTH) * activeViewport.zoom;
+      const spreadHeight = PAGE_HEIGHT * activeViewport.zoom;
       const riffleId = ++turnGeneration.current;
 
       locked.current = true;
@@ -384,8 +430,8 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
         staggerMs,
         leafDurMs,
         totalMs,
-        x: viewport.panX,
-        y: viewport.panY,
+        x: activeViewport.panX,
+        y: activeViewport.panY,
         pageWidth,
         spreadWidth,
         spreadHeight,
@@ -406,7 +452,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       timer.current = setTimeout(() => {
         if (!alive.current || turnGeneration.current !== riffleId) return;
         finishTurn();
-      }, totalMs + 36);
+      }, totalMs + 140);
       return;
     }
     locked.current = true;
@@ -416,12 +462,12 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     const controller = new AbortController(); turnAbort.current = controller;
     const direction = target > page ? 'next' : 'previous';
     const region = direction === 'next' ? regions.at(-1)! : regions[0];
-    const width = PAGE_WIDTH * viewport.zoom, height = PAGE_HEIGHT * viewport.zoom;
+    const width = PAGE_WIDTH * activeViewport.zoom, height = PAGE_HEIGHT * activeViewport.zoom;
     const size = pageTurnSize(width, window.devicePixelRatio || 1, singlePage);
     // The live source remains beneath the leaf until landing. The destination
     // underneath the departing leaf is a fixed snapshot, visible from mount.
     const underneath = direction === 'next' ? nextStart + 1 : nextStart;
-    const x = viewport.panX + region.x * viewport.zoom, y = viewport.panY;
+    const x = activeViewport.panX + region.x * activeViewport.zoom, y = activeViewport.panY;
     const backside = direction === 'next' ? nextStart : nextStart + (singlePage ? 0 : 1);
     const blankReverseSide = singlePage;
     const backPage = backside;
@@ -430,8 +476,8 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       if (controller.signal.aborted) { texture.dispose(); controller.signal.throwIfAborted(); }
       textures.current.add(texture); return texture;
     };
-    // A slow image decode must never hold navigation or drawing indefinitely.
-    timer.current = setTimeout(() => { if (alive.current && turnGeneration.current === turnId) { setCurrentPage(target); finishTurn(); } }, 1500);
+    // Generous guard so cold image/font decode doesn't silently skip valid turns.
+    timer.current = setTimeout(() => { if (alive.current && turnGeneration.current === turnId) { setCurrentPage(target); finishTurn(); } }, 3500);
     try {
       const destinationElements = pageRegions(nextStart, nextVisibleCount).flatMap(r => pages.get(r.pageNumber)?.canvasElements || []);
       const lease = await canvasRef.current!.prepareImages([...mergedElements, ...destinationElements], controller.signal);
@@ -439,14 +485,14 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       releaseImages.current = lease.release;
       const returningVertical = singlePage && direction === 'previous';
       const frontCanvas = returningVertical
-        ? await renderPageCanvas(pages.get(nextStart), notebook, size.width, controller.signal, { zoom: viewport.zoom, pageNumber: nextStart, singlePage, images: lease.images, pageText: getPageText(nextStart) })
+        ? await renderPageCanvas(pages.get(nextStart), notebook, size.width, controller.signal, { zoom: activeViewport.zoom, pageNumber: nextStart, singlePage, images: lease.images, pageText: getPageText(nextStart) })
         : canvasRef.current?.snapshot(region, size.width);
       if (!frontCanvas) { finishTurn(); return; }
       if (singlePage) punchPageCanvas(frontCanvas);
       const [front, back, stationary] = await Promise.all([
         own(frontCanvas),
-        renderPageCanvas(blankReverseSide ? undefined : pages.get(backPage), blankReverseSide ? { ...notebook, notebookCoverColor: undefined } : notebook, size.width, controller.signal, { zoom: viewport.zoom, pageNumber: backPage, singlePage, side: direction === 'next' ? 'left' : 'right', images: lease.images, pageText: blankReverseSide ? undefined : getPageText(backPage) }).then(canvas => { if (singlePage) punchPageCanvas(canvas); return own(canvas); }),
-        singlePage && direction === 'previous' ? undefined : renderPageCanvas(pages.get(singlePage ? nextStart : underneath), notebook, size.width, controller.signal, { zoom: viewport.zoom, pageNumber: singlePage ? nextStart : underneath, singlePage, side: direction === 'next' ? 'right' : 'left', images: lease.images, pageText: getPageText(singlePage ? nextStart : underneath) }).then(canvas => { if (singlePage) punchPageCanvas(canvas); return own(canvas); }),
+        renderPageCanvas(blankReverseSide ? undefined : pages.get(backPage), blankReverseSide ? { ...notebook, notebookCoverColor: undefined } : notebook, size.width, controller.signal, { zoom: activeViewport.zoom, pageNumber: backPage, singlePage, side: direction === 'next' ? 'left' : 'right', images: lease.images, pageText: blankReverseSide ? undefined : getPageText(backPage) }).then(canvas => { if (singlePage) punchPageCanvas(canvas); return own(canvas); }),
+        singlePage && direction === 'previous' ? undefined : renderPageCanvas(pages.get(singlePage ? nextStart : underneath), notebook, size.width, controller.signal, { zoom: activeViewport.zoom, pageNumber: singlePage ? nextStart : underneath, singlePage, side: direction === 'next' ? 'right' : 'left', images: lease.images, pageText: getPageText(singlePage ? nextStart : underneath) }).then(canvas => { if (singlePage) punchPageCanvas(canvas); return own(canvas); }),
       ]);
       if (!alive.current || controller.signal.aborted || turnGeneration.current !== turnId) return;
       if (timer.current) clearTimeout(timer.current);
@@ -456,8 +502,8 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       setTurn({ direction, axis: singlePage ? 'vertical' : 'horizontal', front, back, stationary, x, y, width, height,
         paperColor: notebook.notebookPaperColor || '#FFFEFA',
         stationaryX: x,
-        gutter: singlePage ? 0 : PAGE_GUTTER * viewport.zoom });
-      if (!(import.meta.env.DEV && pageTurnDebug)) timer.current = setTimeout(finishTurn, (singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION) + 160);
+        gutter: singlePage ? 0 : PAGE_GUTTER * activeViewport.zoom });
+      if (!(import.meta.env.DEV && pageTurnDebug)) timer.current = setTimeout(finishTurn, (singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION) + 520);
     } catch { if (alive.current && turnGeneration.current === turnId) { setCurrentPage(target); finishTurn(); } }
   };
   const addPage = () => {
@@ -605,7 +651,6 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
         <span>Sayfa animasyonu</span>
         <input aria-label="Sayfa animasyonu" type="checkbox" checked={pageTurnAnimation} onChange={e => updateNotebook({ notebookPageTurnAnimation: e.target.checked })} />
       </label>
-      {prefersReducedMotion && !pageTurnAnimation && <p className="notebook-motion-note">Animasyon sistem tercihi nedeniyle kapalı.</p>}
     </div>}
     <div className="notebook-reader-body">
       {showPages && <aside className="notebook-page-list" aria-label="Defter sayfa listesi"><header><strong>{count} sayfa</strong><button aria-label="Sayfa listesini kapat" onClick={() => setShowPages(false)}><X /></button></header><div className="notebook-thumbnails">{Array.from({ length: count }, (_, i) => <PageThumbnail key={i + 1} number={i + 1} page={pages.get(i + 1)} book={notebook} active={page === i + 1} fontVersion={fontVersion} onSelect={() => goTo(i + 1)} cache={thumbnailCache} />)}</div></aside>}

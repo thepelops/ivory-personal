@@ -7,6 +7,11 @@ import {
 } from '../../types/payment.ts';
 import { encryptText, decryptText } from '../../utils/crypto.ts';
 import { isValidIsoDate } from '../../utils/paymentCore.ts';
+import {
+  MAX_TASK_DESCRIPTION_LENGTH,
+  MAX_TASK_TITLE_LENGTH,
+  type TaskRecord,
+} from '../../utils/tasks.ts';
 
 export interface LanLogoAssetData {
   mime: string;
@@ -18,6 +23,7 @@ export interface LanSyncWireEnvelope {
   notes: Note[];
   paymentPlans: PaymentPlan[];
   paymentEntries: PaymentEntry[];
+  tasks?: TaskRecord[];
   logoAssets?: Record<string, LanLogoAssetData>;
 }
 
@@ -28,6 +34,7 @@ export interface LanSyncPayload {
   notes: Note[];
   paymentPlans?: PaymentPlan[];
   paymentEntries?: PaymentEntry[];
+  tasks?: TaskRecord[];
   logoAssets?: Record<string, LanLogoAssetData>;
 }
 
@@ -42,6 +49,9 @@ export interface LanSyncMergeResult {
   mergedPaymentEntries: PaymentEntry[];
   addedEntriesCount: number;
   updatedEntriesCount: number;
+  mergedTasks: TaskRecord[];
+  addedTasksCount: number;
+  updatedTasksCount: number;
   logoAssets: Record<string, LanLogoAssetData>;
 }
 
@@ -202,6 +212,9 @@ export interface ParsedLanAddress {
 const VALID_CURRENCIES = new Set(['TRY', 'USD', 'EUR', 'GBP']);
 const VALID_CADENCES = new Set(['monthly', 'yearly', 'weekly', 'once']);
 const VALID_PLAN_STATUSES = new Set(['active', 'paused', 'completed', 'cancelled']);
+const VALID_TASK_STATUSES = new Set(['todo', 'inprogress', 'completed']);
+const VALID_TASK_PRIORITIES = new Set(['low', 'medium', 'high']);
+const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,160}$/;
 const HEX_SHA256_PATH_RE = /^assets\/([a-f0-9]{64})\.[a-z0-9]{1,8}$/;
 
 function isValidIncomingNote(value: unknown): value is Note {
@@ -262,6 +275,23 @@ function isValidIncomingEntry(value: unknown): value is PaymentEntry {
   return true;
 }
 
+function isValidIncomingTask(value: unknown): value is TaskRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const t = value as Record<string, unknown>;
+  if (typeof t.id !== 'string' || !SAFE_ENTITY_ID_RE.test(t.id)) return false;
+  if (typeof t.title !== 'string' || !t.title.trim() || t.title.length > MAX_TASK_TITLE_LENGTH) return false;
+  if (t.description !== undefined && (typeof t.description !== 'string' || t.description.length > MAX_TASK_DESCRIPTION_LENGTH)) return false;
+  if (!VALID_TASK_STATUSES.has(String(t.status))) return false;
+  if (t.dueDate !== undefined && (typeof t.dueDate !== 'string' || !isValidIsoDate(t.dueDate))) return false;
+  if (t.priority !== undefined && !VALID_TASK_PRIORITIES.has(String(t.priority))) return false;
+  if (t.linkedNoteId !== undefined && (typeof t.linkedNoteId !== 'string' || !SAFE_ENTITY_ID_RE.test(t.linkedNoteId))) return false;
+  if (t.order !== undefined && (typeof t.order !== 'number' || !Number.isFinite(t.order))) return false;
+  if (t.deleted !== undefined && typeof t.deleted !== 'boolean') return false;
+  if (typeof t.createdAt !== 'number' || !Number.isFinite(t.createdAt)) return false;
+  if (typeof t.updatedAt !== 'number' || !Number.isFinite(t.updatedAt)) return false;
+  return true;
+}
+
 function sanitizeIncomingLogoAssets(raw: unknown): Record<string, LanLogoAssetData> {
   const result: Record<string, LanLogoAssetData> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
@@ -313,6 +343,7 @@ export function computeWorkspaceFingerprint(
   notes: Note[],
   paymentPlans: PaymentPlan[] = [],
   paymentEntries: PaymentEntry[] = [],
+  tasks: TaskRecord[] = [],
 ): string {
   const notesPart = computeNotesFingerprint(notes);
   let plansMax = 0;
@@ -327,7 +358,14 @@ export function computeWorkspaceFingerprint(
     if (e.updatedAt > entriesMax) entriesMax = e.updatedAt;
     entriesSum = (entriesSum + e.updatedAt + e.amountMinor) % 1_000_000_007;
   }
-  return `${notesPart}|p${paymentPlans.length}-${plansMax}-${plansSum}|e${paymentEntries.length}-${entriesMax}-${entriesSum}`;
+  let tasksMax = 0;
+  let tasksSum = 0;
+  for (const t of tasks) {
+    if (t.updatedAt > tasksMax) tasksMax = t.updatedAt;
+    const statusWeight = t.status === 'completed' ? 2 : t.status === 'inprogress' ? 1 : 0;
+    tasksSum = (tasksSum + t.updatedAt + statusWeight + (t.deleted ? 10 : 0)) % 1_000_000_007;
+  }
+  return `${notesPart}|p${paymentPlans.length}-${plansMax}-${plansSum}|e${paymentEntries.length}-${entriesMax}-${entriesSum}|t${tasks.length}-${tasksMax}-${tasksSum}`;
 }
 
 export function serializeLanWirePayload(
@@ -335,12 +373,14 @@ export function serializeLanWirePayload(
   paymentPlans: PaymentPlan[] = [],
   paymentEntries: PaymentEntry[] = [],
   logoAssets?: Record<string, LanLogoAssetData>,
+  tasks: TaskRecord[] = [],
 ): string {
   const envelope: LanSyncWireEnvelope = {
     version: 2,
     notes,
     paymentPlans,
     paymentEntries,
+    ...(tasks.length > 0 ? { tasks } : {}),
     ...(logoAssets && Object.keys(logoAssets).length > 0 ? { logoAssets } : {}),
   };
   return JSON.stringify(envelope);
@@ -350,6 +390,7 @@ export function parseIncomingLanWirePayload(rawJson: string): {
   notes: Note[];
   paymentPlans: PaymentPlan[];
   paymentEntries: PaymentEntry[];
+  tasks: TaskRecord[];
   logoAssets: Record<string, LanLogoAssetData>;
   version: number;
 } {
@@ -360,6 +401,7 @@ export function parseIncomingLanWirePayload(rawJson: string): {
       notes: parsed.filter(isValidIncomingNote),
       paymentPlans: [],
       paymentEntries: [],
+      tasks: [],
       logoAssets: {},
     };
   }
@@ -369,6 +411,7 @@ export function parseIncomingLanWirePayload(rawJson: string): {
       notes: [],
       paymentPlans: [],
       paymentEntries: [],
+      tasks: [],
       logoAssets: {},
     };
   }
@@ -377,8 +420,9 @@ export function parseIncomingLanWirePayload(rawJson: string): {
   const notes = Array.isArray(obj.notes) ? obj.notes.filter(isValidIncomingNote) : [];
   const paymentPlans = Array.isArray(obj.paymentPlans) ? obj.paymentPlans.filter(isValidIncomingPlan) : [];
   const paymentEntries = Array.isArray(obj.paymentEntries) ? obj.paymentEntries.filter(isValidIncomingEntry) : [];
+  const tasks = Array.isArray(obj.tasks) ? obj.tasks.filter(isValidIncomingTask) : [];
   const logoAssets = sanitizeIncomingLogoAssets(obj.logoAssets);
-  return { version, notes, paymentPlans, paymentEntries, logoAssets };
+  return { version, notes, paymentPlans, paymentEntries, tasks, logoAssets };
 }
 
 function isTombstonedRecord(
@@ -504,6 +548,43 @@ export function mergeIncomingPaymentEntries(
   };
 }
 
+export function mergeIncomingTasks(
+  incomingTasks: TaskRecord[],
+  existingTasks: TaskRecord[],
+  deletedTimestamps?: ReadonlyMap<string, number> | ReadonlySet<string>,
+): { mergedTasks: TaskRecord[]; changedTasks: TaskRecord[]; addedCount: number; updatedCount: number } {
+  const existingMap = new Map<string, TaskRecord>();
+  for (const t of existingTasks) {
+    existingMap.set(t.id, t);
+  }
+
+  let addedCount = 0;
+  let updatedCount = 0;
+  const changedTasks: TaskRecord[] = [];
+
+  for (const incoming of incomingTasks) {
+    if (!isValidIncomingTask(incoming)) continue;
+    const current = existingMap.get(incoming.id);
+    if (!current) {
+      if (isTombstonedRecord(incoming, deletedTimestamps)) continue;
+      existingMap.set(incoming.id, incoming);
+      changedTasks.push(incoming);
+      addedCount++;
+    } else if (incoming.updatedAt > current.updatedAt) {
+      existingMap.set(incoming.id, incoming);
+      changedTasks.push(incoming);
+      updatedCount++;
+    }
+  }
+
+  return {
+    mergedTasks: Array.from(existingMap.values()),
+    changedTasks,
+    addedCount,
+    updatedCount,
+  };
+}
+
 export async function verifyIncomingLogoAsset(
   assetPath: string,
   dataBase64: string,
@@ -541,6 +622,7 @@ export async function createLanSyncBundle(
   extras?: {
     paymentPlans?: PaymentPlan[];
     paymentEntries?: PaymentEntry[];
+    tasks?: TaskRecord[];
     logoAssets?: Record<string, LanLogoAssetData>;
   },
 ): Promise<string> {
@@ -551,6 +633,7 @@ export async function createLanSyncBundle(
     notes,
     paymentPlans: extras?.paymentPlans ?? [],
     paymentEntries: extras?.paymentEntries ?? [],
+    ...(extras?.tasks && extras.tasks.length > 0 ? { tasks: extras.tasks } : {}),
     ...(extras?.logoAssets && Object.keys(extras.logoAssets).length > 0
       ? { logoAssets: extras.logoAssets }
       : {}),
@@ -571,6 +654,7 @@ export async function parseAndMergeLanSyncBundle(
   existingExtras?: {
     paymentPlans?: PaymentPlan[];
     paymentEntries?: PaymentEntry[];
+    tasks?: TaskRecord[];
     deletedIds?: ReadonlyMap<string, number> | ReadonlySet<string>;
   },
 ): Promise<LanSyncMergeResult> {
@@ -600,6 +684,7 @@ export async function parseAndMergeLanSyncBundle(
 
   const incomingPlans = Array.isArray(payload.paymentPlans) ? payload.paymentPlans : [];
   const incomingEntries = Array.isArray(payload.paymentEntries) ? payload.paymentEntries : [];
+  const incomingTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
   const logoAssets = sanitizeIncomingLogoAssets(payload.logoAssets);
 
   const {
@@ -622,6 +707,16 @@ export async function parseAndMergeLanSyncBundle(
     existingExtras?.deletedIds,
   );
 
+  const {
+    mergedTasks,
+    addedCount: addedTasksCount,
+    updatedCount: updatedTasksCount,
+  } = mergeIncomingTasks(
+    incomingTasks,
+    existingExtras?.tasks ?? [],
+    existingExtras?.deletedIds,
+  );
+
   return {
     mergedNotes,
     addedCount,
@@ -633,6 +728,9 @@ export async function parseAndMergeLanSyncBundle(
     mergedPaymentEntries,
     addedEntriesCount,
     updatedEntriesCount,
+    mergedTasks,
+    addedTasksCount,
+    updatedTasksCount,
     logoAssets,
   };
 }

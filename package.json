@@ -1,7 +1,7 @@
 {
   "name": "ivory-personal",
   "private": true,
-  "version": "0.3.9",
+  "version": "0.3.10",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
     "desktop:build:windows": "tauri build --bundles nsis",
     "android:dev": "tauri android dev",
     "android:build": "tauri android build --apk --target aarch64 --target armv7",
+    "android:build:arm64": "tauri android build --apk --target aarch64",
     "release:manifest": "node scripts/prepare-github-release.mjs",
     "dev:personal": "npm run dev",
     "build:personal": "npm run build"

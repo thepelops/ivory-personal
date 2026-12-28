@@ -361,23 +361,25 @@ function getBookclothTile(): HTMLCanvasElement | null {
   const tctx = tile.getContext('2d');
   if (!tctx) return null;
 
-  // Fine linen crosshatch warp & weft weave + deterministic micro-grain.
+  // Fine linen crosshatch warp & weft weave + subtle organic slub variation.
   for (let y = 0; y < 32; y += 2) {
-    tctx.fillStyle = y % 4 === 0 ? 'rgba(255, 250, 240, 0.055)' : 'rgba(12, 10, 8, 0.065)';
+    const slub = ((y * 37) % 5) === 0 ? 0.08 : 0.05;
+    tctx.fillStyle = y % 4 === 0 ? `rgba(255, 250, 238, ${slub})` : 'rgba(10, 8, 6, 0.072)';
     tctx.fillRect(0, y, 32, 1);
   }
   for (let x = 0; x < 32; x += 2) {
-    tctx.fillStyle = x % 4 === 0 ? 'rgba(12, 10, 8, 0.055)' : 'rgba(255, 250, 240, 0.045)';
+    const slub = ((x * 29) % 7) === 0 ? 0.07 : 0.045;
+    tctx.fillStyle = x % 4 === 0 ? 'rgba(10, 8, 6, 0.062)' : `rgba(255, 250, 238, ${slub})`;
     tctx.fillRect(x, 0, 1, 32);
   }
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
       const hash = ((x * 73 + y * 151 + x * y * 19) & 31);
       if (hash < 4) {
-        tctx.fillStyle = 'rgba(255, 252, 245, 0.065)';
+        tctx.fillStyle = 'rgba(255, 252, 245, 0.075)';
         tctx.fillRect(x, y, 1, 1);
       } else if (hash > 27) {
-        tctx.fillStyle = 'rgba(10, 8, 6, 0.08)';
+        tctx.fillStyle = 'rgba(8, 6, 5, 0.09)';
         tctx.fillRect(x, y, 1, 1);
       }
     }
@@ -765,50 +767,62 @@ export function drawNotebookCoverAndSpine(
     ctx.restore();
   }
 
-  // Subtle recessed inner turn-in / endpaper inset (6px inside rim).
+  // Subtle recessed inner turn-in / endpaper inset + editorial blind-stitched linen seam.
   const inset = 6;
   roundedRect(ctx, coverX + inset, coverY + inset, coverW - inset * 2, coverH - inset * 2, Math.max(4, radius - 5));
-  ctx.fillStyle = darkCover ? 'rgba(0, 0, 0, 0.09)' : 'rgba(42, 30, 18, 0.04)';
+  ctx.fillStyle = darkCover ? 'rgba(0, 0, 0, 0.11)' : 'rgba(42, 30, 18, 0.05)';
   ctx.fill();
-  ctx.strokeStyle = darkCover ? 'rgba(0, 0, 0, 0.28)' : 'rgba(42, 30, 18, 0.14)';
+  ctx.strokeStyle = darkCover ? 'rgba(0, 0, 0, 0.30)' : 'rgba(42, 30, 18, 0.16)';
   ctx.lineWidth = 1 / safeZoom;
   ctx.stroke();
 
-  if (singlePage) {
-    // Top-edge beveled lip where spiral wires wrap (y = -15..-11 relative to page.y).
-    const lipGrad = ctx.createLinearGradient(0, coverY, 0, coverY + 4);
-    lipGrad.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
-    lipGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.03)');
-    lipGrad.addColorStop(1, 'rgba(0, 0, 0, 0.24)');
-    ctx.fillStyle = lipGrad;
-    ctx.fillRect(coverX, coverY, coverW, 4);
+  // Delicate blind saddle-stitch framing along inner hardcover board.
+  ctx.save();
+  roundedRect(ctx, coverX + 3.5, coverY + 3.5, coverW - 7, coverH - 7, Math.max(3, radius - 3));
+  ctx.setLineDash([3.5, 3]);
+  ctx.strokeStyle = darkCover ? 'rgba(246, 241, 231, 0.11)' : 'rgba(42, 30, 18, 0.12)';
+  ctx.lineWidth = 0.8 / safeZoom;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
 
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  if (singlePage) {
+    // Top-edge linen-wrapped beveled lip where Wire-O loops emerge (y = -15..-11 relative to page.y).
+    const lipGrad = ctx.createLinearGradient(0, coverY, 0, coverY + 5);
+    lipGrad.addColorStop(0, 'rgba(255, 252, 244, 0.22)');
+    lipGrad.addColorStop(0.5, 'rgba(255, 252, 244, 0.04)');
+    lipGrad.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+    ctx.fillStyle = lipGrad;
+    ctx.fillRect(coverX, coverY, coverW, 5);
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.30)';
     ctx.lineWidth = 1 / safeZoom;
     ctx.beginPath();
-    ctx.moveTo(coverX + 4, coverY + 4);
-    ctx.lineTo(coverX + coverW - 4, coverY + 4);
+    ctx.moveTo(coverX + 4, coverY + 5);
+    ctx.lineTo(coverX + coverW - 4, coverY + 5);
     ctx.stroke();
 
-    // Soft inner shadow cradling the paper pad on the backing board.
+    // Soft inner shadow cradling the paper pad on the linen backing board.
     roundedRect(ctx, first.x - 3, first.y - 2, first.width + 6, first.height + 15, 3);
-    ctx.strokeStyle = darkCover ? 'rgba(0, 0, 0, 0.34)' : 'rgba(36, 24, 14, 0.16)';
-    ctx.lineWidth = 2 / safeZoom;
+    ctx.strokeStyle = darkCover ? 'rgba(0, 0, 0, 0.38)' : 'rgba(36, 24, 14, 0.18)';
+    ctx.lineWidth = 2.2 / safeZoom;
     ctx.stroke();
   } else if (pages.length >= 2) {
     const gapLeft = first.x + first.width;
     const gapRight = pages[1].x;
     const spineX = (gapLeft + gapRight) * 0.5;
 
-    // Recessed spine board valley behind gutter.
-    const valleyGrad = ctx.createLinearGradient(spineX - 22, 0, spineX + 22, 0);
+    // Recessed spine board valley behind gutter with layered cloth depth.
+    const valleyGrad = ctx.createLinearGradient(spineX - 24, 0, spineX + 24, 0);
     valleyGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    valleyGrad.addColorStop(0.2, 'rgba(0, 0, 0, 0.22)');
-    valleyGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.44)');
-    valleyGrad.addColorStop(0.8, 'rgba(0, 0, 0, 0.22)');
+    valleyGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.20)');
+    valleyGrad.addColorStop(0.42, 'rgba(0, 0, 0, 0.42)');
+    valleyGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.52)');
+    valleyGrad.addColorStop(0.58, 'rgba(0, 0, 0, 0.42)');
+    valleyGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.20)');
     valleyGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = valleyGrad;
-    ctx.fillRect(spineX - 22, coverY, 44, coverH);
+    ctx.fillRect(spineX - 24, coverY, 48, coverH);
 
     // Subtle bookbinder French-groove hinge score lines flanking the spine.
     ctx.lineWidth = 1 / safeZoom;
@@ -950,8 +964,8 @@ export function drawNotebookPageStack(
   const progressRatio = side === 'left'
     ? clamp01((pageNumber - 1) / span)
     : clamp01(Math.max(0, totalPages - pageNumber) / span);
-  const leaves = Math.max(7, Math.min(11, Math.round(7 + progressRatio * 4)));
-  const dividerColor = dark ? 'rgba(0, 0, 0, 0.48)' : 'rgba(58, 45, 32, 0.19)';
+  const leaves = Math.max(7, Math.min(12, Math.round(7 + progressRatio * 5)));
+  const dividerColor = dark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(64, 49, 32, 0.22)';
   const dividerWidth = Math.max(0.55, 0.72 / safeZoom);
 
   ctx.save();

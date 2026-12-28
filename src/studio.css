@@ -257,11 +257,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-app .note-editor-header [title="Not Bilgileri"] { color: var(--accent-primary); }
 .studio-app .note-editor-header [title="Not Bilgileri"]::after { content: ''; }
 .studio-app .studio-kanban > header, .studio-app .studio-graph > header { background: var(--bg-card) !important; }
-.studio-app .studio-kanban .rounded-xl { border-radius: 16px; }
-.studio-app .studio-kanban .text-emerald-600 { color: var(--accent-primary); }
-.studio-app .studio-kanban > div { padding-top: 26px; }
-.studio-app .studio-kanban h2 { font-family: inherit; }
-.studio-app .studio-kanban .bg-white { background: var(--bg-card); }
 .studio-app .studio-trash > header { display: none; }
 .studio-app .studio-trash > div { padding-top: 30px; }
 .studio-app [style*="background-color: var(--accent-primary)"].text-white { background-color: var(--accent-button) !important; color: var(--on-accent) !important; }

@@ -6,6 +6,25 @@ export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+ARM64_ONLY=0
+for arg in "$@"; do
+  case "$arg" in
+    --arm64-only)
+      ARM64_ONLY=1
+      ;;
+    -h|--help)
+      echo "Kullanım: ./scripts/build-android-apk.sh [--arm64-only]"
+      echo "  --arm64-only  Yalnızca 64-bit (aarch64) test APK derler ve imzalar."
+      exit 0
+      ;;
+    *)
+      echo "Bilinmeyen argüman: $arg" >&2
+      echo "Kullanım: ./scripts/build-android-apk.sh [--arm64-only]" >&2
+      exit 1
+      ;;
+  esac
+done
+
 missing=()
 if [[ -z "${ANDROID_HOME:-}" || ! -d "${ANDROID_HOME}" ]]; then
   missing+=("ANDROID_HOME")
@@ -22,7 +41,13 @@ if command -v rustup >/dev/null 2>&1; then
   installed_targets="$(rustup target list --installed)"
 fi
 
-for target in aarch64-linux-android armv7-linux-androideabi; do
+if (( ARM64_ONLY == 1 )); then
+  required_targets=(aarch64-linux-android)
+else
+  required_targets=(aarch64-linux-android armv7-linux-androideabi)
+fi
+
+for target in "${required_targets[@]}"; do
   if ! grep -qx "$target" <<<"$installed_targets"; then
     missing+=("rustup-target:$target")
   fi
@@ -34,12 +59,17 @@ if (( ${#missing[@]} > 0 )); then
   echo "  1. OpenJDK 21 kurun ve JAVA_HOME ortam değişkenini tanımlayın." >&2
   echo "  2. Android SDK 35 + NDK 27.2 kurun, ANDROID_HOME ve ANDROID_NDK_HOME değişkenlerini tanımlayın." >&2
   echo "  3. Rust Android hedeflerini ekleyin:" >&2
-  echo "     rustup target add aarch64-linux-android armv7-linux-androideabi" >&2
+  echo "     rustup target add ${required_targets[*]}" >&2
   exit 1
 fi
 
-echo "==> Android APK derleniyor (npm run android:build)..."
-npm run android:build
+if (( ARM64_ONLY == 1 )); then
+  echo "==> Android arm64 test APK derleniyor (npm run android:build:arm64)..."
+  npm run android:build:arm64
+else
+  echo "==> Android APK derleniyor (npm run android:build)..."
+  npm run android:build
+fi
 
 RELEASE_DIR="$ROOT_DIR/dist-releases"
 SETUP_APPS_DIR="$ROOT_DIR/setup apps"
@@ -61,33 +91,45 @@ if [[ -d "${ANDROID_HOME}/build-tools" ]]; then
   APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
 fi
 
+sign_and_copy_apk() {
+  local src_apk="$1"
+  local out_name="$2"
+  if [[ -n "$KEYSTORE_PROPS" && -f "$KEYSTORE_PROPS" && -n "$APKSIGNER" ]]; then
+    local store_file store_pass key_alias key_pass
+    store_file="$(grep '^storeFile=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
+    store_pass="$(grep '^storePassword=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
+    key_alias="$(grep '^keyAlias=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
+    key_pass="$(grep '^keyPassword=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
+    if [[ "$store_file" != /* ]]; then
+      store_file="$(dirname "$KEYSTORE_PROPS")/$store_file"
+    fi
+    IVORY_KS_PASS="$store_pass" IVORY_KEY_PASS="$key_pass" "$APKSIGNER" sign \
+      --ks "$store_file" \
+      --ks-pass "env:IVORY_KS_PASS" \
+      --ks-key-alias "$key_alias" \
+      --key-pass "env:IVORY_KEY_PASS" \
+      --out "$SETUP_APPS_DIR/$out_name" \
+      "$src_apk"
+    cp -f "$SETUP_APPS_DIR/$out_name" "$RELEASE_DIR/$out_name"
+    echo "İmzalandı ve kopyalandı: setup apps/$out_name ve dist-releases/$out_name"
+  else
+    cp -f "$src_apk" "$SETUP_APPS_DIR/$out_name"
+    echo "Kopyalandı (imzasız): setup apps/$out_name"
+  fi
+}
+
 copied=0
 if [[ -d "$APK_ROOT" ]]; then
   while IFS= read -r -d '' apk; do
+    apk_base="$(basename "$apk")"
     cp -f "$apk" "$RELEASE_DIR/"
-    echo "Kopyalandı: dist-releases/$(basename "$apk")"
-    if [[ "$(basename "$apk")" == *universal* ]]; then
-      if [[ -n "$KEYSTORE_PROPS" && -f "$KEYSTORE_PROPS" && -n "$APKSIGNER" ]]; then
-        store_file="$(grep '^storeFile=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
-        store_pass="$(grep '^storePassword=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
-        key_alias="$(grep '^keyAlias=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
-        key_pass="$(grep '^keyPassword=' "$KEYSTORE_PROPS" | cut -d= -f2-)"
-        if [[ "$store_file" != /* ]]; then
-          store_file="$(dirname "$KEYSTORE_PROPS")/$store_file"
-        fi
-        IVORY_KS_PASS="$store_pass" IVORY_KEY_PASS="$key_pass" "$APKSIGNER" sign \
-          --ks "$store_file" \
-          --ks-pass "env:IVORY_KS_PASS" \
-          --ks-key-alias "$key_alias" \
-          --key-pass "env:IVORY_KEY_PASS" \
-          --out "$SETUP_APPS_DIR/Ivory Personal Android.apk" \
-          "$apk"
-        cp -f "$SETUP_APPS_DIR/Ivory Personal Android.apk" "$RELEASE_DIR/Ivory Personal Android.apk"
-        echo "İmzalandı ve kopyalandı: setup apps/Ivory Personal Android.apk ve dist-releases/Ivory Personal Android.apk"
-      else
-        cp -f "$apk" "$SETUP_APPS_DIR/Ivory Personal Android.apk"
-        echo "Kopyalandı (imzasız): setup apps/Ivory Personal Android.apk"
+    echo "Kopyalandı: dist-releases/$apk_base"
+    if (( ARM64_ONLY == 1 )); then
+      if [[ "$apk_base" == *universal* || "$apk_base" == *arm64* ]]; then
+        sign_and_copy_apk "$apk" "Ivory Personal Android arm64.apk"
       fi
+    elif [[ "$apk_base" == *universal* ]]; then
+      sign_and_copy_apk "$apk" "Ivory Personal Android.apk"
     fi
     copied=$((copied + 1))
   done < <(find "$APK_ROOT" -type f -name '*.apk' -print0)

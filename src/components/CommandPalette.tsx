@@ -98,7 +98,7 @@ const CommandPaletteInner: React.FC<CommandPaletteProps> = ({
       ...(onOpenPayments ? [{ id: 'cmd-payments', title: 'Ödemeler & Abonelikler', subtitle: 'Yaklaşan ödemeler, abonelikler ve geçmiş', icon: <CreditCard className="w-4 h-4 text-[var(--text-secondary)]" />, action: onOpenPayments }] : []),
       ...(onCreatePayment ? [{ id: 'cmd-new-payment', title: 'Yeni Ödeme Ekle', subtitle: 'Yeni abonelik veya ödeme planı oluştur', icon: <Plus className="w-4 h-4 text-[var(--accent-primary)]" />, action: onCreatePayment }] : []),
       { id: 'cmd-sidebar', title: 'Menüyü Gizle / Aç', subtitle: 'Sol menüyü katla (Ctrl+B)', icon: <Maximize2 className="w-4 h-4 text-[var(--text-secondary)]" />, action: onToggleSidebar },
-      { id: 'cmd-kanban', title: 'Görevler & Kanban Panosu', subtitle: 'Tüm yapılacaklar listesini incele', icon: <CheckSquare className="w-4 h-4 text-[var(--text-secondary)]" />, action: onOpenKanban },
+      { id: 'cmd-kanban', title: 'Görevler', subtitle: 'Tüm görevlerini ve yapılacaklar listesini incele', icon: <CheckSquare className="w-4 h-4 text-[var(--text-secondary)]" />, action: onOpenKanban },
       { id: 'cmd-settings', title: 'Ayarlar ve Temalar', subtitle: 'Renk paleti ve tercihler', icon: <Settings className="w-4 h-4 text-[var(--text-secondary)]" />, action: onOpenSettings },
     ];
 

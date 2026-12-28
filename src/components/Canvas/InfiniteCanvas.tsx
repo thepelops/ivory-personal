@@ -26,6 +26,7 @@ export interface CanvasHandle {
   finish: () => void;
   snapshot: (region: PageRegion, width?: number) => HTMLCanvasElement | null;
   prepareImages: (elements: CanvasElement[], signal: AbortSignal) => Promise<{ images: ReadonlyMap<string, CanvasImageSource>; release: () => void }>;
+  getViewport?: () => Viewport;
   goToPdfPage?: (page: number, fit?: 'page' | 'width') => void;
   fitPdfWidth?: () => void;
   fitPdfPage?: () => void;
@@ -2052,6 +2053,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         if (!pdf) return;
         goToPdfPage(pdf.id, activePdfViewRef.current.page || 1, true, 'page');
       },
+      getViewport: () => ({ ...viewportRef.current }),
       snapshot: (region, width = 298) => {
         const canvas = document.createElement('canvas'); canvas.width = Math.min(PAGE_TURN_MAX_WIDTH, Math.max(1, Math.round(width))); canvas.height = Math.round(canvas.width * region.height / region.width);
         const ctx = canvas.getContext('2d'); if (!ctx) return null;
@@ -2158,7 +2160,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       lastNotebookFittedWidthRef.current = w;
       lastNotebookVisibleCountRef.current = visibleCount;
       const next = validViewport(notebookFitViewport(w, h, visibleCount));
-      viewportRef.current = next; savedViewportRef.current = next; setViewport(next); saveViewport({ x: next.panX, y: next.panY }, next.zoom); requestDraw();
+      viewportRef.current = next; savedViewportRef.current = next; setViewport(next); updateCallbacksRef.current.onUpdateViewport(next); requestDraw();
     };
     const handleResize = () => fitNotebook(false);
     const handleOrientation = () => fitNotebook(true);

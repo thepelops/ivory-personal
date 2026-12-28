@@ -25,6 +25,10 @@ export function PageTurn({ turn, onFinish, debug = false }: {
     debug?: boolean;
 }) {
     const sceneRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
+    const onFinishRef = useRef(onFinish);
+    useLayoutEffect(() => {
+        onFinishRef.current = onFinish;
+    }, [onFinish]);
     const [time, setTime] = useState(0), [playing, setPlaying] = useState(false);
     const duration = turn.axis === 'vertical' ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION;
     const bounds = sceneBounds(turn), pose = turnPose(turn, time / duration);
@@ -32,7 +36,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
     useLayoutEffect(() => {
         const scene = sceneRef.current!, canvas = canvasRef.current!, ctx = canvas.getContext('2d');
         if (!ctx) {
-            onFinish();
+            onFinishRef.current();
             return;
         }
         // Cap both density and pixel count at extreme zoom; document resolution is unrelated.
@@ -65,7 +69,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
                 if (debug)
                     setPlaying(false);
                 else
-                    frame = requestAnimationFrame(onFinish);
+                    frame = requestAnimationFrame(() => onFinishRef.current());
             }
         };
         const seek = (next: number) => { cancelAnimationFrame(frame); running = false; started = 0; paint(next); setPlaying(false); };
@@ -74,7 +78,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
                 return;
             event.preventDefault();
             if (event.key === 'Enter') {
-                onFinish();
+                onFinishRef.current();
                 return;
             }
             if (event.key === 'Home')
@@ -94,7 +98,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
                 frame = requestAnimationFrame(tick);
             }
         };
-        const cancel = () => onFinish();
+        const cancel = () => onFinishRef.current();
         paint(0);
         scene.dataset.turnReady = 'true';
         if (debug)
@@ -104,7 +108,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
         scene.addEventListener('animationcancel', cancel);
         return () => { disposed = true; cancelAnimationFrame(frame); window.removeEventListener('keydown', key); scene.removeEventListener('animationcancel', cancel); canvas.width = canvas.height = 0; };
         // Bounds and duration are derived solely from the immutable turn.
-    }, [turn, debug, onFinish, duration, bounds.width, bounds.height]);
+    }, [turn, debug, duration, bounds.width, bounds.height]);
     return <div ref={sceneRef} className={`notebook-turn-scene turn-${turn.axis} turn-${turn.direction}`} aria-hidden="true" data-turn-axis={turn.axis} data-turn-engine="paper-mesh" data-turn-ready="false" data-texture-count={turn.stationary ? 3 : 2} data-texture-width={turn.front.width} data-texture-height={turn.front.height} data-duration={duration} style={{ left: turn.x, top: turn.y, width: turn.width, height: turn.height, '--front-image': `url("${turn.front.url}")`, '--back-image': `url("${turn.back.url}")`, '--rear-image': `url("${turn.back.url}")` } as CSSProperties}>
     <canvas ref={canvasRef} className="notebook-turn-paper" style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }}/>
     {debug && createPortal(<div className="notebook-turn-debug-panel">

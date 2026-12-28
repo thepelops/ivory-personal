@@ -50,17 +50,17 @@ export const NotebookBinding = memo(function NotebookBinding({ color, paperColor
           <stop offset="1" stopColor="#050403" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}-rear-steel`} x1="0" y1="0" x2="1" y2="0">
-          <stop stopColor="#20272a" />
-          <stop offset=".34" stopColor="#555e60" />
-          <stop offset=".55" stopColor="#7d8688" />
-          <stop offset=".8" stopColor="#434b4d" />
-          <stop offset="1" stopColor="#1b2124" />
+          <stop stopColor="#1b2023" />
+          <stop offset=".32" stopColor="#525a5e" />
+          <stop offset=".54" stopColor="#868f92" />
+          <stop offset=".78" stopColor="#434a4d" />
+          <stop offset="1" stopColor="#181c1f" />
         </linearGradient>
         <linearGradient id={`${id}-rear-arch`} gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="15">
-          <stop stopColor="#e6ebe9" stopOpacity=".3" />
+          <stop stopColor="#f0ece3" stopOpacity=".28" />
           <stop offset=".3" stopColor="#ffffff" stopOpacity="0" />
           <stop offset=".6" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity=".55" />
+          <stop offset="1" stopColor="#000" stopOpacity=".58" />
         </linearGradient>
         <clipPath id={`${id}-rear-visible`} clipPathUnits="userSpaceOnUse">
           <rect x="0" y={VIEW_TOP} width={PAGE_WIDTH} height={-VIEW_TOP} />
@@ -93,24 +93,24 @@ export const NotebookBinding = memo(function NotebookBinding({ color, paperColor
     </svg>
     <svg ref={frontRef} className="notebook-binding notebook-binding-front" viewBox={`0 ${VIEW_TOP} ${PAGE_WIDTH} 53`} aria-hidden="true" data-binding-layer="front">
       <defs>
-        {/* Cross-section sheen of brushed satin steel. */}
+        {/* Cross-section sheen of brushed satin pewter steel. */}
         <linearGradient id={`${id}-wire`} x1="0" y1="0" x2="1" y2="0">
-          <stop stopColor="#2c3436" />
-          <stop offset=".18" stopColor="#8a9395" />
-          <stop offset=".4" stopColor="#e9eeec" />
-          <stop offset=".52" stopColor="#fafbf8" />
-          <stop offset=".68" stopColor="#aeb6b6" />
-          <stop offset=".86" stopColor="#586263" />
-          <stop offset="1" stopColor="#283032" />
+          <stop stopColor="#23282b" />
+          <stop offset=".17" stopColor="#7b8386" />
+          <stop offset=".38" stopColor="#e8e5dd" />
+          <stop offset=".52" stopColor="#fcfaf4" />
+          <stop offset=".69" stopColor="#a7afb0" />
+          <stop offset=".86" stopColor="#4d5558" />
+          <stop offset="1" stopColor="#1f2427" />
         </linearGradient>
-        {/* Arch shading in page space: bright crown, ambient occlusion where the strand enters the slot. */}
+        {/* Arch shading in page space: warm brushed crown, ambient occlusion at slot entry. */}
         <linearGradient id={`${id}-wire-arch`} gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="15">
-          <stop stopColor="#ffffff" stopOpacity=".5" />
-          <stop offset=".22" stopColor="#ffffff" stopOpacity=".16" />
+          <stop stopColor="#fffdf7" stopOpacity=".54" />
+          <stop offset=".22" stopColor="#fffdf7" stopOpacity=".18" />
           <stop offset=".48" stopColor="#ffffff" stopOpacity="0" />
           <stop offset=".56" stopColor="#000" stopOpacity="0" />
-          <stop offset=".84" stopColor="#000" stopOpacity=".28" />
-          <stop offset="1" stopColor="#000" stopOpacity=".62" />
+          <stop offset=".84" stopColor="#000" stopOpacity=".30" />
+          <stop offset="1" stopColor="#000" stopOpacity=".66" />
         </linearGradient>
         <radialGradient id={`${id}-collar`}>
           <stop stopColor="#050403" stopOpacity=".72" />
@@ -119,8 +119,8 @@ export const NotebookBinding = memo(function NotebookBinding({ color, paperColor
         </radialGradient>
       </defs>
       {BINDING_CENTERS.map((cx, index) => <g key={index} data-binding-ring={index} style={{ transformOrigin: wireOrigin(cx) }}>
-        {WIRE_OFFSETS.map(offset => <path key={`s-${offset}`} d={frontWire(cx + offset)} transform="translate(1.4, 2.5)" {...round} stroke="#140f0a" strokeOpacity="0.28" strokeWidth="3.8" />)}
-        {WIRE_OFFSETS.map(offset => <path key={`o-${offset}`} d={frontWire(cx + offset)} {...round} stroke="#262e30" strokeWidth="3.9" />)}
+        {WIRE_OFFSETS.map(offset => <path key={`s-${offset}`} d={frontWire(cx + offset)} transform="translate(1.5, 2.8)" {...round} stroke="#140f0a" strokeOpacity="0.32" strokeWidth="4.1" />)}
+        {WIRE_OFFSETS.map(offset => <path key={`o-${offset}`} d={frontWire(cx + offset)} {...round} stroke="#1f2528" strokeWidth="3.9" />)}
         {WIRE_OFFSETS.map(offset => {
           const x = cx + offset, d = frontWire(x);
           return <g key={offset}>

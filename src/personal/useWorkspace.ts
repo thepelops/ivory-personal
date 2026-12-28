@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Folder, Note } from '../types/note';
 import { LOGO_ASSET_PATH_RE, type PaymentEntry, type PaymentPlan } from '../types/payment';
+import type { CreateTaskInput, TaskRecord } from '../utils/tasks';
 import { WorkspaceEngine } from './workspace/engine';
 import {
   clearPersistedAndroidDirectory,
@@ -36,6 +37,7 @@ export function useWorkspace() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
   const [paymentEntries, setPaymentEntries] = useState<PaymentEntry[]>([]);
+  const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [states, setStates] = useState(new Map<string, RecordState>());
   const [status, setStatus] = useState('Cihaza kaydedildi');
   const [error, setError] = useState('');
@@ -49,6 +51,10 @@ export function useWorkspace() {
   const bases = useRef(new Map<string, string[]>());
   const hydratedNotes = useRef(new Map<string, Note>());
   const logoUrlCache = useRef(new Map<string, string>());
+  const tasksRef = useRef<TaskRecord[]>([]);
+  useEffect(() => {
+    tasksRef.current = tasks;
+  }, [tasks]);
   const queuedSaves = useRef(new Map<string, { note: Note; prepare?: (note: Note) => Promise<Note>; promise?: Promise<Revision | undefined> }>());
   const operation = useRef<Promise<unknown>>(Promise.resolve());
   const count = useRef(0);
@@ -57,6 +63,7 @@ export function useWorkspace() {
     const snapshot = await current.snapshot();
     const nextNotes: Note[] = [], nextFolders: Folder[] = [];
     const nextPaymentPlans: PaymentPlan[] = [], nextPaymentEntries: PaymentEntry[] = [];
+    const nextTasks: TaskRecord[] = [];
     const activeRevisionKeys = new Set<string>();
     for (const [id, state] of snapshot) {
       const previous = bases.current.get(id);
@@ -87,6 +94,8 @@ export function useWorkspace() {
         nextPaymentPlans.push(head.payload.value);
       } else if (head.payload.kind === 'payment-entry') {
         nextPaymentEntries.push(head.payload.value);
+      } else if (head.payload.kind === 'task') {
+        if (!head.payload.value.deleted) nextTasks.push(head.payload.value);
       }
     }
     for (const key of hydratedNotes.current.keys()) {
@@ -94,7 +103,7 @@ export function useWorkspace() {
         hydratedNotes.current.delete(key);
       }
     }
-    setStates(new Map(snapshot)); setNotes(nextNotes); setFolders(nextFolders); setPaymentPlans(nextPaymentPlans); setPaymentEntries(nextPaymentEntries);
+    setStates(new Map(snapshot)); setNotes(nextNotes); setFolders(nextFolders); setPaymentPlans(nextPaymentPlans); setPaymentEntries(nextPaymentEntries); setTasks(nextTasks);
     setPending(current.folderName ? await current.pendingCount() : 0);
     setIsInternalVault(current.attachedDirectory instanceof InternalVaultDirectory);
   }, []);
@@ -310,6 +319,84 @@ export function useWorkspace() {
     await refresh(engine);
   }, [engine, refresh]);
 
+  const saveTask = useCallback(async (task: TaskRecord) => {
+    if (!engine) return;
+    setTasks(items => {
+      const next = task.deleted
+        ? items.filter(t => t.id !== task.id)
+        : items.some(t => t.id === task.id)
+          ? items.map(t => t.id === task.id ? task : t)
+          : [...items, task];
+      tasksRef.current = next;
+      return next;
+    });
+    await enqueue(async () => {
+      const r = await engine.commit({ kind: 'task', value: task }, bases.current.get(task.id), Boolean(task.deleted));
+      if (task.deleted) bases.current.delete(task.id);
+      else bases.current.set(task.id, [r.revisionId]);
+      setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
+      setPending(engine.folderName ? await engine.pendingCount() : 0);
+    });
+  }, [engine, enqueue]);
+
+  const createTask = useCallback(async (input: CreateTaskInput): Promise<TaskRecord | undefined> => {
+    if (!engine) return undefined;
+    const title = input.title.trim();
+    if (!title) return undefined;
+    const now = Date.now();
+    const task: TaskRecord = {
+      id: crypto.randomUUID(),
+      title,
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+      status: input.status ?? 'todo',
+      ...(input.dueDate ? { dueDate: input.dueDate } : {}),
+      ...(input.priority ? { priority: input.priority } : {}),
+      ...(input.linkedNoteId ? { linkedNoteId: input.linkedNoteId } : {}),
+      ...(input.order !== undefined ? { order: input.order } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+    await saveTask(task);
+    return task;
+  }, [engine, saveTask]);
+
+  const updateTask = useCallback(async (id: string, patch: Partial<Omit<TaskRecord, 'id' | 'createdAt'>>): Promise<TaskRecord | undefined> => {
+    if (!engine) return undefined;
+    const existing = tasksRef.current.find(t => t.id === id);
+    if (!existing) return undefined;
+    const next: TaskRecord = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      createdAt: existing.createdAt,
+      title: (patch.title !== undefined ? patch.title : existing.title).trim(),
+      updatedAt: Date.now(),
+    };
+    if (patch.description !== undefined && !patch.description.trim()) delete next.description;
+    else if (patch.description !== undefined) next.description = patch.description.trim();
+    if (patch.dueDate !== undefined && !patch.dueDate) delete next.dueDate;
+    if (patch.priority !== undefined && !patch.priority) delete next.priority;
+    if (patch.linkedNoteId !== undefined && !patch.linkedNoteId) delete next.linkedNoteId;
+    if (!next.title) return undefined;
+    await saveTask(next);
+    return next;
+  }, [engine, saveTask]);
+
+  const deleteTask = useCallback(async (id: string) => {
+    if (!engine) return;
+    await flushEditor(); await operation.current;
+    const state = (await engine.snapshot()).get(id);
+    const head = state?.heads[0];
+    if (!head || head.deleted || head.payload.kind !== 'task') return;
+    if (state.conflicted) throw new Error('Önce sürüm çakışmasını çözün.');
+    const tombstonePayload = { kind: 'task' as const, value: { ...head.payload.value, deleted: true, updatedAt: Date.now() } };
+    await engine.commit(tombstonePayload, [head.revisionId], true);
+    bases.current.delete(id);
+    setTasks(items => items.filter(t => t.id !== id));
+    await refresh(engine);
+    setStatus('Cihaza kaydedildi');
+  }, [engine, refresh]);
+
   const putLogoAsset = useCallback(async (bytes: Uint8Array, ext: string): Promise<string> => {
     if (!engine) throw new Error('Çalışma alanı hazır değil.');
     return engine.putAsset(bytes, ext);
@@ -507,9 +594,10 @@ export function useWorkspace() {
   const drain = async () => { await flushEditor(); await operation.current; if (failed.current.size) throw new Error('Kaydedilemeyen taslak korunuyor. Önce kaydı yeniden deneyin.'); };
   const retry = async () => { for (const draft of [...failed.current.values()]) await save(draft.note, draft.prepare); if (!failed.current.size) setError(''); };
   return {
-    engine, loading, notes, folders, paymentPlans, paymentEntries, states, status, pending, isSaving, isInternalVault, error, hasFailedDraft,
+    engine, loading, notes, folders, paymentPlans, paymentEntries, tasks, states, status, pending, isSaving, isInternalVault, error, hasFailedDraft,
     retry, setError, setStatus, activate, save, saveFolder, removeFolderPermanently,
     savePaymentPlan, removePaymentPlanPermanently, savePaymentEntry, removePaymentEntryPermanently,
+    saveTask, createTask, updateTask, deleteTask,
     putLogoAsset, readLogoAssetDataUrl, readLogoAssetBase64, storeVerifiedLogoAsset,
     sync, detachDirectory, refresh, resolve, removePermanently, removeManyPermanently, drain,
   };

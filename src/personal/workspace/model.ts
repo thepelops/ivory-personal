@@ -6,13 +6,19 @@ import {
   type PaymentPlan,
 } from '../../types/payment.ts';
 import { isValidIsoDate } from '../../utils/paymentCore.ts';
+import {
+  MAX_TASK_DESCRIPTION_LENGTH,
+  MAX_TASK_TITLE_LENGTH,
+  type TaskRecord,
+} from '../../utils/tasks.ts';
 
 export const SCHEMA_VERSION = 1;
 export type Payload =
   | { kind: 'note'; value: Note }
   | { kind: 'folder'; value: Folder }
   | { kind: 'payment-plan'; value: PaymentPlan }
-  | { kind: 'payment-entry'; value: PaymentEntry };
+  | { kind: 'payment-entry'; value: PaymentEntry }
+  | { kind: 'task'; value: TaskRecord };
 export interface Manifest { format: 'ivory-workspace'; schemaVersion: 1; workspaceId: string; name: string; createdAt: number }
 export interface Revision {
   schemaVersion: 1; workspaceId: string; entityId: string; revisionId: string;
@@ -43,6 +49,8 @@ export const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: t
 const CURRENCIES = new Set(['TRY', 'USD', 'EUR', 'GBP']);
 const CADENCES = new Set(['monthly', 'yearly', 'weekly', 'once']);
 const PLAN_STATUSES = new Set(['active', 'paused', 'completed', 'cancelled']);
+const TASK_STATUSES = new Set(['todo', 'inprogress', 'completed']);
+const TASK_PRIORITIES = new Set(['low', 'medium', 'high']);
 const isNonNegInt = (value: unknown): value is number => finite(value) && Number.isInteger(value) && value >= 0;
 const isAmountMinor = (value: unknown): value is number => isNonNegInt(value) && value <= MAX_AMOUNT_MINOR;
 const isOptionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';
@@ -83,6 +91,19 @@ export function validatePayload(value: unknown): asserts value is Payload {
     if (item.forDueDate !== undefined && (typeof item.forDueDate !== 'string' || !isValidIsoDate(item.forDueDate))) throw new Error('Dönem ödeme tarihi geçersiz.');
     if (!isOptionalString(item.note)) throw new Error('Ödeme kaydı notu geçersiz.');
     if (!finite(item.createdAt) || !finite(item.updatedAt)) throw new Error('Ödeme kaydı zaman bilgisi geçersiz.');
+    canonical(value);
+    return;
+  }
+  if (value.kind === 'task') {
+    if (typeof item.title !== 'string' || !item.title.trim() || item.title.length > MAX_TASK_TITLE_LENGTH) throw new Error('Görev başlığı geçersiz.');
+    if (item.description !== undefined && (typeof item.description !== 'string' || item.description.length > MAX_TASK_DESCRIPTION_LENGTH)) throw new Error('Görev açıklaması geçersiz.');
+    if (!TASK_STATUSES.has(String(item.status))) throw new Error('Görev durumu geçersiz.');
+    if (item.dueDate !== undefined && (typeof item.dueDate !== 'string' || !isValidIsoDate(item.dueDate))) throw new Error('Görev son tarihi geçersiz.');
+    if (item.priority !== undefined && !TASK_PRIORITIES.has(String(item.priority))) throw new Error('Görev önceliği geçersiz.');
+    if (item.linkedNoteId !== undefined && !isId(item.linkedNoteId)) throw new Error('Görev not bağlantısı geçersiz.');
+    if (item.order !== undefined && !finite(item.order)) throw new Error('Görev sıra numarası geçersiz.');
+    if (!isOptionalBoolean(item.deleted)) throw new Error('Görev silinme bilgisi geçersiz.');
+    if (!finite(item.createdAt) || !finite(item.updatedAt)) throw new Error('Görev zaman bilgisi geçersiz.');
     canonical(value);
     return;
   }

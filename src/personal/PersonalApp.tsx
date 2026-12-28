@@ -37,6 +37,7 @@ import { chooseDirectory, hasAndroidBridge, isNative, saveAndroidBackup } from '
 import { readPreference, writePreference } from './workspace/local';
 import { decode, readManifest, type Payload } from './workspace/model';
 import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
+import type { TaskRecord } from '../utils/tasks';
 import {
   computePairSyncKey,
   computeWorkspaceFingerprint,
@@ -46,6 +47,7 @@ import {
   mergeIncomingNotes,
   mergeIncomingPaymentEntries,
   mergeIncomingPaymentPlans,
+  mergeIncomingTasks,
   parseIncomingLanWirePayload,
   removeTrustedLanPeer,
   serializeLanWirePayload,
@@ -155,6 +157,8 @@ function describeConflictTitle(payload: Payload): string {
       return `${payload.value.name} (${formatMinor(payload.value.amountMinor, payload.value.currency)})`;
     case 'payment-entry':
       return `${payload.value.planName} (${formatMinor(payload.value.amountMinor, payload.value.currency)})`;
+    case 'task':
+      return payload.value.title || 'Başlıksız görev';
   }
 }
 
@@ -169,6 +173,15 @@ function describeConflictPreview(payload: Payload): string {
       return `${payload.value.name} · ${formatMinor(payload.value.amountMinor, payload.value.currency)} · Sonraki ödeme: ${payload.value.nextDueDate}`;
     case 'payment-entry':
       return `${payload.value.planName} · ${formatMinor(payload.value.amountMinor, payload.value.currency)} · Ödeme tarihi: ${payload.value.paidAt}`;
+    case 'task': {
+      const statusLabel =
+        payload.value.status === 'completed'
+          ? 'Tamamlandı'
+          : payload.value.status === 'inprogress'
+            ? 'Üzerinde çalışılıyor'
+            : 'Yapılacak';
+      return `${payload.value.title || 'Başlıksız görev'} · ${statusLabel}${payload.value.dueDate ? ` · Son tarih: ${payload.value.dueDate}` : ''}`;
+    }
   }
 }
 
@@ -380,12 +393,14 @@ export function PersonalApp() {
   const latestNotesRef = useRef<Note[]>([]);
   const latestPaymentPlansRef = useRef<PaymentPlan[]>([]);
   const latestPaymentEntriesRef = useRef<PaymentEntry[]>([]);
+  const latestTasksRef = useRef<TaskRecord[]>([]);
   const pendingPatchesRef = useRef(new Map<string, { seq: number; note: Note }>());
   const patchSeqRef = useRef(0);
   const latestStatesRef = useRef(ws.states);
   const wsSaveRef = useRef(ws.save);
   const wsSavePaymentPlanRef = useRef(ws.savePaymentPlan);
   const wsSavePaymentEntryRef = useRef(ws.savePaymentEntry);
+  const wsSaveTaskRef = useRef(ws.saveTask);
   const wsReadLogoBase64Ref = useRef(ws.readLogoAssetBase64);
   const wsStoreVerifiedLogoRef = useRef(ws.storeVerifiedLogoAsset);
   const wsDrainRef = useRef(ws.drain);
@@ -420,10 +435,12 @@ export function PersonalApp() {
     : ws.notes;
   latestPaymentPlansRef.current = ws.paymentPlans;
   latestPaymentEntriesRef.current = ws.paymentEntries;
+  latestTasksRef.current = ws.tasks;
   latestStatesRef.current = ws.states;
   wsSaveRef.current = ws.save;
   wsSavePaymentPlanRef.current = ws.savePaymentPlan;
   wsSavePaymentEntryRef.current = ws.savePaymentEntry;
+  wsSaveTaskRef.current = ws.saveTask;
   wsReadLogoBase64Ref.current = ws.readLogoAssetBase64;
   wsStoreVerifiedLogoRef.current = ws.storeVerifiedLogoAsset;
   wsDrainRef.current = ws.drain;
@@ -531,6 +548,7 @@ export function PersonalApp() {
       plans,
       latestPaymentEntriesRef.current,
       logoAssets,
+      latestTasksRef.current,
     );
   }, []);
 
@@ -555,6 +573,7 @@ export function PersonalApp() {
     const noteRes = mergeIncomingNotes(parsed.notes, latestNotesRef.current, deleted);
     const planRes = mergeIncomingPaymentPlans(parsed.paymentPlans, latestPaymentPlansRef.current, deleted);
     const entryRes = mergeIncomingPaymentEntries(parsed.paymentEntries, latestPaymentEntriesRef.current, deleted);
+    const taskRes = mergeIncomingTasks(parsed.tasks ?? [], latestTasksRef.current, deleted);
 
     for (const n of noteRes.changedNotes) {
       await wsSaveRef.current(n);
@@ -564,6 +583,9 @@ export function PersonalApp() {
     }
     for (const e of entryRes.changedEntries) {
       await wsSavePaymentEntryRef.current(e);
+    }
+    for (const t of taskRes.changedTasks) {
+      await wsSaveTaskRef.current(t);
     }
 
     return {
@@ -587,6 +609,7 @@ export function PersonalApp() {
         latestNotesRef.current,
         latestPaymentPlansRef.current,
         latestPaymentEntriesRef.current,
+        latestTasksRef.current,
       );
       const rawJson = await invoke<string>('fetch_lan_peer_notes', {
         ip: peer.ip,
@@ -810,6 +833,7 @@ export function PersonalApp() {
             latestNotesRef.current,
             latestPaymentPlansRef.current,
             latestPaymentEntriesRef.current,
+            latestTasksRef.current,
           );
           for (const peer of peers) {
             if (disposed || !peer.paired) continue;
@@ -836,6 +860,7 @@ export function PersonalApp() {
             latestNotesRef.current,
             latestPaymentPlansRef.current,
             latestPaymentEntriesRef.current,
+            latestTasksRef.current,
           ),
           trustedPeers: trustedLanPeersRef.current,
         })
@@ -865,13 +890,14 @@ export function PersonalApp() {
               latestNotesRef.current,
               latestPaymentPlansRef.current,
               latestPaymentEntriesRef.current,
+              latestTasksRef.current,
             ),
           })
         )
       ).catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [ws.engine, ws.notes, ws.paymentPlans, ws.paymentEntries, lanAutoSync, lanSyncOpen, buildLanWirePayload]);
+  }, [ws.engine, ws.notes, ws.paymentPlans, ws.paymentEntries, ws.tasks, lanAutoSync, lanSyncOpen, buildLanWirePayload]);
   useEffect(() => { soundEngine.setUiSoundsEnabled(false); }, []);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -1207,6 +1233,17 @@ export function PersonalApp() {
       .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
   }, [regular, view, folderId, query]);
   const conflicts = useMemo(() => [...ws.states].filter(([, s]) => s.conflicted), [ws.states]);
+  const revisionTimestamps = useMemo(() => {
+    const timestamps: number[] = [];
+    for (const [, state] of ws.states) {
+      for (const rev of state.heads) {
+        if (!rev.deleted && Number.isFinite(rev.timestamp)) {
+          timestamps.push(rev.timestamp);
+        }
+      }
+    }
+    return timestamps;
+  }, [ws.states]);
   const homeAlertPlans = useMemo(() => getHomeAlertPlans(ws.paymentPlans, currentTodayIso), [ws.paymentPlans, currentTodayIso]);
   const hasUrgentPaymentAlert = useMemo(
     () => homeAlertPlans.some(p => {
@@ -1680,7 +1717,7 @@ export function PersonalApp() {
   if (!ws.engine) return <div className="personal-onboarding" onMouseDown={handleTitlebarMouseDown}>
     {resizeHandles}
     <div className="personal-onboarding-topbar">
-      <div className="personal-brand"><IvoryLogo size={19} className="personal-mark" />ivory<span>/ personal</span></div>
+      <div className="personal-brand"><IvoryLogo size={19} className="personal-mark" /><span>Ivory Personal</span></div>
       {windowControls}
     </div>
     <main>
@@ -1841,8 +1878,7 @@ export function PersonalApp() {
             {editorView && active && mobileEditor && (
               <button className="personal-mobile-back" aria-label="Listeye dön" title="Listeye dön" onClick={() => protect(ws.drain().then(() => setMobileEditor(false)))}><ArrowLeft size={17} /></button>
             )}
-            <button className="personal-brand" onClick={() => protect(selectView('home'))}><IvoryLogo size={19} className="personal-mark" />ivory<span>/ personal</span></button>
-            <div className="personal-workspace-name"><span>/</span>{ws.engine.manifest.name}</div>
+            <button className="personal-brand" onClick={() => protect(selectView('home'))}><IvoryLogo size={19} className="personal-mark" /><span>Ivory Personal</span></button>
           </div>
           <button className="personal-global-search" onClick={() => setPalette(true)}><Search size={14} /><span>Ara veya bir komut yaz</span><kbd>Ctrl K</kbd></button>
           <div className="personal-top-right">
@@ -2162,10 +2198,34 @@ export function PersonalApp() {
           onTrashItem={note => protect(trash(note, true))}
         />
       )
-      : view === 'profile' ? <ProfileView notes={allNotes} onNavigate={next => protect(selectView(next))} onSelectNote={id => protect(select(id))} />
+      : view === 'profile' ? (
+        <ProfileView
+          notes={allNotes}
+          tasks={ws.tasks}
+          paymentPlans={ws.paymentPlans}
+          paymentEntries={ws.paymentEntries}
+          revisionTimestamps={revisionTimestamps}
+          todayIso={currentTodayIso}
+          onNavigate={next => protect(selectView(next))}
+          onSelectNote={id => protect(select(id))}
+        />
+      )
       : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor="#5e4b9c" onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
       : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} themeLabel={themeLabel} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
-      : view === 'kanban' ? <TasksKanban notes={regular} onUpdateNote={note => protect(saveNote(note))} onSelectNote={id => protect(select(id))} isSidebarOpen onToggleSidebar={() => setNavOpen(true)} theme="noir" />
+      : view === 'kanban' ? (
+        <TasksKanban
+          notes={regular}
+          tasks={ws.tasks}
+          onCreateTask={input => protect(ws.createTask(input).then(() => undefined))}
+          onUpdateTask={(id, patch) => protect(ws.updateTask(id, patch).then(() => undefined))}
+          onDeleteTask={id => protect(ws.deleteTask(id))}
+          onUpdateNote={note => protect(saveNote(note))}
+          onSelectNote={id => protect(select(id))}
+          isSidebarOpen
+          onToggleSidebar={() => setNavOpen(true)}
+          theme="noir"
+        />
+      )
       : view === 'payments' ? (
         <PaymentsView
           plans={ws.paymentPlans}

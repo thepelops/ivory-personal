@@ -5,7 +5,7 @@ import { canonical, createManifest, decode, encode, materialize, readManifest, r
 
 export interface AssetReference { path?: string; mime: string; name?: string }
 export type PortableNote = Note & { workspaceAssets?: Record<string, AssetReference> };
-export interface TransferReport { notes: number; folders: number; assets: number; missing: string[]; warnings: string[] }
+export interface TransferReport { notes: number; folders: number; tasks?: number; assets: number; missing: string[]; warnings: string[] }
 interface BackupFile { path: string; data: string; sha256: string; size: number }
 export interface Backup { format: 'ivory-backup'; schemaVersion: 1; createdAt: number; manifest: Manifest; files: BackupFile[] }
 
@@ -101,6 +101,8 @@ async function ensureComplete(engine: WorkspaceEngine) {
     } else if (r.payload.kind === 'payment-plan') {
       const logoPath = r.payload.value.logoAssetPath;
       if (logoPath && !await engine.asset(logoPath)) throw new Error(`Eksik ödeme logosu: ${r.payload.value.name}`);
+    } else if (r.payload.kind === 'task') {
+      // Task revisions carry no external asset references; validated via readRevision/validatePayload.
     }
   }
 }
@@ -147,6 +149,8 @@ export async function verifyBackup(value: unknown): Promise<{ manifest: Manifest
     } else if (r.payload.kind === 'payment-plan') {
       const logoPath = r.payload.value.logoAssetPath;
       if (logoPath && !paths.has(logoPath)) throw new Error('Yedekte ödeme logosu eksik.');
+    } else if (r.payload.kind === 'task') {
+      // Task revisions carry no external asset references; already validated via readRevision.
     }
   }
   return { manifest, files };

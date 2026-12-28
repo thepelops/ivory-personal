@@ -1,5 +1,26 @@
 # Değişiklik Günlüğü (CHANGELOG)
 
+## 2026-12-28 (`v0.3.10`) — Birinci Sınıf Görevler, Editoryal Bez Cilt Defter, Animasyon & Ses Düzeltmeleri
+
+- Uygulama sürümü `0.3.9` → `0.3.10` (`versionCode: 3009 → 3010`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
+- **Yedek:** `backup/pre-swarm-2026-12-28` git dalı (`v0.3.9`).
+
+### Değişenler
+
+1. **Birinci sınıf Görevler (`kind: 'task'`) ve yeni pano tasarımı** (`model.ts`, `transfer.ts`, `lanSync.ts`, `useWorkspace.ts`, `tasks.ts`, `TasksKanban.tsx`, `CommandPalette.tsx`, `studio.css`, `theme-tokens.css`):
+   - `TaskRecord` Revision-DAG varlığı (`title`, `description`, `status`, `dueDate`, `priority`, `linkedNoteId`, `order`, `deleted` tombstone) eklendi; doğrulama, yedekleme ve LAN sync v1/v2 geriye dönük uyumluluğu sağlandı.
+   - Başlık **`Görevler`** olarak sadeleştirildi; üstte hızlı ekleme satırı + `Detaylı ekle` (`<PersonalDialog>`) eklendi; eski not `- [ ]` kutuları kaynak etiketiyle görünmeye devam ediyor.
+   - Obsidian'da `--good` üzerindeki tik kontrastı (`--on-good`) düzeltildi; boş 3 sütun `items-stretch` ve ortak `min-h-[180px]` ile eşitlendi; mobilde sayaçlı sekme filtresi eklendi.
+2. **Sol üst başlık ve birleşik Profil görünümü** (`personal.html`, `personal.css`, `ProfileView.tsx`, `PersonalApp.tsx`):
+   - Splash, onboarding ve üst çubuktaki `ivory / personal / Kişisel alan` tekrarı tek temiz **`Ivory Personal`** olarak sadeleştirildi.
+   - **`Haftalık Ritmin`** grafiği `Hareketler` ↔ `Odak & Ses` geçişli gerçek çalışma alanı/DAG aktivitesiyle dolduruldu; altına **Görevler & Ödemeler** özet kartları eklendi ve sütun alt hizaları eşitlendi.
+3. **Editoryal bez cilt defter, kararlı animasyon ve yumuşak ses** (`BookCover.tsx`, `notebookPaperRenderer.ts`, `NotebookBinding.tsx`, `notebook.css`, `InfiniteCanvas.tsx`, `NotebookReader.tsx`, `PageTurn.tsx`, `soundEngine.ts`):
+   - Dokulu keten bez cilt kapak, kör dikiş, dikey `IVORY` sırtı, rafine saten Wire-O tek sayfa ve derin oluklu çift sayfa tasarlandı (`595×842`, `BINDING_Y=14`, `z-index` ve `notebookSurfaceOnly` korundu).
+   - `fitNotebook` içindeki `onUpdateViewport(next)` eksikliği giderilerek aralıklı sayfa çevirme animasyonu hatası çözüldü; kuyruklama, eşikli `ResizeObserver` ve varsayılan açık defter anahtarı eklendi.
+   - `page-turn-v1.mp3` önbellekli Web Audio hattından (`lowpass`, `DynamicsCompressorNode`, yumuşak fade-in/out, sınırlı `playbackRate`) geçirildi; `AudioContext` 750 ms `close()` pop'u giderildi ve diğer UI sesleri ramp'le yumuşatıldı.
+4. **Hızlı 64-bit Android test betiği** (`package.json`, `scripts/build-android-apk.sh`):
+   - Tam release akışı bozulmadan `npm run android:build:arm64` ve `--arm64-only` bayrağı eklendi.
+
 ## 2026-12-25 (`v0.3.9`) — Android SAF Üzerine Yazma & PDF Resim/Çıkartma Aktarımı
 
 - Uygulama sürümü `0.3.8` → `0.3.9` (`versionCode: 3008 → 3009`) olarak yükseltildi (`package.json`, `tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/gen/android/app/tauri.properties`).
