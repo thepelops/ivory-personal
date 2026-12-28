@@ -1,0 +1,29 @@
+================================================================================
+                    IVORY PERSONAL - SÜRÜM NOTLARI (v0.1.0)
+================================================================================
+
+Yenilikler ve İyileştirmeler:
+
+[Performans ve Açılış]
+* Anında Açılış (Near-Instant Launch): Kod parçalama ve dinamik modül mimarisi
+  ile başlangıç JavaScript boyutu %70 küçültüldü.
+* Tembel Yükleme (Lazy Hydration): Ağır tuval ve PDF motorları yalnızca
+  kullanıcı bir çalışma açtığında belleğe yüklenir.
+* 0ms Koyu Başlangıç İskeleti: Uygulama tıklandığı anda gecikmesiz koyu
+  tema estetiğini ekrana getirir.
+
+[Masaüstü ve Donanım]
+* Rust Tabanlı Modern Kabuk: Tauri v2 altyapısıyla Windows DWM koyu çerçeve
+  ve keskin açılı pencere uyumu.
+* Tek Örnek (Single-Instance) Kilidi: Arka planda çalışan uygulamaya tıklandığında
+  mevcut pencereyi pürüzsüzce öne getirir.
+
+[Mobil & Android / Xiaomi 15T]
+* 144Hz AMOLED Desteği: Xiaomi 15T ve uyumlu panellerde maksimum tazeleme hızı.
+* 1.5K Ekran Keskinliği: Tuval ve PDF sayfaları için optimize edilmiş piksel yoğunluğu.
+* Kalıcı Klasör İzni (SAF): Syncthing Fork klasörleri yeniden başlatmalarda
+  otomatik olarak tekrar bağlanır.
+
+[Tasarım & Tipografi]
+* Yerel Iosevka Extended & Term Extended Türkçe/Latin yazı tipleri entegre edildi.
+* Matrix ve Monokrom koyu tema seçenekleri.

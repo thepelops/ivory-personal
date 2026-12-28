@@ -1,0 +1,46 @@
+================================================================================
+                    IVORY PERSONAL - KULLANIM KILAVUZU
+================================================================================
+
+Hoş Geldiniz!
+Ivory Personal, düşüncelerinizi, zengin metin belgelerinizi, çizimlerinizi
+ve defter sayfalarınızı tamamen çevrimdışı ve kendi kontrolünüzde tutmanızı
+sağlayan yeni nesil bir kişisel çalışma alanıdır.
+
+--------------------------------------------------------------------------------
+1. TEMEL KISAYOLLAR VE HIZLI GEZİNME
+--------------------------------------------------------------------------------
+- Ctrl + K          : Komut Paleti ve Hızlı Not Arama
+- Ctrl + B          : Kalın (Bold)
+- Ctrl + I          : İtalik (Italic)
+- Ctrl + U          : Altı Çizili (Underline)
+- Ctrl + `          : Satır İçi Kod (Inline Code)
+- F11               : Tam Ekran / Odak Modu
+
+--------------------------------------------------------------------------------
+2. YEREL ÇALIŞMA ALANI VE SENKRONİZASYON (SYNCTHING)
+--------------------------------------------------------------------------------
+- Ivory Personal verilerinizi doğrudan cihazınızın güvenli yerel deposunda
+  (IndexedDB) saklar.
+- Bilgisayar ve telefonunuz arasında ortak not paylaşımı için:
+  "Ayarlar" -> "Klasör Bağla" seçeneğiyle paylaşılan bir dizini (örneğin
+  Syncthing veya yerel ağ klasörü) çalışma alanınıza bağlayabilirsiniz.
+- Dosya bütünlüğü SHA-256 kriptografik özetleriyle doğrulanır.
+- Çakışma durumunda hiçbir veri kaybolmaz; iki sürüm de geçmişte korunur.
+
+--------------------------------------------------------------------------------
+3. KİLİTLİ NOTLAR VE KASA GÜVENLİĞİ
+--------------------------------------------------------------------------------
+- Notlarınızı parola ile şifreleyebilirsiniz.
+- Şifreli notlar PBKDF2 ve AES-GCM ile uçtan uca korunur.
+- Parolanızı unutursanız içeriğin geri döndürülemeyeceğini lütfen unutmayın.
+
+--------------------------------------------------------------------------------
+4. SONSUZ TUVAL VE PDF DÜZENLEME
+--------------------------------------------------------------------------------
+- Not türünü "Tuval" seçerek sonsuz çizim alanına geçebilirsiniz.
+- PDF dosyalarını sürükleyip bırakarak sayfaları tuval üzerinde inceleyebilir,
+  vurgulayıcı ve tükenmez kalem araçlarıyla ek açıklamalar ekleyebilirsiniz.
+
+Destek ve Bilgi:
+Ivory Personal Çevrimdışı Çalışma Alanı © Pelops. Tüm Hakları Saklıdır.

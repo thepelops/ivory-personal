@@ -1,0 +1,36 @@
+================================================================================
+                         IVORY PERSONAL - LİSANS BİLGİLERİ
+================================================================================
+
+Ivory Personal Yazılımı
+Telif Hakkı (c) 2026 Pelops. Tüm Hakları Saklıdır.
+
+Bu yazılım kişisel, güvenli ve çevrimdışı not tutma ve çizim amaçları için
+özel olarak derlenmiştir.
+
+--------------------------------------------------------------------------------
+ÜÇÜNCÜ TARAF BİLEŞENLER VE AÇIK KAYNAK BİLDİRİMLERİ:
+--------------------------------------------------------------------------------
+
+1. Tauri v2:
+   Apache-2.0 / MIT Lisansı
+   https://tauri.app
+
+2. Rust Standart Kütüphaneleri & Crates:
+   MIT / Apache-2.0 Lisansı
+
+3. React:
+   MIT Lisansı
+   Copyright (c) Meta Platforms, Inc.
+
+4. Iosevka Font Ailesi:
+   SIL Open Font License (OFL) v1.1
+   Copyright (c) 2015-2026 Belleve Invis.
+
+5. Lucide İkonları:
+   ISC Lisansı
+   Copyright (c) Lucide Contributors
+
+6. PDF.js:
+   Apache-2.0 Lisansı
+   Copyright (c) Mozilla Foundation

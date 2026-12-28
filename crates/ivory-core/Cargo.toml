@@ -1,0 +1,16 @@
+[package]
+name = "ivory-core"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-independent Rust core for Ivory Personal (SQLite WAL + FTS5 search, Turkish semantic ranking, LCS diff, AES-256-GCM crypto, LWW sync)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+aes-gcm = "0.10"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
