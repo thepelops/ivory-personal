@@ -109,17 +109,21 @@ function writeToolbarDock(dock: ToolbarDock) {
   }
 }
 
-function nextToolbarDock(current: ToolbarDock): ToolbarDock {
-  if (current === 'top') return 'left';
-  if (current === 'left') return 'right';
-  return 'top';
-}
+const DOCK_OPTIONS: ReadonlyArray<{
+  value: ToolbarDock;
+  label: string;
+  ariaLabel: string;
+  title: string;
+}> = [
+  { value: 'top', label: 'Üst', ariaLabel: 'Araç çubuğunu üste al', title: 'Üste al' },
+  { value: 'left', label: 'Sol', ariaLabel: 'Araç çubuğunu sola al', title: 'Sola al' },
+  { value: 'right', label: 'Sağ', ariaLabel: 'Araç çubuğunu sağa al', title: 'Sağa al' },
+];
 
-function getDockToggleLabel(current: ToolbarDock): string {
-  const next = nextToolbarDock(current);
-  if (next === 'left') return 'Araç çubuğunu sola al';
-  if (next === 'right') return 'Araç çubuğunu sağa al';
-  return 'Araç çubuğunu üste al';
+function renderDockIcon(dock: ToolbarDock, className = 'w-3.5 h-3.5') {
+  if (dock === 'left') return <PanelLeft className={className} aria-hidden="true" />;
+  if (dock === 'right') return <PanelRight className={className} aria-hidden="true" />;
+  return <PanelTop className={className} aria-hidden="true" />;
 }
 
 export interface NotebookToolbarNav {
@@ -242,7 +246,6 @@ export interface CanvasToolbarProps {
 
 function useRovingToolbar(toolbarRef: React.RefObject<HTMLDivElement | null>, deps: readonly unknown[]) {
   useEffect(() => {
-    if (typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype) return;
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
     const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('[data-bar-btn]'));
@@ -258,7 +261,6 @@ function useRovingToolbar(toolbarRef: React.RefObject<HTMLDivElement | null>, de
   }, [toolbarRef, ...deps]);
 
   const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype) return;
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-bar-btn]');
     const toolbar = toolbarRef.current;
     if (!target || !toolbar) return;
@@ -269,7 +271,6 @@ function useRovingToolbar(toolbarRef: React.RefObject<HTMLDivElement | null>, de
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype) return;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
@@ -399,19 +400,21 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   const [pageJumpPos, setPageJumpPos] = useState<{ left: number; top: number }>({ left: 12, top: 52 });
   const [availableWidth, setAvailableWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
   const [dock, setDock] = useState<ToolbarDock>(() => readToolbarDock());
-  const canDockVertically = availableWidth >= 900;
-  const effectiveDock: ToolbarDock = canDockVertically ? dock : 'top';
+  const effectiveDock: ToolbarDock = dock;
   const isVerticalDock = effectiveDock === 'left' || effectiveDock === 'right';
-  const dockToggleLabel = getDockToggleLabel(effectiveDock);
-  const handleCycleDock = useCallback(() => {
-    setDock(prev => {
-      const next = nextToolbarDock(prev);
-      writeToolbarDock(next);
-      return next;
-    });
+  const handleSelectDock = useCallback((next: ToolbarDock) => {
+    setDock(next);
+    writeToolbarDock(next);
     onSetOpenMenu(null);
     setShowPageJump(false);
   }, [onSetOpenMenu]);
+  const handleRevealAtDock = useCallback((next: ToolbarDock) => {
+    setDock(next);
+    writeToolbarDock(next);
+    onSetOpenMenu(null);
+    setShowPageJump(false);
+    if (railHidden && onToggleRailHidden) onToggleRailHidden();
+  }, [onSetOpenMenu, railHidden, onToggleRailHidden]);
   const isCompactLayout = availableWidth < 540;
   const { handleFocus, handleKeyDown } = useRovingToolbar(barRef, [isCompactLayout, isPdfStudyMode, isNotebookMode, tool, railHidden, effectiveDock]);
 
@@ -725,6 +728,26 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 <Eye className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
+            <span className="ivory-rail-reveal-sep" aria-hidden="true" />
+            <div className="ivory-rail-reveal-docks" role="group" aria-label="Araç çubuğu konumu">
+              {DOCK_OPTIONS.map(option => {
+                const isActive = effectiveDock === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className="ivory-rail-reveal-btn is-dock"
+                    aria-pressed={isActive}
+                    data-active={isActive ? 'true' : undefined}
+                    onClick={() => handleRevealAtDock(option.value)}
+                    aria-label={option.ariaLabel}
+                    title={isActive ? `${option.label} — aç` : option.title}
+                  >
+                    {renderDockIcon(option.value, 'w-3.5 h-3.5')}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )
       ) : (
@@ -734,7 +757,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           data-dock={effectiveDock}
           role="toolbar"
           aria-orientation={isVerticalDock ? 'vertical' : 'horizontal'}
-          {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
           aria-label="Tuval araç çubuğu"
           onFocus={handleFocus}
           onKeyDown={event => {
@@ -1208,22 +1230,37 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
               </button>
             )}
 
-            {canDockVertically && (
+            <div className="ivory-dock-switcher" role="group" aria-label="Araç çubuğu konumu">
+              {DOCK_OPTIONS.map(option => {
+                const isActive = effectiveDock === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    data-bar-btn
+                    className="ivory-rail-action ivory-dock-btn"
+                    aria-pressed={isActive}
+                    data-active={isActive ? 'true' : undefined}
+                    onClick={() => handleSelectDock(option.value)}
+                    aria-label={option.ariaLabel}
+                    title={option.title}
+                  >
+                    {renderDockIcon(option.value, 'w-3.5 h-3.5')}
+                  </button>
+                );
+              })}
+            </div>
+
+            {onToggleRailHidden && (!isPhone || isVerticalDock) && (
               <button
                 type="button"
                 data-bar-btn
-                className="ivory-rail-action ivory-dock-toggle-btn"
-                onClick={handleCycleDock}
-                aria-label={dockToggleLabel}
-                title={dockToggleLabel}
+                className="ivory-rail-action ivory-rail-zen-btn"
+                onClick={() => { onSetOpenMenu(null); onToggleRailHidden(); }}
+                aria-label="Araç çubuğunu gizle"
+                title="Araç çubuğunu gizle (Zen)"
               >
-                {effectiveDock === 'top' ? (
-                  <PanelLeft className="w-4 h-4" aria-hidden="true" />
-                ) : effectiveDock === 'left' ? (
-                  <PanelRight className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <PanelTop className="w-4 h-4" aria-hidden="true" />
-                )}
+                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
 

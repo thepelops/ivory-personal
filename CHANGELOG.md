@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Faz 3 (Bağlantılar Merkezi, Profil Yenilemesi & Tuval Toolbar) — 29 Aralık 2026
+
+- **Bağlantılar Merkezi:** `MindNetworkView.tsx` + yeni `mind-network.css` ve `LinksDialog.tsx` yenilendi. Üstte `Liste / Zihin Ağı` çift mod geçişi (`SegmentedControl`), gerçek `{totalNodes} düğüm · {totalLinks} bağlantı` başlığı, `SearchInput` + canlı adet rozetli tür filtre çipleri (`Tümü`, `Not`, `Defter`, `Tuval`, `PDF`), Liste modunda `EntityCombobox` ile hızlı bağ kurma / kaynak rozetli satırlar, Zihin Ağı modunda boş durum (`İlk Bağlantıyı Kur`) ve kenar türü lejantı eklendi.
+- **Profil yenilemesi:** `ProfileView.tsx` iç içe kart yığınından çıkarılıp tek yüzey + ince `1px` ayraçlı, `tabular-nums` KPI bandı ve 2 sütunlu (`Son 7 gün` SVG grafiği + `Kaldığın yerden devam et` / `Yaklaşan sorumluluklar`) tam genişlik düzenine çekildi.
+- **Tuval araç çubuğu (`CanvasToolbar`):** Dar ekran kısıtı (`canDockVertically`) kaldırıldı; `Üst` / `Sol` / `Sağ` sabit 3'lü konum seçici, dikey modda sabit baş/son + kayan orta bölüm, Zen açma şeridinde 4 buton (`.ivory-rail-reveal-bar`) eklendi. Chromium'da `console.error` üreten `focusgroup="toolbar wrap"` özniteliği temizlendi ve `800×700` dikey `Sol` dock üst boşluğu düzeltildi.
+- **Doğrulama:** `npm run build`, `tsc -b --noEmit`, `test:unit` (**53/53**), Chromium E2E (**28/28**), `console.error: 0` ve `pageerror: 0` geçti.
+
 ## 1.0.0 — Faz 2 (Ortak Modal Sözleşmesi, EntityCombobox, Oluşturma Akışları & Ayarlar SVG Tema Kartları) — 29 Aralık 2026
 
 - **Ortak modal, seçici ve menü sözleşmesi:** `PersonalDialog` boyut ölçeği (`sm`/`md`/`lg`/`xl`), sabit `footer` ve mobil tam ekran özgüllük kuralı (`100dvh`) netleştirildi; deprecated `icon` prop'u kaldırıldı. `PersonalSelect` Türkçe arama, portal ölçümü ve klavye/ARIA ile güçlendirildi ve `EntityCombobox` eklendi. `ItemActionMenu` tam klavye gezintisi ve sıçramasız ilk kare konumlamaya geçti.

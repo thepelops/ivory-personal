@@ -21,6 +21,7 @@ import {
 } from '../utils/studyStats';
 import { extractTasks } from '../utils/tasks';
 import { formatMinor, getHomeAlertPlans, getPlanUrgency, todayIso as getTodayIso } from '../utils/paymentCore';
+import { SegmentedControl } from '../personal/ui/Primitives';
 
 export interface ProfileTaskSummary {
   id: string;
@@ -48,7 +49,7 @@ const SHORT_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month:
 const SHORT_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const NUM_FMT = new Intl.NumberFormat('tr-TR');
 
-const CHART_HEIGHT = 180;
+const CHART_HEIGHT = 220;
 const CHART_TOP_PAD = 20;
 const CHART_BOTTOM_PAD = 6;
 const CHART_INNER_HEIGHT = CHART_HEIGHT - CHART_TOP_PAD - CHART_BOTTOM_PAD;
@@ -328,143 +329,167 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <section
-      className="h-full overflow-y-auto px-4 py-6 sm:px-7 sm:py-8 lg:px-10 text-[var(--text-primary)]"
+      className="h-full overflow-y-auto px-[14px] py-4 sm:px-[28px] sm:py-7 text-[var(--text-primary)]"
       aria-label="Profil ve çalışma özeti"
     >
-      <div className="w-full space-y-5 pb-6">
-        <header className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] border-t-2 border-t-[var(--accent-primary)] bg-[var(--bg-card)] px-5 py-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="w-full min-h-full flex flex-col">
+        {/* Üst Başlık Şeridi */}
+        <header className="pb-5 border-b border-[var(--border-subtle)] flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="text-xs font-mono uppercase tracking-[0.08em] text-[var(--text-muted)]">{todayLabel}</div>
-            <h1 className="text-2xl font-bold tracking-tight !m-0 leading-tight">Çalışma özeti</h1>
+            <h1 className="text-[26px] sm:text-[28px] font-bold tracking-tight !m-0 leading-tight text-[var(--text-strong)]">
+              Çalışma özeti
+            </h1>
             <p className="text-sm text-[var(--text-secondary)] !m-0">Verilerin yalnızca bu cihazda tutulur.</p>
           </div>
-          <label className="inline-flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-            <span>Çalışma sürelerimi hatırla</span>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 lg:justify-end">
             <button
               type="button"
-              role="switch"
-              aria-checked={stats.recordStudyTime}
-              aria-label="Çalışma sürelerimi hatırla"
-              className={`personal-switch${stats.recordStudyTime ? ' is-on' : ''}`}
-              onClick={() => setRecordStudyTime(!stats.recordStudyTime)}
+              onClick={() => onNavigate('pdfs')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-transparent hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] text-[var(--text-primary)] text-xs font-medium px-3 min-h-[34px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-2"
             >
-              <span className="personal-switch-thumb" aria-hidden="true" />
+              <Timer size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <span>PDF Pomodoro</span>
             </button>
-          </label>
+            <button
+              type="button"
+              onClick={() => onNavigate('kanban')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-transparent hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] text-[var(--text-primary)] text-xs font-medium px-3 min-h-[34px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-2"
+            >
+              <CheckSquare size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <span>Görevlere Git</span>
+            </button>
+
+            <span className="hidden sm:inline-block h-5 w-px bg-[var(--border-subtle)] mx-0.5" aria-hidden="true" />
+
+            <label className="inline-flex items-center gap-2.5 text-xs text-[var(--text-secondary)] min-h-[34px] cursor-pointer select-none">
+              <span className="whitespace-nowrap">Çalışma sürelerimi hatırla</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={stats.recordStudyTime}
+                aria-label="Çalışma sürelerimi hatırla"
+                className={`personal-switch${stats.recordStudyTime ? ' is-on' : ''}`}
+                onClick={() => setRecordStudyTime(!stats.recordStudyTime)}
+              >
+                <span className="personal-switch-thumb" aria-hidden="true" />
+              </button>
+            </label>
+          </div>
         </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
-          <div className="px-5 py-4 space-y-1">
-            <div className="text-xs text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-              <Flame size={13} className="text-[var(--accent-primary)]" aria-hidden="true" />
-              Seri
+        {/* KPI Özeti Bandı */}
+        <div className="border-b border-[var(--border-subtle)]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
+            <div className="py-4 sm:py-5 sm:pr-6 space-y-1.5">
+              <div className="text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                <Flame size={13} className="text-[var(--accent-primary)]" aria-hidden="true" />
+                <span>Seri</span>
+              </div>
+              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+                {NUM_FMT.format(stats.streakDays)}{' '}
+                <span className="text-sm font-medium text-[var(--text-secondary)]">gün</span>
+              </div>
             </div>
-            <div className="text-2xl font-bold tabular-nums leading-none">{NUM_FMT.format(stats.streakDays)} gün</div>
+            <div className="py-4 sm:py-5 sm:px-6 space-y-1.5">
+              <div className="text-xs text-[var(--text-muted)]">Odak süresi</div>
+              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+                {formatDuration(focusMin)}
+              </div>
+            </div>
+            <div className="py-4 sm:py-5 sm:pl-6 space-y-1.5">
+              <div className="text-xs text-[var(--text-muted)]">Pomodoro oturumu</div>
+              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+                {NUM_FMT.format(stats.pomodoroSessions)}
+              </div>
+            </div>
           </div>
-          <div className="px-5 py-4 space-y-1">
-            <div className="text-xs text-[var(--text-secondary)]">Odak süresi</div>
-            <div className="text-2xl font-bold tabular-nums leading-none">{formatDuration(focusMin)}</div>
-          </div>
-          <div className="px-5 py-4 space-y-1">
-            <div className="text-xs text-[var(--text-secondary)]">Pomodoro oturumu</div>
-            <div className="text-2xl font-bold tabular-nums leading-none">{NUM_FMT.format(stats.pomodoroSessions)}</div>
-          </div>
+          {focusMin === 0 && stats.streakDays === 0 && (
+            <p className="pb-4 text-xs text-[var(--text-muted)] !m-0">
+              Henüz odak kaydı yok. İlk oturumdan sonra seri ve süreler burada görünür.
+            </p>
+          )}
         </div>
-        {focusMin === 0 && stats.streakDays === 0 && (
-          <p className="text-xs text-[var(--text-muted)] !m-0">Henüz odak kaydı yok. İlk oturumdan sonra seri ve süreler burada görünür.</p>
-        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-          {/* 7-day activity & focus chart */}
+        {/* Ana 2 Sütunlu Alan */}
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.85fr)] items-stretch">
+          {/* Sol Sütun — Genişleyen Grafik Alanı */}
           <section
-            className="lg:col-span-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 flex flex-col gap-4"
+            className="py-6 lg:pr-8 flex flex-col gap-5 min-w-0"
             aria-label="Son 7 günlük aktivite ve odak grafiği"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 min-w-0">
                 <Activity size={15} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
-                <h2 className="text-sm font-bold !m-0 tracking-tight">Son 7 gün</h2>
+                <h2 className="text-[15px] font-semibold !m-0 tracking-tight text-[var(--text-strong)]">Son 7 gün</h2>
                 {selectedDay && (
                   <button
                     type="button"
                     onClick={() => setSelectedDayIndex(null)}
-                    className="text-xs text-[var(--accent-primary)] hover:underline cursor-pointer"
+                    className="text-xs text-[var(--accent-primary)] hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-2 rounded-[2px]"
                   >
                     {selectedDay.label} · Tümünü göster
                   </button>
                 )}
               </div>
 
-              <div
-                className="inline-flex rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-0.5"
-                role="tablist"
-                aria-label="Grafik görünümü"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!isFocusMode}
-                  onClick={() => setChartModeOverride('workspace')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
-                    !isFocusMode
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Hareket
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isFocusMode}
-                  onClick={() => setChartModeOverride('focus')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-[var(--radius-xs)] transition-colors cursor-pointer ${
-                    isFocusMode
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Odak
-                </button>
-              </div>
+              <SegmentedControl<ChartMode>
+                size="sm"
+                ariaLabel="Grafik görünümü"
+                value={activeMode}
+                onChange={mode => setChartModeOverride(mode)}
+                options={[
+                  { value: 'workspace', label: 'Hareket' },
+                  { value: 'focus', label: 'Odak' },
+                ]}
+              />
             </div>
 
-            <div className="grid grid-cols-3 gap-2 tabular-nums">
-              <div className="rounded-[var(--radius-xs)] bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-2 space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                  <span className="w-2 h-2 rounded-[1px] inline-block shrink-0" style={{ backgroundColor: 'var(--accent-primary)' }} aria-hidden="true" />
-                  <span className="truncate">{isFocusMode ? 'Odak' : 'İçerik'}</span>
-                </span>
-                <strong className="block text-sm font-semibold text-[var(--text-primary)] leading-none">{readoutPrimary}</strong>
-              </div>
-              <div className="rounded-[var(--radius-xs)] bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-2 space-y-1">
+            {/* Satır içi kutusuz metrik özeti */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 tabular-nums">
+              <div className="inline-flex items-baseline gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                   <span
-                    className="w-2 h-2 rounded-[1px] inline-block shrink-0"
+                    className="w-2 h-2 rounded-full inline-block shrink-0"
+                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                    aria-hidden="true"
+                  />
+                  <span>{isFocusMode ? 'Odak' : 'İçerik'}</span>
+                </span>
+                <strong className="text-sm font-semibold text-[var(--text-strong)] leading-none">{readoutPrimary}</strong>
+              </div>
+
+              <div className="inline-flex items-baseline gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block shrink-0"
                     style={{
                       backgroundColor: isFocusMode ? 'var(--accent-primary)' : 'var(--accent-warm)',
                       opacity: isFocusMode ? 0.45 : 0.9,
                     }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{isFocusMode ? 'Ses' : 'Görev / Ödeme'}</span>
+                  <span>{isFocusMode ? 'Ses' : 'Görev / Ödeme'}</span>
                 </span>
-                <strong className="block text-sm font-semibold text-[var(--text-primary)] leading-none">{readoutSecondary}</strong>
+                <strong className="text-sm font-semibold text-[var(--text-strong)] leading-none">{readoutSecondary}</strong>
               </div>
-              <div className="rounded-[var(--radius-xs)] bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-2.5 py-2 space-y-1">
+
+              <div className="inline-flex items-baseline gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                   <span
-                    className="w-2 h-2 rounded-[1px] inline-block shrink-0"
+                    className="w-2 h-2 rounded-full inline-block shrink-0"
                     style={{ backgroundColor: 'var(--accent-soft)', border: '1px solid var(--accent-primary)' }}
                     aria-hidden="true"
                   />
-                  <span className="truncate">Toplam</span>
+                  <span>Toplam</span>
                 </span>
-                <strong className="block text-sm font-semibold text-[var(--text-primary)] leading-none">{readoutTotal}</strong>
+                <strong className="text-sm font-semibold text-[var(--text-strong)] leading-none">{readoutTotal}</strong>
               </div>
             </div>
 
-            <div className="flex items-stretch gap-2">
+            {/* Grafik alanı */}
+            <div className="flex items-stretch gap-2.5 pt-1">
               <div
                 className="relative w-7 shrink-0 text-xs leading-none tabular-nums text-[var(--text-muted)] select-none"
                 style={{ height: `${CHART_HEIGHT}px` }}
@@ -491,7 +516,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   >
                     <line x1={0} y1={y100} x2={plotWidth} y2={y100} style={{ stroke: 'var(--border-subtle)', opacity: hasModeData ? 0.9 : 0.45 }} strokeWidth={1} strokeDasharray="2 4" />
                     <line x1={0} y1={y50} x2={plotWidth} y2={y50} style={{ stroke: 'var(--border-subtle)', opacity: hasModeData ? 0.75 : 0.35 }} strokeWidth={1} strokeDasharray="2 4" />
-                    <line x1={0} y1={y0} x2={plotWidth} y2={y0} style={{ stroke: 'var(--border-strong)', opacity: 0.7 }} strokeWidth={1} />
+                    <line x1={0} y1={y0} x2={plotWidth} y2={y0} style={{ stroke: 'var(--border-strong)', opacity: 0.75 }} strokeWidth={1} />
 
                     {chartPoints.map(p => {
                       const isSelected = selectedDayIndex === p.idx;
@@ -542,7 +567,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </svg>
                 </div>
 
-                <div className="grid grid-cols-7 mt-1.5 text-center">
+                <div className="grid grid-cols-7 mt-2 text-center">
                   {last7DaysCombined.map((day, idx) => {
                     const isSelected = selectedDayIndex === idx;
                     return (
@@ -550,7 +575,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         key={day.dateKey}
                         type="button"
                         onClick={() => setSelectedDayIndex(prev => (prev === idx ? null : idx))}
-                        className={`text-xs py-1 rounded-[var(--radius-xs)] tabular-nums cursor-pointer transition-colors ${
+                        className={`text-xs py-1 rounded-[var(--radius-xs)] tabular-nums cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-1 ${
                           isSelected
                             ? 'text-[var(--accent-primary)] bg-[var(--accent-soft)] font-semibold'
                             : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -563,19 +588,69 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Çalışma dağılımı — grafiğin altında ince ayraçla */}
+            {distributionTotal > 0 && (
+              <div className="pt-5 mt-1 border-t border-[var(--border-subtle)] space-y-3" aria-label="Çalışma dağılımı">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] !m-0">
+                    Çalışma dağılımı
+                  </h3>
+                  <span className="text-xs font-mono tabular-nums text-[var(--text-muted)]">
+                    {NUM_FMT.format(distributionTotal)} öğe
+                  </span>
+                </div>
+                <div
+                  className="flex h-1.5 overflow-hidden rounded-[2px] bg-[var(--bg-hover)]"
+                  role="img"
+                  aria-label={`Toplam ${distributionTotal} çalışma`}
+                >
+                  {distribution.filter(d => d.count > 0).map(d => (
+                    <span
+                      key={d.id}
+                      style={{
+                        width: `${(d.count / distributionTotal) * 100}%`,
+                        background: 'var(--accent-primary)',
+                        opacity: d.shade,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                  {distribution.filter(d => d.count > 0).map(d => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => onNavigate(d.target)}
+                      className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-strong)] min-h-[28px] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-2 rounded-[2px]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-[1px] inline-block shrink-0"
+                        style={{ background: 'var(--accent-primary)', opacity: d.shade }}
+                      />
+                      <span>{d.label}</span>
+                      <strong className="tabular-nums text-[var(--text-strong)] font-semibold">{NUM_FMT.format(d.count)}</strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
-          {/* Continue where you left off */}
-          <section
-            className="lg:col-span-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col overflow-hidden"
+          {/* Sağ Sütun — Kaldığın yerden devam et */}
+          <aside
+            className="py-6 border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)] lg:pl-8 flex flex-col gap-6 min-w-0"
             aria-label="Kaldığın yerden devam et"
           >
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[var(--text-primary)] !m-0 tracking-tight">Kaldığın yerden devam et</h2>
-              <span className="text-xs font-mono tabular-nums text-[var(--text-muted)]">Son {recentItems.length}</span>
-            </div>
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-[var(--text-strong)] !m-0 tracking-tight">
+                  Kaldığın yerden devam et
+                </h2>
+                <span className="text-xs font-mono tabular-nums text-[var(--text-muted)]">Son {recentItems.length}</span>
+              </div>
 
-            <div className="flex-1 flex flex-col justify-center">
               {recentItems.length > 0 ? (
                 <div className="divide-y divide-[var(--border-subtle)]">
                   {recentItems.map(item => {
@@ -598,13 +673,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           if (onSelectNote) onSelectNote(item.id);
                           else onNavigate(meta.target);
                         }}
-                        className="w-full px-5 py-3 flex items-center gap-3 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer group"
+                        className="w-[calc(100%+16px)] -mx-2 px-2 py-3 flex items-center gap-3 text-left rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-[-2px]"
                       >
                         <span className="w-7 h-7 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-center text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] shrink-0 transition-colors">
                           <ItemIcon size={13} />
                         </span>
                         <span className="flex-1 min-w-0">
-                          <span className="block text-sm font-medium text-[var(--text-primary)] truncate">{displayTitle}</span>
+                          <span className="block text-sm font-medium text-[var(--text-strong)] truncate">{displayTitle}</span>
                           <span className="block text-xs text-[var(--text-muted)] tabular-nums">
                             {meta.label} · {formatRelativeDate(item.updatedAt)}
                           </span>
@@ -618,86 +693,80 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   })}
                 </div>
               ) : (
-                <div className="px-5 py-6 text-center text-xs text-[var(--text-muted)]">
-                  Henüz açık çalışma yok. Yeni bir not veya PDF açtığında burada görünecek.
+                <div className="py-4 space-y-3">
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed !m-0">
+                    Henüz açık çalışma yok. Yeni bir not veya PDF açtığında burada görünecek.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('notes')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                    >
+                      <span>Notları aç</span>
+                      <ArrowUpRight size={12} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('pdfs')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                    >
+                      <span>PDF yükle</span>
+                      <ArrowUpRight size={12} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
 
-            <div className="mt-auto px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/50 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('pdfs')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium px-2.5 py-2 min-h-[36px] transition-colors cursor-pointer"
-              >
-                <Timer size={13} className="text-[var(--accent-primary)] shrink-0" />
-                <span className="truncate">PDF Pomodoro</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('kanban')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium px-2.5 py-2 min-h-[36px] transition-colors cursor-pointer"
-              >
-                <CheckSquare size={13} className="text-[var(--accent-primary)] shrink-0" />
-                <span className="truncate">Görevlere Git</span>
-              </button>
-            </div>
-          </section>
+            {hasResponsibilities && (
+              <div className="pt-5 border-t border-[var(--border-subtle)] space-y-3" aria-label="Yaklaşan sorumluluklar">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] !m-0">
+                  Yaklaşan sorumluluklar
+                </h2>
+                <ul className="!m-0 !p-0 list-none divide-y divide-[var(--border-subtle)]">
+                  {openTaskCount > 0 && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('kanban')}
+                        className="w-[calc(100%+16px)] -mx-2 px-2 py-2.5 flex items-center justify-between gap-3 rounded-[var(--radius-sm)] text-left text-sm cursor-pointer hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-[-2px]"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <CheckSquare size={14} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                          <span>Açık görevler</span>
+                        </span>
+                        <span className="tabular-nums text-xs font-medium text-[var(--text-secondary)]">
+                          {NUM_FMT.format(openTaskCount)}
+                        </span>
+                      </button>
+                    </li>
+                  )}
+                  {upcomingPlans.map(plan => {
+                    const overdue = getPlanUrgency(plan, resolvedTodayIso) === 'overdue';
+                    return (
+                      <li key={plan.id}>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('payments')}
+                          className="w-[calc(100%+16px)] -mx-2 px-2 py-2.5 flex items-center justify-between gap-3 rounded-[var(--radius-sm)] text-left text-sm cursor-pointer hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] focus-visible:outline-offset-[-2px]"
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <CreditCard size={14} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                            <span className="truncate">{plan.name}</span>
+                          </span>
+                          <span className={`tabular-nums text-xs shrink-0 ${overdue ? 'text-[var(--accent-warm)] font-medium' : 'text-[var(--text-secondary)]'}`}>
+                            {formatDueDate(plan.nextDueDate)}{overdue ? ' · gecikmiş' : ''} · {formatMinor(plan.amountMinor, plan.currency)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </aside>
         </div>
-
-        {distributionTotal > 0 && (
-          <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-3" aria-label="Çalışma dağılımı">
-            <h2 className="text-sm font-bold !m-0">Çalışma dağılımı</h2>
-            <div className="flex h-2 overflow-hidden rounded-[2px] bg-[var(--bg-sidebar)]" role="img" aria-label={`Toplam ${distributionTotal} çalışma`}>
-              {distribution.filter(d => d.count > 0).map(d => (
-                <span key={d.id} style={{ width: `${(d.count / distributionTotal) * 100}%`, background: 'var(--accent-primary)', opacity: d.shade }} />
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {distribution.filter(d => d.count > 0).map(d => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => onNavigate(d.target)}
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] min-h-[28px] cursor-pointer"
-                >
-                  <span aria-hidden="true" className="w-2 h-2 rounded-[1px] inline-block" style={{ background: 'var(--accent-primary)', opacity: d.shade }} />
-                  <span>{d.label}</span>
-                  <strong className="tabular-nums text-[var(--text-primary)]">{NUM_FMT.format(d.count)}</strong>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {hasResponsibilities && (
-          <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 space-y-3" aria-label="Yaklaşan sorumluluklar">
-            <h2 className="text-sm font-bold !m-0">Yaklaşan sorumluluklar</h2>
-            <ul className="!m-0 !p-0 list-none divide-y divide-[var(--border-subtle)]">
-              {openTaskCount > 0 && (
-                <li>
-                  <button type="button" onClick={() => onNavigate('kanban')} className="w-full flex items-center justify-between gap-3 py-2 text-left text-sm cursor-pointer hover:text-[var(--accent-primary)]">
-                    <span className="inline-flex items-center gap-2"><CheckSquare size={14} className="text-[var(--text-muted)]" aria-hidden="true" />Açık görevler</span>
-                    <span className="tabular-nums text-[var(--text-secondary)]">{NUM_FMT.format(openTaskCount)}</span>
-                  </button>
-                </li>
-              )}
-              {upcomingPlans.map(plan => {
-                const overdue = getPlanUrgency(plan, resolvedTodayIso) === 'overdue';
-                return (
-                  <li key={plan.id}>
-                    <button type="button" onClick={() => onNavigate('payments')} className="w-full flex items-center justify-between gap-3 py-2 text-left text-sm cursor-pointer hover:text-[var(--accent-primary)]">
-                      <span className="inline-flex items-center gap-2 min-w-0"><CreditCard size={14} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" /><span className="truncate">{plan.name}</span></span>
-                      <span className={`tabular-nums shrink-0 ${overdue ? 'text-[var(--accent-warm)]' : 'text-[var(--text-secondary)]'}`}>
-                        {formatDueDate(plan.nextDueDate)}{overdue ? ' · gecikmiş' : ''} · {formatMinor(plan.amountMinor, plan.currency)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
       </div>
     </section>
   );

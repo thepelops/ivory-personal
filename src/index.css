@@ -256,13 +256,14 @@ img, video { max-width: 100%; }
   background: var(--chrome);
 }
 
-/* --- Vertical Dock Modes (Left / Right on Desktop >= 900px) --- */
+/* --- Vertical Dock Modes (Left / Right at any width) --- */
 .ivory-canvas-rail.is-dock-vertical {
   top: 0 !important;
   bottom: 0 !important;
   width: 48px !important;
   max-width: 48px !important;
   height: 100% !important;
+  max-height: 100% !important;
   min-height: 0 !important;
   display: flex;
   flex-direction: column;
@@ -270,15 +271,7 @@ img, video { max-width: 100%; }
   align-items: center;
   gap: 4px;
   padding: 6px 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none !important;
-}
-
-.ivory-canvas-rail.is-dock-vertical::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+  overflow: hidden;
 }
 
 .ivory-canvas-rail.is-dock-left {
@@ -305,28 +298,48 @@ img, video { max-width: 100%; }
 }
 
 .ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-left {
+  flex-shrink: 0;
   justify-content: flex-start;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-left:empty {
+  display: none;
+}
+
 .ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-center {
   flex: 1 1 auto;
+  min-height: 0;
   justify-content: flex-start;
-  padding: 4px 0;
+  padding: 8px 0;
   gap: 4px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: none !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-center::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+  width: 3px;
+  height: 3px;
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-center::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-center::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-center::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 .ivory-canvas-rail.is-dock-vertical .ivory-rail-zone.is-right {
+  flex-shrink: 0;
   justify-content: flex-end;
   padding-top: 4px;
   border-top: 1px solid var(--border-subtle);
@@ -380,6 +393,7 @@ img, video { max-width: 100%; }
   height: auto;
   width: 100%;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .ivory-canvas-rail.is-dock-vertical .ivory-nib-btn {
@@ -456,9 +470,65 @@ img, video { max-width: 100%; }
   max-height: none;
   gap: 6px;
   padding: 4px 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: visible;
   flex-shrink: 0;
+}
+
+/* --- 3-Way Dock Switcher (Üst / Sol / Sağ) --- */
+.ivory-dock-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  margin-left: 2px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+}
+
+.ivory-dock-btn {
+  min-width: 24px !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  border: 0 !important;
+  color: var(--text-muted);
+}
+
+.ivory-dock-btn[aria-pressed="true"],
+.ivory-dock-btn[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  border-bottom: 0 !important;
+  box-shadow: inset 0 -2px 0 var(--accent-primary);
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-dock-switcher {
+  flex-direction: column;
+  margin-left: 0;
+  margin-top: 2px;
+  width: 34px;
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-dock-btn {
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+}
+
+.ivory-canvas-rail.is-dock-left .ivory-dock-btn[aria-pressed="true"],
+.ivory-canvas-rail.is-dock-left .ivory-dock-btn[data-active="true"] {
+  box-shadow: inset -2px 0 0 var(--accent-primary);
+}
+
+.ivory-canvas-rail.is-dock-right .ivory-dock-btn[aria-pressed="true"],
+.ivory-canvas-rail.is-dock-right .ivory-dock-btn[data-active="true"] {
+  box-shadow: inset 2px 0 0 var(--accent-primary);
+}
+
+.ivory-canvas-rail.is-dock-vertical .ivory-rail-zen-btn {
+  margin-top: 1px;
 }
 
 .ivory-canvas-rail.is-dock-vertical .ivory-size-group {
@@ -840,6 +910,36 @@ img, video { max-width: 100%; }
   color: var(--accent-primary);
 }
 
+.ivory-rail-reveal-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.ivory-rail-reveal-docks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ivory-rail-reveal-btn.is-dock {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+}
+
+.ivory-rail-reveal-btn.is-dock[aria-pressed="true"],
+.ivory-rail-reveal-btn.is-dock[data-active="true"] {
+  opacity: 1;
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
 /* Bottom-Left Micro-HUD (Mi Canvas inspired, Ivory angular mono) */
 .ivory-canvas-hud {
   position: absolute;
@@ -919,24 +1019,41 @@ img, video { max-width: 100%; }
 }
 
 @media (max-width: 539px) {
-  .ivory-canvas-rail {
+  .ivory-canvas-rail:not(.is-dock-vertical) {
     gap: 2px;
-    padding: 0 max(4px, env(safe-area-inset-right, 0px)) 0 max(4px, env(safe-area-inset-left, 0px));
+    padding: 0 max(3px, env(safe-area-inset-right, 0px)) 0 max(3px, env(safe-area-inset-left, 0px));
   }
-  .ivory-rail-action {
-    min-width: 32px;
-    width: 32px;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-action {
+    min-width: 28px;
+    width: 28px;
+    height: 32px;
+    min-height: 32px;
   }
-  .ivory-nib-btn {
-    width: 32px;
-    min-width: 32px;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nib-btn {
+    width: 28px;
+    min-width: 28px;
   }
-  .ivory-nib-svg {
-    width: 22px;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nib-svg {
+    width: 21px;
     height: 34px;
   }
-  .ivory-rail-sep {
-    margin: 0 2px;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-ink-wells {
+    padding: 6px 3px;
+    gap: 4px;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-sep {
+    margin: 0 1px;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-dock-switcher {
+    margin-left: 1px;
+    padding: 0;
+    gap: 0;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-dock-btn {
+    min-width: 22px !important;
+    width: 22px !important;
+    height: 24px !important;
+    min-height: 24px !important;
   }
 }
 
