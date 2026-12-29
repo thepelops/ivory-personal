@@ -1556,6 +1556,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       case 'code': return '```typescript\n// Kodunu buraya yaz\n```\n';
       case 'table': return '| Başlık 1 | Başlık 2 | Başlık 3 |\n| :--- | :--- | :--- |\n| Veri 1 | Veri 2 | Veri 3 |\n';
       case 'divider': return '---\n';
+      case 'link-note': return '[[';
       case 'date': return `📅 **${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}** `;
       case 'highlight': return '==vurgulanan metin==';
       case 'text':
@@ -1588,9 +1589,65 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const handleSlashSelect = (commandId: string) => {
     const isLineMode = slashMenu?.isLineMode;
     const source = slashMenu?.source || 'slash';
+    const slashMenuTop = slashMenu?.top;
+    const slashMenuLeft = slashMenu?.left;
     const textarea = textareaRef.current;
     const slashPos = slashMenu?.slashIndex ?? (textarea ? textarea.selectionStart - 1 : -1);
     setSlashMenu(null);
+
+    // Quick note link command: inserts `[[` and opens WikiLinkAutocomplete immediately
+    if (commandId === 'link-note') {
+      const insertion = '[[';
+      if (!textarea) {
+        if (editMode === 'visual' && visualEditorRef.current) {
+          const currentMd = latestContentRef.current;
+          const sep = currentMd.length > 0 && !currentMd.endsWith('\n') && !currentMd.endsWith(' ') ? ' ' : '';
+          const newContent = currentMd + sep + insertion;
+          latestContentRef.current = newContent;
+          setContent(newContent);
+          saveChanges({ content: newContent });
+          visualEditorRef.current.innerHTML = markdownToHtml(newContent);
+        }
+        return;
+      }
+
+      const currentVal = textarea.value;
+      let cutStart = source === 'slash' ? (slashPos >= 0 ? slashPos : textarea.selectionStart - 1) : textarea.selectionStart;
+      if (cutStart < 0) cutStart = 0;
+      if (source === 'slash') {
+        if (currentVal[cutStart] !== '/' && cutStart > 0 && currentVal[cutStart - 1] === '/') {
+          cutStart = cutStart - 1;
+        }
+        const cutEnd = Math.max(cutStart + 1, textarea.selectionEnd);
+        const newContent = currentVal.substring(0, cutStart) + insertion + currentVal.substring(cutEnd);
+        latestContentRef.current = newContent;
+        setContent(newContent);
+        saveChanges({ content: newContent });
+      } else {
+        const cutEnd = textarea.selectionEnd;
+        const newContent = currentVal.substring(0, cutStart) + insertion + currentVal.substring(cutEnd);
+        latestContentRef.current = newContent;
+        setContent(newContent);
+        saveChanges({ content: newContent });
+      }
+
+      const newCursor = cutStart + insertion.length;
+      const rect = textarea.getBoundingClientRect();
+      setWikiPopup({
+        open: true,
+        top: slashMenuTop ?? rect.top + 80,
+        left: slashMenuLeft ?? rect.left + 40,
+        query: '',
+      });
+
+      scheduleTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(newCursor, newCursor);
+        updateActiveLinePosition();
+      }, 20);
+      soundEngine.playActionChime('high');
+      return;
+    }
 
     // Line actions
     if (commandId === 'duplicate') {

@@ -19,6 +19,7 @@ import {
   Info,
   Italic,
   Lightbulb,
+  Link2,
   List,
   ListOrdered,
   Minus,
@@ -98,6 +99,7 @@ const INSERT_COMMANDS: CommandItem[] = [
   { id: 'table', label: 'Tablo', group: 'Bloklar', icon: <Table />, desc: '3 sütunlu başlangıç tablosu', keywords: ['tablo', 'table', 'grid'] },
   { id: 'divider', label: 'Ayırıcı', group: 'Bloklar', icon: <Minus />, desc: 'Bölümleri ayıran çizgi', keywords: ['ayırıcı', 'çizgi', 'divider'] },
 
+  { id: 'link-note', label: 'Not Bağla', group: 'Ekle', icon: <Link2 />, desc: 'Başka bir nota [[bağlantı]] ekle', keywords: ['bagla', 'bağlantı', 'link', 'not', 'wiki'] },
   { id: 'date', label: 'Bugünün tarihi', group: 'Ekle', icon: <Calendar />, desc: 'Geçerli tarihi ekle', keywords: ['tarih', 'bugün', 'date'] },
   { id: 'bold', label: 'Kalın metin', group: 'Biçim', icon: <Bold />, desc: 'Kalın vurgulu metin (**kalın**)', keywords: ['kalın', 'bold', 'b'] },
   { id: 'italic', label: 'İtalik metin', group: 'Biçim', icon: <Italic />, desc: 'Eğik yazı (*italik*)', keywords: ['italik', 'italic', 'eğik', 'i'] },

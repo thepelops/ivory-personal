@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Wifi,
   Copy,
   Check,
   ShieldCheck,
@@ -372,7 +371,6 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       title="Cihazları Eşitle"
       subtitle="Aynı Wi-Fi’daki cihazlarını eşle ve şifreli olarak eşitle."
       ariaLabel="Cihazları Eşitle"
-      icon={<Wifi size={17} />}
       size="sm"
       bodyClassName="is-flush"
       onClose={onClose}

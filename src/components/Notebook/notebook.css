@@ -428,8 +428,9 @@
 .notebook-type-options button>span:last-child { font-size:12px; color:var(--text-muted); }
 .notebook-type-preview { position:relative; display:flex; align-items:stretch; gap:3px; height:36px; padding:3px; border-radius:var(--radius-xs); background:var(--accent-primary); isolation:isolate; }
 .notebook-type-preview i { position:relative; display:block; width:22px; height:30px; border-radius:0; background:repeating-linear-gradient(var(--nb-paper-surface) 0 6px, var(--nb-paper-rule) 6px 7px); }
-.type-single { gap:0; }
-.type-single::before { content:''; position:absolute; z-index:2; top:0; left:50%; width:20px; height:8px; transform:translateX(-50%); background:linear-gradient(180deg,#f4f6f8,#aab1bb 55%,#6e7681); -webkit-mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); filter:drop-shadow(0 1px 0 rgb(0 0 0 / 38%)); pointer-events:none; }
+.type-single { gap:0; --nb-wire-hi:color-mix(in srgb,var(--on-accent) 92%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 72%,var(--on-accent)); --nb-wire-lo:color-mix(in srgb,var(--text-muted) 64%,var(--bg-main)); }
+html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(--on-accent) 96%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 76%,var(--on-accent)); --nb-wire-lo:color-mix(in srgb,var(--text-secondary) 74%,var(--border-strong)); }
+.type-single::before { content:''; position:absolute; z-index:2; top:0; left:50%; width:20px; height:8px; transform:translateX(-50%); background:linear-gradient(180deg,var(--nb-wire-hi),var(--nb-wire-mid) 55%,var(--nb-wire-lo)); -webkit-mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); filter:drop-shadow(0 1px 0 color-mix(in srgb,var(--text-strong) 34%,transparent)); pointer-events:none; }
 .type-single i { background:linear-gradient(180deg,rgb(0 0 0 / 22%),transparent 7px),repeating-linear-gradient(var(--nb-paper-surface) 0 6px, var(--nb-paper-rule) 6px 7px); box-shadow:0 1px 0 rgb(0 0 0 / 22%); }
 .type-double { gap:2px; }
 .type-double::before { content:''; position:absolute; z-index:2; top:3px; bottom:3px; left:50%; width:2px; transform:translateX(-50%); background:linear-gradient(90deg,rgb(0 0 0 / 45%),rgb(0 0 0 / 16%)); pointer-events:none; }
@@ -474,7 +475,7 @@
 /* The temporary canvas contains the complete projected paper and its lighting. */
 .notebook-turn-scene { position:absolute; z-index:25; pointer-events:none; }
 .notebook-turn-paper { position:absolute; display:block; max-width:none; }
-.turn-vertical.notebook-turn-scene { clip-path:inset(-5.5% -12% -8%); }
+.turn-vertical.notebook-turn-scene { clip-path:inset(-9% -12% -8%); }
 .notebook-turn-debug-panel { position:fixed; z-index:220; right:16px; bottom:74px; width:min(390px,calc(100vw - 32px)); display:grid; gap:7px; padding:14px 15px; border:1px solid color-mix(in srgb,var(--accent-primary) 34%,var(--border-subtle)); border-radius:var(--radius-lg); background:var(--bg-card); box-shadow:var(--shadow-elevated); color:var(--text-primary); font-size:12px; line-height:1.35; pointer-events:none; }
 .notebook-turn-debug-panel>strong { font-size:13px; letter-spacing:.01em; color:var(--accent-primary); margin-bottom:2px; }
 .notebook-turn-debug-panel>div { display:grid; grid-template-columns:118px minmax(0,1fr); gap:10px; align-items:start; }

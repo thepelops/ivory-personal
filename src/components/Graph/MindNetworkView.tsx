@@ -98,25 +98,32 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   const [resolvedColorMode, setResolvedColorMode] = useState<'light' | 'dark'>(() =>
     typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark'
   );
+  const [resolvedAccent, setResolvedAccent] = useState<string>(() =>
+    typeof document !== 'undefined' ? document.documentElement.dataset.accent || 'lavender' : 'lavender'
+  );
   useEffect(() => {
-    const syncResolvedMode = () => {
-      const next = document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark';
-      setResolvedColorMode(next);
+    const syncResolvedTheme = () => {
+      const nextMode = document.documentElement.dataset.colorMode === 'light' ? 'light' : 'dark';
+      const nextAccent = document.documentElement.dataset.accent || 'lavender';
+      setResolvedColorMode(nextMode);
+      setResolvedAccent(nextAccent);
     };
     const onTheme = (e: Event) => {
       const mode = (e as CustomEvent<{ resolved?: 'light' | 'dark' }>).detail?.resolved;
       if (mode === 'light' || mode === 'dark') {
         setResolvedColorMode(mode);
-      } else {
-        syncResolvedMode();
       }
+      setResolvedAccent(document.documentElement.dataset.accent || 'lavender');
     };
     window.addEventListener('ivory:theme-mode-changed', onTheme);
     const observer =
       typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(syncResolvedMode)
+        ? new MutationObserver(syncResolvedTheme)
         : null;
-    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-color-mode', 'data-accent'],
+    });
     return () => {
       window.removeEventListener('ivory:theme-mode-changed', onTheme);
       observer?.disconnect();
@@ -196,7 +203,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
   const themeConfig = useMemo(
     () => (personalTheme ? getPersonalGraphTheme(personalTheme, resolvedColorMode) : getGraphTheme(theme, themeMode)),
-    [personalTheme, theme, themeMode, resolvedColorMode]
+    [personalTheme, theme, themeMode, resolvedColorMode, resolvedAccent]
   );
 
   // Build filter options
@@ -824,7 +831,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
       className="studio-graph relative w-full h-full overflow-hidden select-none flex flex-col"
       style={{ backgroundColor: themeConfig.bgCanvas, fontFamily: 'var(--ui, sans-serif)' }}
     >
-      {/* 1. TOP COCKPIT HEADER BAR */}
+      {/* 1. CLEAN TOP HEADER BAR */}
       <header
         className="sticky top-0 z-30 px-3 sm:px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 safe-top overflow-x-hidden"
         style={{
@@ -832,13 +839,14 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           borderColor: 'var(--border-strong)',
         }}
       >
-        {/* Left: Brand & View Switcher */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 min-w-0">
+        {/* Left: Sidebar toggle & Title */}
+        <div className="flex items-center gap-2 min-w-0">
           {!isSidebarOpen && (
             <button
               onClick={onToggleSidebar}
-              className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center shrink-0"
               title="Menüyü Aç (Ctrl+B)"
+              aria-label="Menüyü Aç"
             >
               <PanelLeft className="w-4 h-4" strokeWidth={1.8} />
             </button>
@@ -846,7 +854,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+              className="w-9 h-9 rounded-[var(--radius-md)] flex items-center justify-center border shrink-0"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-subtle)',
@@ -856,154 +864,77 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               <Network className="w-4 h-4" strokeWidth={1.8} />
             </div>
             <div className="shrink-0">
-              <div className="flex items-center gap-1.5 leading-none">
-                <span
-                  className="font-semibold text-xs sm:text-sm tracking-tight whitespace-nowrap"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Zihin Ağı
-                </span>
-                <span
-                  className="hidden sm:inline-flex text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-full border whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--accent-primary)',
-                  }}
-                >
-                  2. Beyin
-                </span>
-              </div>
-              <p className="text-[10px] text-[var(--text-muted)] hidden sm:block mt-0.5 whitespace-nowrap">
-                {graphData.stats.totalNodes} düğüm • {graphData.stats.totalLinks} bağlantı
+              <span
+                className="font-semibold text-xs sm:text-sm tracking-tight whitespace-nowrap block leading-tight"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Bağlantılar
+              </span>
+              <p className="text-[10px] text-[var(--text-muted)] whitespace-nowrap tabular-nums">
+                {graphData.stats.totalNodes} not • {graphData.stats.totalLinks} bağlantı
               </p>
             </div>
           </div>
 
-          {/* Mode Switcher: Kozmos vs. Yerel Ağ */}
+          {/* Simple Filter Pills: Tümü / Bağlantılılar */}
           <div
-            className="inline-flex items-center p-0.5 rounded-lg border shrink-0"
+            className="hidden sm:inline-flex items-center p-0.5 rounded-[var(--radius-pill)] border shrink-0 ml-1"
             style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}
+            role="group"
+            aria-label="Bağlantı filtresi"
           >
             <button
+              type="button"
               onClick={() => {
-                setIsLocalMode(false);
+                setShowOrphans(true);
                 alphaRef.current = 1.0;
-                soundEngine.playActionChime('high');
               }}
-              className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-                !isLocalMode
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
+              aria-pressed={showOrphans}
+              className={`h-8 px-3 rounded-[var(--radius-pill)] text-xs font-medium whitespace-nowrap transition-colors ${
+                showOrphans
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
-              title="Tüm bağlantıları kapsayan genel görünüm"
             >
-              <Compass className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
-              <span className="hidden sm:inline">Kozmos</span>
+              Tümü
             </button>
             <button
+              type="button"
               onClick={() => {
-                if (!localFocusId) {
-                  const fallback =
-                    selectedNode?.noteId || selectedNode?.id || activeNoteId || notes.find((n) => !n.isTrashed)?.id;
-                  if (fallback) setLocalFocusId(fallback);
-                }
-                setIsLocalMode(true);
+                setShowOrphans(false);
                 alphaRef.current = 1.0;
-                soundEngine.playActionChime('high');
               }}
-              className={`h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-                isLocalMode
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
+              aria-pressed={!showOrphans}
+              className={`h-8 px-3 rounded-[var(--radius-pill)] text-xs font-medium whitespace-nowrap transition-colors ${
+                !showOrphans
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
-              title="Seçili nota odaklanan yerel sinir ağı"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
-              <span className="hidden sm:inline">Yerel Ağ</span>
+              Bağlantılılar
             </button>
           </div>
-
-          {/* Local Mode Focal Note & Hop Depth Controls */}
-          {isLocalMode && (
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-              <div
-                className="h-9 flex items-center gap-1.5 px-2.5 rounded-lg border text-xs max-w-[160px] sm:max-w-[210px] min-w-0"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <span className="text-[10px] text-[var(--accent-primary)] font-bold uppercase tracking-wider shrink-0">
-                  Odak:
-                </span>
-                <PersonalSelect
-                  value={effectiveLocalId || ''}
-                  ariaLabel="Yerel ağ odak notu"
-                  className="personal-select-inline"
-                  placeholder="Not seç..."
-                  onChange={(value) => {
-                    setLocalFocusId(value);
-                    const targetNode = graphData.nodes.find(
-                      (n) => n.noteId === value || n.id === value
-                    );
-                    if (targetNode) setSelectedNode(targetNode);
-                    alphaRef.current = 1.0;
-                    soundEngine.playActionChime('high');
-                  }}
-                  options={notes
-                    .filter((n) => !n.isTrashed)
-                    .map((n) => ({ value: n.id, label: n.title }))}
-                />
-              </div>
-
-              <div
-                className="hidden sm:flex items-center p-0.5 rounded-lg border text-[11px] font-semibold"
-                style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
-              >
-                {[1, 2, 3].map((d, idx) => (
-                  <button
-                    key={d}
-                    onClick={() => {
-                      setLocalHopDepth(d);
-                      alphaRef.current = 1.0;
-                      soundEngine.playActionChime('high');
-                    }}
-                    className={`h-8 px-2.5 rounded-md transition-colors ${
-                      idx > 0 ? 'border-l border-[var(--border-subtle)]' : ''
-                    } ${
-                      localHopDepth === d
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-bold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                    title={`${d} adım derinlikteki sinaptik komşular`}
-                  >
-                    {d} Adım
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Center: Realtime Search Spotlight */}
-        <div className="relative max-w-xs w-full hidden md:block mx-2">
+        {/* Center: Clean Search Input (Desktop) */}
+        <div className="relative max-w-xs w-full hidden md:block mx-2 flex-1">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             id="graph-search-input"
             name="graphSearch"
-            aria-label="Kavram veya etiket ara"
+            aria-label="Not veya etiket ara"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Kavram veya etiket ara..."
-            className="w-full h-9 pl-9 pr-9 text-xs rounded-lg border bg-[var(--bg-card)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
+            placeholder="Not veya etiket ara..."
+            className="w-full h-9 pl-9 pr-9 text-xs rounded-[var(--radius-md)] border bg-[var(--bg-input)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] transition-colors"
             style={{ borderColor: 'var(--border-subtle)' }}
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-[var(--radius-md)]"
               aria-label="Aramayı temizle"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.8} />
@@ -1011,67 +942,112 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           )}
         </div>
 
-        {/* Right: Cockpit Tools */}
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Right: Minimal Actions & Secondary Settings */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenCreateLink && (
             <button
               type="button"
               onClick={() => onOpenCreateLink(selectedNode?.noteId || effectiveLocalId || null)}
-              className="h-9 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap"
-              title="İki çalışma (Not, Tuval, Defter, PDF) arasında bağlantı kur"
+              className="h-9 px-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap"
+              title="İki çalışma arasında bağlantı kur"
               aria-label="Bağlantı kur"
             >
               <Link2 className="w-3.5 h-3.5" strokeWidth={1.8} />
               <span className="hidden sm:inline">Bağlantı kur</span>
             </button>
           )}
-          <button
-            onClick={() => setIsPaused(!isPaused)}
-            className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
-            title={isPaused ? 'Fiziği Devam Ettir' : 'Fiziği Dondur'}
-          >
-            {isPaused ? <Play className="w-4 h-4 text-[var(--accent-primary)]" /> : <Pause className="w-4 h-4" strokeWidth={1.8} />}
-          </button>
 
           <button
-            onClick={handleReshuffle}
-            className="w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors flex items-center justify-center"
-            title="Yeniden Dağıt (Organik Titreşim)"
-          >
-            <RotateCcw className="w-4 h-4" strokeWidth={1.8} />
-          </button>
-
-          <button
+            type="button"
             onClick={handleFitView}
-            className="hidden sm:flex w-9 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors items-center justify-center"
-            title="Görünümü Odakla (Sığdır)"
+            className="hidden sm:flex w-9 h-9 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors items-center justify-center"
+            title="Görünümü Sığdır"
+            aria-label="Görünümü Sığdır"
           >
             <Maximize2 className="w-4 h-4" strokeWidth={1.8} />
           </button>
 
           <button
-            onClick={() => setIsStatsOpen(!isStatsOpen)}
-            className={`hidden sm:flex w-9 h-9 rounded-lg border transition-colors items-center justify-center ${
-              isStatsOpen
-                ? 'border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)]'
-            }`}
-            title="Telemetri & İkinci Beyin İstatistikleri"
-          >
-            <Activity className="w-4 h-4" strokeWidth={1.8} />
-          </button>
-
-          <button
-            onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-            className={`w-9 h-9 rounded-lg border transition-colors flex items-center justify-center ${
+            type="button"
+            onClick={() => {
+              setIsStatsOpen(false);
+              setIsSettingsOpen((open) => !open);
+            }}
+            className={`h-9 px-2.5 rounded-[var(--radius-md)] border transition-colors flex items-center gap-1.5 text-xs font-medium ${
               isSettingsOpen
-                ? 'border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm'
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] hover:bg-[var(--bg-hover)]'
             }`}
-            title="Fizik & Ağ Filtre Ayarları"
+            title="Görünüm ve Ağ Ayarları"
+            aria-label="Görünüm ve Ağ Ayarları"
+            aria-expanded={isSettingsOpen}
           >
             <Sliders className="w-4 h-4" strokeWidth={1.8} />
+            <span className="hidden lg:inline">Ayarlar</span>
           </button>
+        </div>
+
+        {/* Mobile Row: Clean Search + Tümü / Bağlantılılar pills */}
+        <div className="flex sm:hidden items-center gap-2 w-full pt-1">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              aria-label="Not veya etiket ara"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Not ara..."
+              className="w-full h-9 pl-8 pr-8 text-xs rounded-[var(--radius-md)] border bg-[var(--bg-input)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="min-w-[32px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-label="Aramayı temizle"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.8} />
+              </button>
+            )}
+          </div>
+          <div
+            className="inline-flex items-center p-0.5 rounded-[var(--radius-pill)] border shrink-0"
+            style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-card)' }}
+            role="group"
+            aria-label="Bağlantı filtresi"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setShowOrphans(true);
+                alphaRef.current = 1.0;
+              }}
+              aria-pressed={showOrphans}
+              className={`h-8 px-2.5 rounded-[var(--radius-pill)] text-[11px] font-medium whitespace-nowrap transition-colors ${
+                showOrphans
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              Tümü
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowOrphans(false);
+                alphaRef.current = 1.0;
+              }}
+              aria-pressed={!showOrphans}
+              className={`h-8 px-2.5 rounded-[var(--radius-pill)] text-[11px] font-medium whitespace-nowrap transition-colors ${
+                !showOrphans
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              Bağlı
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1096,7 +1072,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             aria-live="polite"
           >
             <div
-              className="pointer-events-auto max-w-md w-full border p-6 text-center rounded-lg"
+              className="pointer-events-auto max-w-md w-full border p-6 text-center rounded-[var(--radius-lg)]"
               style={{
                 backgroundColor: 'var(--bg-card)',
                 borderColor: 'var(--border-strong)',
@@ -1106,86 +1082,146 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               }}
             >
               <Network
-                size={32}
+                size={28}
                 aria-hidden="true"
                 className="mx-auto mb-3 text-[var(--accent-primary)]"
               />
               <h2 className="text-base font-semibold text-[var(--text-primary)] mb-2">
                 {notes.some((note) => !note.isTrashed && !note.isLocked)
-                  ? 'Bu görünümde bağlantı bulunamadı'
-                  : 'Fikirlerinin bağlantıları burada büyür'}
+                  ? !showOrphans
+                    ? 'Henüz bağlantılı not yok'
+                    : 'Bu görünümde sonuç bulunamadı'
+                  : 'Bağlantılarınız burada görünür'}
               </h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)] mb-5">
-                Notların arasında{' '}
-                <code className="px-1.5 py-0.5 border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--accent-primary)]">
-                  [[Not başlığı]]
+                İki notu birbirine bağlamak için bir notun içinde{' '}
+                <code className="px-1.5 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--accent-primary)] font-mono">
+                  [[
                 </code>{' '}
-                yazarak bağlantı kurabilirsin.
+                veya{' '}
+                <code className="px-1.5 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--accent-primary)] font-mono">
+                  /bagla
+                </code>{' '}
+                yazıp hedef notu seçin.
               </p>
-              {notes.some((note) => !note.isTrashed && !note.isLocked) ? (
-                <button
-                  className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-colors"
-                  style={{
-                    backgroundColor: 'var(--accent-button)',
-                    borderColor: 'var(--accent-button)',
-                    color: 'var(--on-accent)',
-                  }}
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedFolderId(null);
-                    setShowOrphans(true);
-                    setShowGhosts(true);
-                    setIsLocalMode(false);
-                  }}
-                >
-                  Filtreleri temizle
-                </button>
-              ) : (
-                <button
-                  className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-colors"
-                  style={{
-                    backgroundColor: 'var(--accent-button)',
-                    borderColor: 'var(--accent-button)',
-                    color: 'var(--on-accent)',
-                  }}
-                  onClick={() => onCreateNoteWithTitle('İlk fikrim')}
-                >
-                  İlk notunu oluştur
-                </button>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {notes.some((note) => !note.isTrashed && !note.isLocked) ? (
+                  <>
+                    <button
+                      type="button"
+                      className="min-h-[40px] px-4 py-2 rounded-[var(--radius-md)] text-xs font-semibold border transition-colors"
+                      style={{
+                        backgroundColor: 'var(--accent-button)',
+                        borderColor: 'var(--accent-button)',
+                        color: 'var(--on-accent)',
+                      }}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedFolderId(null);
+                        setShowOrphans(true);
+                        setShowGhosts(true);
+                        setIsLocalMode(false);
+                      }}
+                    >
+                      Tüm notları göster
+                    </button>
+                    {effectiveLocalId && (
+                      <button
+                        type="button"
+                        className="min-h-[40px] px-4 py-2 rounded-[var(--radius-md)] text-xs font-semibold border transition-colors hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                        style={{
+                          backgroundColor: 'var(--bg-sidebar)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                        onClick={() => onSelectNote(effectiveLocalId)}
+                      >
+                        Notu aç
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="min-h-[40px] px-4 py-2 rounded-[var(--radius-md)] text-xs font-semibold border transition-colors flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: 'var(--accent-button)',
+                      borderColor: 'var(--accent-button)',
+                      color: 'var(--on-accent)',
+                    }}
+                    onClick={() => onCreateNoteWithTitle('İlk notum')}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Yeni not oluştur</span>
+                  </button>
+                )}
+              </div>
             </div>
           </section>
         )}
 
-        {/* 2b. FLOATING HINT BANNER FOR ISOLATED / SINGLE-NODE THOUGHTS */}
-        {graphData.nodes.length > 0 && graphData.links.length === 0 && (isLocalMode || graphData.nodes.length === 1) && (
+        {/* 2b. WELCOME GUIDE CARD WHEN NOTES EXIST BUT NO LINKS YET */}
+        {graphData.nodes.length > 0 && graphData.links.length === 0 && (
           <div
-            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2.5 rounded-lg border flex items-center gap-2.5 w-[calc(100%-24px)] max-w-md pointer-events-auto"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-3 rounded-[var(--radius-lg)] border w-[calc(100%-24px)] max-w-lg pointer-events-auto"
             style={{
-              backgroundColor: 'var(--chrome)',
+              backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-strong)',
               borderTopColor: 'var(--accent-primary)',
               borderTopWidth: '2px',
               boxShadow: 'var(--shadow-elevated)',
             }}
           >
-            <Sparkles className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" />
-            <div className="text-[11px] leading-snug text-[var(--text-secondary)] min-w-0">
-              <span className="font-semibold text-[var(--text-primary)]">
-                "{graphData.nodes[0]?.title}"
-              </span>{' '}
-              için henüz bağlantı yok. Notlarda{' '}
-              <span className="font-mono text-[10px] text-[var(--accent-primary)]">
-                [[{graphData.nodes[0]?.title}]]
-              </span>{' '}
-              yazarak bağ kurabilirsiniz.
+            <div className="flex items-start gap-3">
+              <div
+                className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 mt-0.5"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+              >
+                <Link2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                  İki notu birbirine bağlamak için bir notun içinde{' '}
+                  <code className="px-1 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--accent-primary)] font-mono text-[11px]">
+                    [[
+                  </code>{' '}
+                  veya{' '}
+                  <code className="px-1 py-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--accent-primary)] font-mono text-[11px]">
+                    /bagla
+                  </code>{' '}
+                  yazıp hedef notu seçin.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                  {effectiveLocalId && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectNote(effectiveLocalId)}
+                      className="min-h-[34px] px-3 py-1 rounded-[var(--radius-md)] text-[11px] font-semibold transition-colors hover:brightness-105 flex items-center gap-1"
+                      style={{ backgroundColor: 'var(--accent-button)', color: 'var(--on-accent)' }}
+                    >
+                      <span>Notu aç</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onCreateNoteWithTitle('Yeni not')}
+                    className="min-h-[34px] px-3 py-1 rounded-[var(--radius-md)] border text-[11px] font-semibold transition-colors hover:bg-[var(--bg-hover)] text-[var(--text-primary)] flex items-center gap-1"
+                    style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Yeni not</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
 
-        {/* 3. FLOATING HUD ZOOM CONTROLS (Bottom-Left) */}
+        {/* 3. FLOATING HUD ZOOM CONTROLS (Bottom-Left; hidden on mobile when node card open) */}
         <div
-          className="absolute bottom-4 left-4 z-20 flex items-center rounded-lg border"
+          className={`absolute bottom-4 left-4 z-20 items-center rounded-[var(--radius-md)] border ${
+            selectedNode ? 'hidden sm:flex' : 'flex'
+          }`}
           style={{
             backgroundColor: 'var(--chrome)',
             borderColor: 'var(--border-strong)',
@@ -1320,30 +1356,122 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </button>
             </div>
 
-            {/* Mobile Search (visible below md where header search is hidden) */}
-            <div className="mb-4 md:hidden">
+            {/* Quick Actions (Moved from header for a calm toolbar) */}
+            <div className="mb-4">
               <label className="text-[10.5px] font-bold uppercase tracking-wider block mb-1.5 text-[var(--text-muted)]">
-                Kavram veya Etiket Ara
+                Görünüm Modu & Eylemler
               </label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Kavram veya etiket ara..."
-                  className="w-full min-h-[40px] pl-9 pr-9 py-1.5 text-xs rounded-lg border bg-[var(--bg-sidebar)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg"
-                    aria-label="Aramayı temizle"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+              <div className="grid grid-cols-2 gap-1.5 mb-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLocalMode(false);
+                    alphaRef.current = 1.0;
+                    soundEngine.playActionChime('high');
+                  }}
+                  className={`min-h-[38px] px-2.5 rounded-[var(--radius-md)] border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    !isLocalMode
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                  <span>Genel Ağ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!localFocusId) {
+                      const fallback =
+                        selectedNode?.noteId || selectedNode?.id || activeNoteId || notes.find((n) => !n.isTrashed)?.id;
+                      if (fallback) setLocalFocusId(fallback);
+                    }
+                    setIsLocalMode(true);
+                    alphaRef.current = 1.0;
+                    soundEngine.playActionChime('high');
+                  }}
+                  className={`min-h-[38px] px-2.5 rounded-[var(--radius-md)] border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    isLocalMode
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Yerel Ağ</span>
+                </button>
+              </div>
+
+              {isLocalMode && (
+                <div className="space-y-2 mb-2">
+                  <PersonalSelect
+                    value={effectiveLocalId || ''}
+                    ariaLabel="Yerel ağ odak notu"
+                    placeholder="Odak not seç..."
+                    onChange={(value) => {
+                      setLocalFocusId(value);
+                      const targetNode = graphData.nodes.find(
+                        (n) => n.noteId === value || n.id === value
+                      );
+                      if (targetNode) setSelectedNode(targetNode);
+                      alphaRef.current = 1.0;
+                    }}
+                    options={notes
+                      .filter((n) => !n.isTrashed)
+                      .map((n) => ({ value: n.id, label: n.title }))}
+                  />
+                  <div className="grid grid-cols-3 gap-1">
+                    {[1, 2, 3].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => {
+                          setLocalHopDepth(d);
+                          alphaRef.current = 1.0;
+                        }}
+                        className={`min-h-[34px] rounded-[var(--radius-md)] border text-[11px] font-semibold transition-colors ${
+                          localHopDepth === d
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {d} Adım
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsPaused(!isPaused)}
+                  className="min-h-[36px] px-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                  title={isPaused ? 'Fiziği Devam Ettir' : 'Fiziği Duraklat'}
+                >
+                  {isPaused ? <Play className="w-3.5 h-3.5 text-[var(--accent-primary)]" /> : <Pause className="w-3.5 h-3.5" />}
+                  <span>{isPaused ? 'Oynat' : 'Duraklat'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReshuffle}
+                  className="min-h-[36px] px-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                  title="Yeniden Dağıt"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Dağıt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsOpen(false);
+                    setIsStatsOpen(true);
+                  }}
+                  className="min-h-[36px] px-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+                  title="Ağ İstatistikleri"
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Özet</span>
+                </button>
               </div>
             </div>
 
@@ -1542,10 +1670,10 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           </div>
         )}
 
-        {/* 6. SECOND BRAIN COGNITIVE CAPSULE */}
+        {/* 6. NODE SUMMARY CARD (Responsive: Bottom sheet on mobile, floating card on desktop) */}
         {selectedNode && (
           <div
-            className="absolute bottom-4 right-4 z-25 w-80 max-w-[calc(100vw-24px)] rounded-lg border p-3.5 select-text"
+            className="absolute inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-4 sm:right-4 z-25 sm:w-80 rounded-[var(--radius-lg)] border p-3.5 select-text max-h-[55vh] overflow-y-auto"
             style={{
               backgroundColor: 'var(--chrome)',
               borderColor: 'var(--border-strong)',

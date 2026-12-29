@@ -15,15 +15,10 @@ import {
   Bell,
   Check,
   ChevronRight,
-  CreditCard,
   Download,
   FolderOpen,
-  HardDrive,
-  Info,
-  Monitor,
   RefreshCw,
   Sparkles,
-  Type,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -69,13 +64,13 @@ const FontPicker = lazy(() => import('../components/FontPicker').then(m => ({ de
  */
 export type SettingsTab = 'window' | 'editor' | 'payments' | 'storage' | 'sync' | 'about';
 
-const SETTINGS_TABS: readonly { id: SettingsTab; label: string; Icon: typeof Monitor; desc: string }[] = [
-  { id: 'window', label: 'Genel', Icon: Monitor, desc: 'Tema, vurgu rengi ve uygulama davranışı' },
-  { id: 'editor', label: 'Editör', Icon: Type, desc: 'Yazı alanı, yazı tipi ve otomatik kayıt' },
-  { id: 'payments', label: 'Ödemeler', Icon: CreditCard, desc: 'Para birimi, hatırlatmalar ve döviz kurları' },
-  { id: 'storage', label: 'Depolama ve Yedek', Icon: HardDrive, desc: 'Çalışma alanı, yedekleme ve bakım' },
-  { id: 'sync', label: 'Wi-Fi Eşitleme', Icon: Wifi, desc: 'Aynı ağdaki cihazlarla eşitleme' },
-  { id: 'about', label: 'Hakkında', Icon: Info, desc: 'Sürüm bilgisi ve güncellemeler' },
+const SETTINGS_TABS: readonly { id: SettingsTab; label: string; desc: string }[] = [
+  { id: 'window', label: 'Genel', desc: 'Tema, vurgu rengi ve uygulama davranışı' },
+  { id: 'editor', label: 'Editör', desc: 'Yazı alanı, yazı tipi ve otomatik kayıt' },
+  { id: 'payments', label: 'Ödemeler', desc: 'Para birimi, hatırlatmalar ve döviz kurları' },
+  { id: 'storage', label: 'Depolama ve Yedek', desc: 'Çalışma alanı, yedekleme ve bakım' },
+  { id: 'sync', label: 'Wi-Fi Eşitleme', desc: 'Aynı ağdaki cihazlarla eşitleme' },
+  { id: 'about', label: 'Hakkında', desc: 'Sürüm bilgisi ve güncellemeler' },
 ];
 
 export interface StorageSummary {
@@ -1179,7 +1174,7 @@ export function SettingsModal({
             aria-orientation={isMobile ? undefined : 'vertical'}
             onKeyDown={onNavKeyDown}
           >
-            {SETTINGS_TABS.map(({ id, label, Icon, desc }) => {
+            {SETTINGS_TABS.map(({ id, label, desc }) => {
               const active = !isMobile && tab === id;
               return (
                 <button
@@ -1196,7 +1191,6 @@ export function SettingsModal({
                   className={`personal-settings-nav-item${active ? ' is-active' : ''}`}
                   onClick={() => openTab(id)}
                 >
-                  <Icon size={16} className="personal-settings-nav-icon" aria-hidden="true" />
                   <span className="personal-settings-nav-copy">
                     <strong>{label}</strong>
                     {isMobile && <small>{desc}</small>}

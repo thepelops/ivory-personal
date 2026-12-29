@@ -82,7 +82,11 @@ const FILTER_CARDS: readonly { id: ReadingFilter; label: string; title: string; 
   { id: 'dark', label: 'Gece', title: 'Koyu gece okuma filtresi', swatch: '#1e1e20' },
 ];
 
-const POMODORO_PRESETS = [15, 25, 50] as const;
+const POMODORO_PRESETS = [
+  { minutes: 15, label: '15/3', hint: 'Kısa' },
+  { minutes: 25, label: '25/5', hint: 'Klasik' },
+  { minutes: 50, label: '50/10', hint: 'Derin' },
+] as const;
 
 const AMBIENT_TRACK_META: Record<RecordedAmbient, { shortLabel: string; Icon: React.FC<{ className?: string }> }> = {
   rain: { shortLabel: 'Yağmur', Icon: CloudRain },
@@ -1282,22 +1286,26 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
 
             {timerOpen && (
               <div className="pdf-timer-popover" role="dialog" aria-label="Odak ve ortam sesi stüdyosu">
-                <div className="pdf-focus-section-head">
-                  <span className="pdf-focus-section-title">Odak &amp; Ortam Sesi</span>
+                <div className="pdf-timer-header">
+                  <div className="pdf-timer-header-title">
+                    <Timer className="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <span>Odak &amp; Ortam Sesi</span>
+                  </div>
                   <button
                     type="button"
-                    className="pdf-study-btn"
-                    style={{ height: 24, minHeight: 24, minWidth: 24, padding: 0 }}
+                    className="pdf-timer-close-btn"
                     onClick={() => setTimerOpen(false)}
                     aria-label="Odak panelini kapat"
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                <div className="pdf-timer-modes" role="group" aria-label="Sayaç modu">
+                <div className="pdf-timer-modes" role="tablist" aria-label="Sayaç modu">
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={timerMode === 'pomodoro'}
                     aria-pressed={timerMode === 'pomodoro'}
                     onClick={() => switchTimerMode('pomodoro')}
                   >
@@ -1305,6 +1313,8 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={timerMode === 'stopwatch'}
                     aria-pressed={timerMode === 'stopwatch'}
                     onClick={() => switchTimerMode('stopwatch')}
                   >
@@ -1312,56 +1322,91 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   </button>
                 </div>
 
-                {editingDuration && timerMode === 'pomodoro' ? (
-                  <form
-                    className="pdf-timer-edit-form"
-                    onSubmit={event => {
-                      event.preventDefault();
-                      commitDurationEdit();
-                    }}
-                  >
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={180}
-                      autoFocus
-                      value={durationDraft}
-                      aria-label="Pomodoro süresi (dakika)"
-                      onChange={event => setDurationDraft(event.target.value)}
-                      onBlur={commitDurationEdit}
-                      onKeyDown={event => {
-                        if (event.key === 'Escape') {
-                          event.stopPropagation();
-                          setEditingDuration(false);
-                        }
+                <div className={`pdf-timer-display-card${timerRunning ? ' is-running' : ''}${timerCompleted ? ' is-completed' : ''}`}>
+                  <span className="pdf-timer-status-label">
+                    {timerCompleted
+                      ? 'Süre tamamlandı'
+                      : timerRunning
+                        ? timerMode === 'pomodoro'
+                          ? 'Odaklanılıyor'
+                          : 'Sayaç çalışıyor'
+                        : timerMode === 'pomodoro'
+                          ? 'Odak süresi'
+                          : 'Kronometre'}
+                  </span>
+
+                  {editingDuration && timerMode === 'pomodoro' ? (
+                    <form
+                      className="pdf-timer-edit-form"
+                      onSubmit={event => {
+                        event.preventDefault();
+                        commitDurationEdit();
                       }}
-                    />
-                    <span>dk</span>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    className={`pdf-timer-readout${timerMode === 'pomodoro' ? ' is-editable' : ''}`}
-                    aria-live="off"
-                    title={timerMode === 'pomodoro' ? 'Süreyi düzenlemek için tıkla' : undefined}
-                    aria-label={timerMode === 'pomodoro' ? `${formatClock(timerSeconds)} — Süreyi düzenlemek için tıkla` : formatClock(timerSeconds)}
-                    onClick={beginEditDuration}
-                  >
-                    {formatClock(timerSeconds)}
-                  </button>
-                )}
+                    >
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={180}
+                        autoFocus
+                        value={durationDraft}
+                        aria-label="Pomodoro süresi (dakika)"
+                        onChange={event => setDurationDraft(event.target.value)}
+                        onBlur={commitDurationEdit}
+                        onKeyDown={event => {
+                          if (event.key === 'Escape') {
+                            event.stopPropagation();
+                            setEditingDuration(false);
+                          }
+                        }}
+                      />
+                      <span>dk</span>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`pdf-timer-readout tabular-nums${timerMode === 'pomodoro' ? ' is-editable' : ''}`}
+                      aria-live="off"
+                      title={timerMode === 'pomodoro' ? 'Süreyi düzenlemek için tıkla' : undefined}
+                      aria-label={timerMode === 'pomodoro' ? `${formatClock(timerSeconds)} — Süreyi düzenlemek için tıkla` : formatClock(timerSeconds)}
+                      onClick={beginEditDuration}
+                    >
+                      {formatClock(timerSeconds)}
+                    </button>
+                  )}
+
+                  {timerMode === 'pomodoro' && (
+                    <div className="pdf-timer-progress" aria-hidden="true">
+                      <span
+                        className="pdf-timer-progress-fill"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              pomodoroMinutes > 0
+                                ? ((pomodoroMinutes * 60 - timerSeconds) / (pomodoroMinutes * 60)) * 100
+                                : 0,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
 
                 {timerMode === 'pomodoro' && (
                   <div className="pdf-timer-presets" role="group" aria-label="Pomodoro süresi">
-                    {POMODORO_PRESETS.map(mins => (
+                    {POMODORO_PRESETS.map(preset => (
                       <button
-                        key={mins}
+                        key={preset.minutes}
                         type="button"
-                        aria-pressed={pomodoroMinutes === mins}
-                        onClick={() => selectPomodoroPreset(mins)}
+                        aria-pressed={pomodoroMinutes === preset.minutes}
+                        aria-label={`${preset.minutes} dakika Pomodoro (${preset.label})`}
+                        onClick={() => selectPomodoroPreset(preset.minutes)}
                       >
-                        {mins} dk
+                        <strong className="tabular-nums">{preset.label}</strong>
+                        <span>{preset.hint}</span>
                       </button>
                     ))}
                   </div>
@@ -1369,16 +1414,18 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
 
                 <div className="pdf-timer-controls">
                   <button type="button" className="is-primary" onClick={toggleTimerRunning}>
-                    {timerRunning ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5" aria-hidden="true" />}
-                    <span>{timerRunning ? 'Duraklat' : 'Başlat'}</span>
+                    {timerRunning ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                    <span>{timerRunning ? 'Duraklat' : timerCompleted ? 'Tekrar Başlat' : 'Başlat'}</span>
                   </button>
                   <button
                     type="button"
+                    className="is-reset"
                     onClick={resetTimer}
                     aria-label="Sayacı sıfırla"
                     title="Sıfırla"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sıfırla</span>
                   </button>
                 </div>
 
@@ -1389,8 +1436,8 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                     onChange={event => setRecordStudyTime(event.target.checked)}
                   />
                   <span>
-                    <strong>Sürenin kaydedilmesini istiyor musun?</strong>
-                    <small>Bu süreler profilinde kaydedilecek, motive amaçlı.</small>
+                    <strong>Süreyi kaydet</strong>
+                    <small>Çalışma süren profil istatistiklerine eklenir.</small>
                   </span>
                 </label>
 
@@ -1449,7 +1496,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
 
                 <label className="pdf-ambient-volume">
                   <span className="pdf-ambient-volume-row">
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1.5">
                       <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Ses düzeyi</span>
                     </span>

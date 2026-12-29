@@ -23,7 +23,30 @@ export interface GraphThemeConfig {
   crtScanlines?: boolean;
 }
 
-const CANVAS_UI_FONT = "'Inter', system-ui, -apple-system, sans-serif";
+const CANVAS_UI_FONT = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', sans-serif";
+
+function readCssVar(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function withAlpha(color: string, alpha: number, fallback: string): string {
+  const c = color.trim();
+  if (c.startsWith('#')) {
+    const hex = c.slice(1);
+    const full = hex.length === 3 ? hex.split('').map((ch) => ch + ch).join('') : hex;
+    if (full.length === 6) {
+      const r = parseInt(full.slice(0, 2), 16);
+      const g = parseInt(full.slice(2, 4), 16);
+      const b = parseInt(full.slice(4, 6), 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+    }
+  }
+  return fallback;
+}
 
 export function getPersonalGraphTheme(
   _personalTheme: 'monochrome' | 'matrix' = 'monochrome',
@@ -34,46 +57,36 @@ export function getPersonalGraphTheme(
     (typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light'
       ? 'light'
       : 'dark');
-  if (mode === 'light') {
-    return {
-      bgCanvas: '#f5f2ec',
-      gridColor: 'rgba(28, 26, 34, 0.11)',
-      gridType: 'dots',
-      edgeColor: 'rgba(28, 26, 34, 0.14)',
-      edgeActiveColor: '#5e4b9c',
-      pulseColor: '#8c6230',
-      nodeDefaultFill: '#faf8f4',
-      nodeBorder: 'rgba(28, 26, 34, 0.28)',
-      nodeText: '#1c1a22',
-      nodeTextMuted: '#6c6678',
-      nodeGhostFill: '#eeebe3',
-      nodeGhostBorder: 'rgba(28, 26, 34, 0.20)',
-      haloColor: 'rgba(94, 75, 156, 0.16)',
-      fontFamily: CANVAS_UI_FONT,
-      fontFamilySub: CANVAS_UI_FONT,
-      tagNodeColor: 'rgba(140, 98, 48, 0.18)',
-      accentPrimary: '#5e4b9c',
-      crtScanlines: false,
-    };
-  }
+  const isLight = mode === 'light';
+
+  const bgCanvas = readCssVar('--bg-main', isLight ? 'Canvas' : 'Canvas');
+  const borderSubtle = readCssVar('--border-subtle', isLight ? 'rgba(28, 26, 34, 0.11)' : 'rgba(255, 255, 255, 0.10)');
+  const borderStrong = readCssVar('--border-strong', isLight ? 'rgba(28, 26, 34, 0.22)' : 'rgba(255, 255, 255, 0.18)');
+  const accentPrimary = readCssVar('--accent-primary', isLight ? 'Highlight' : 'Highlight');
+  const accentWarm = readCssVar('--accent-warm', accentPrimary);
+  const bgCard = readCssVar('--bg-card', bgCanvas);
+  const bgSidebar = readCssVar('--bg-sidebar', bgCanvas);
+  const textPrimary = readCssVar('--text-primary', 'CanvasText');
+  const textMuted = readCssVar('--text-muted', 'GrayText');
+
   return {
-    bgCanvas: '#09090b',
-    gridColor: 'rgba(255, 255, 255, 0.08)',
+    bgCanvas,
+    gridColor: isLight ? withAlpha(textPrimary, 0.08, borderSubtle) : withAlpha(textPrimary, 0.07, borderSubtle),
     gridType: 'dots',
-    edgeColor: 'rgba(255, 255, 255, 0.14)',
-    edgeActiveColor: '#c8bdff',
-    pulseColor: '#d8b98e',
-    nodeDefaultFill: '#111115',
-    nodeBorder: 'rgba(255, 255, 255, 0.22)',
-    nodeText: '#f2eee7',
-    nodeTextMuted: '#8f8999',
-    nodeGhostFill: '#101014',
-    nodeGhostBorder: 'rgba(255, 255, 255, 0.16)',
-    haloColor: 'rgba(200, 189, 255, 0.18)',
+    edgeColor: isLight ? withAlpha(textPrimary, 0.18, borderStrong) : withAlpha(textPrimary, 0.16, borderStrong),
+    edgeActiveColor: accentPrimary,
+    pulseColor: accentWarm,
+    nodeDefaultFill: bgCard,
+    nodeBorder: isLight ? withAlpha(textPrimary, 0.30, borderStrong) : withAlpha(textPrimary, 0.28, borderStrong),
+    nodeText: textPrimary,
+    nodeTextMuted: textMuted,
+    nodeGhostFill: bgSidebar,
+    nodeGhostBorder: isLight ? withAlpha(textPrimary, 0.22, borderSubtle) : withAlpha(textPrimary, 0.20, borderSubtle),
+    haloColor: withAlpha(accentPrimary, isLight ? 0.18 : 0.22, borderSubtle),
     fontFamily: CANVAS_UI_FONT,
     fontFamilySub: CANVAS_UI_FONT,
-    tagNodeColor: 'rgba(216, 185, 142, 0.20)',
-    accentPrimary: '#c8bdff',
+    tagNodeColor: withAlpha(accentWarm, isLight ? 0.20 : 0.22, borderSubtle),
+    accentPrimary,
     crtScanlines: false,
   };
 }
@@ -221,15 +234,15 @@ export function drawGraphLinks(
       ctx.strokeStyle = themeConfig.edgeActiveColor;
       ctx.lineWidth = 1.6 / Math.max(0.5, zoom);
       ctx.shadowColor = themeConfig.edgeActiveColor;
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = 3;
     } else if (isDimmed) {
       ctx.strokeStyle = themeConfig.edgeColor;
       ctx.globalAlpha = 0.08;
       ctx.lineWidth = 0.6 / Math.max(0.5, zoom);
     } else {
       ctx.strokeStyle = themeConfig.edgeColor;
-      ctx.lineWidth = link.type === 'tag' ? 0.75 / Math.max(0.5, zoom) : 0.9 / Math.max(0.5, zoom);
-      ctx.globalAlpha = link.type === 'tag' ? 0.6 : 0.85;
+      ctx.lineWidth = link.type === 'tag' ? 0.75 / Math.max(0.5, zoom) : 1.0 / Math.max(0.5, zoom);
+      ctx.globalAlpha = link.type === 'tag' ? 0.65 : 0.9;
     }
 
     if (link.type === 'tag') {
@@ -255,7 +268,7 @@ export function drawGraphLinks(
         ctx.arc(px, py, pSize, 0, Math.PI * 2);
         ctx.fillStyle = isConnected ? themeConfig.edgeActiveColor : themeConfig.pulseColor;
         ctx.shadowColor = themeConfig.pulseColor;
-        ctx.shadowBlur = isConnected ? 6 : 3;
+        ctx.shadowBlur = isConnected ? 3 : 0;
         ctx.fill();
         ctx.restore();
       }
@@ -300,7 +313,13 @@ export function drawGraphNode(
     nodeFill = themeConfig.nodeDefaultFill;
     nodeStroke = isSelected || isHovered || node.hopDistance === 0 ? themeConfig.edgeActiveColor : themeConfig.nodeBorder;
   } else if (colorMode === 'cluster') {
-    const clusterPalette = ['#E59866', '#4E9A92', '#8CD9A1', '#D47385', '#647D68', '#D97706', '#A3B18A'];
+    const clusterPalette = [
+      readCssVar('--accent-primary', themeConfig.accentPrimary),
+      readCssVar('--accent-warm', themeConfig.pulseColor),
+      readCssVar('--good', themeConfig.accentPrimary),
+      readCssVar('--bad', themeConfig.pulseColor),
+      readCssVar('--text-secondary', themeConfig.nodeTextMuted),
+    ];
     nodeFill = clusterPalette[node.clusterId % clusterPalette.length];
   }
 

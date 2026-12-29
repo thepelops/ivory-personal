@@ -1628,13 +1628,20 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <label htmlFor="task-dialog-due" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                   Son tarih
                 </label>
-                <input
-                  id="task-dialog-due"
-                  type="date"
-                  value={dialog.dueDate}
-                  onChange={(e) => setDialog((prev) => prev ? { ...prev, dueDate: e.target.value } : null)}
-                  className="w-full min-h-[44px] px-3 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] tabular-nums"
-                />
+                <div className="relative">
+                  <input
+                    id="task-dialog-due"
+                    type="date"
+                    value={dialog.dueDate}
+                    onChange={(e) => setDialog((prev) => prev ? { ...prev, dueDate: e.target.value } : null)}
+                    className="w-full min-h-[44px] pl-3 pr-9 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--accent-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] tabular-nums [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-9 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                  />
+                  <Calendar
+                    size={15}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--accent-primary)]"
+                  />
+                </div>
               </div>
             </div>
 

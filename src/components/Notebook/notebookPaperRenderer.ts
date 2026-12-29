@@ -780,7 +780,7 @@ export function drawNotebookCoverAndSpine(
   ctx.stroke();
   ctx.restore();
 
-  // Double-page spine accents: woven headband/tailband, ribbon, and paper gutter bridge.
+  // Double-page spine accents: woven headband/tailband, ribbon, and curved paper gutter bridge.
   if (!singlePage && pages.length >= 2) {
     const leftPage = first;
     const rightPage = pages[1];
@@ -791,40 +791,91 @@ export function drawNotebookCoverAndSpine(
     const bottomY = leftPage.y + leftPage.height;
     const darkPaper = isDarkColor(leftPage.paperColor);
 
-    // Double-page quiet editorial gutter: paper bridge + soft curve shadows + single 1px center crease.
+    // Subtle arched paper gutter with curved top/bottom notch revealing the recessed spine.
     drawBookmarkRibbon(ctx, spineX, bottomY - 4, coverY + coverH, coverColor);
 
+    const notchDepth = 2.8;
+    const traceBridge = () => {
+      ctx.beginPath();
+      ctx.moveTo(gapLeft - 1, topY);
+      ctx.quadraticCurveTo(spineX, topY + notchDepth * 1.65, gapRight + 1, topY);
+      ctx.lineTo(gapRight + 1, bottomY);
+      ctx.quadraticCurveTo(spineX, bottomY - notchDepth * 1.65, gapLeft - 1, bottomY);
+      ctx.closePath();
+    };
+
     ctx.save();
-    ctx.fillStyle = leftPage.paperColor;
-    ctx.fillRect(gapLeft - 0.5, topY, gapRight - gapLeft + 1, leftPage.height);
+    // Subtle dark spine recess + tiny woven headband/tailband peek right behind the curved notch.
+    const bandColor = darkCover ? adjustLightness(coverColor, 0.14) : adjustLightness(coverColor, -0.18);
+    ctx.fillStyle = shadowRgba(true, darkPaper ? 0.55 : 0.34);
+    ctx.fillRect(spineX - 7, topY - 1, 14, 6);
+    ctx.fillRect(spineX - 7, bottomY - 5, 14, 6);
+    ctx.fillStyle = bandColor;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(spineX - 5, topY - 0.5, 10, 2.5);
+    ctx.fillRect(spineX - 5, bottomY - 2, 10, 2.5);
+    ctx.globalAlpha = 1;
+
+    traceBridge();
+    ctx.clip();
+
+    // Seamless base fill across the gutter (blends if left/right page colors ever differ).
+    const baseBridge = ctx.createLinearGradient(gapLeft - 0.5, 0, gapRight + 0.5, 0);
+    baseBridge.addColorStop(0, leftPage.paperColor);
+    baseBridge.addColorStop(1, rightPage.paperColor);
+    ctx.fillStyle = baseBridge;
+    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, leftPage.height);
 
     applyPaperGrain(ctx, gapLeft, topY, gapRight - gapLeft, leftPage.height, getSharedPaperTexture(), darkPaper, 0.72);
 
+    // Continuous concave valley shadow matching the inner seam edge of left/right sheets.
+    const seamAlpha = darkPaper ? 0.25 : 0.145;
+    const valleyCore = darkPaper ? 0.44 : 0.27;
+    const valleyMid = darkPaper ? 0.33 : 0.195;
     const crease = ctx.createLinearGradient(gapLeft, 0, gapRight, 0);
-    crease.addColorStop(0, shadowRgba(darkPaper, darkPaper ? 0.14 : 0.09));
-    crease.addColorStop(0.35, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.05));
-    crease.addColorStop(0.5, shadowRgba(darkPaper, darkPaper ? 0.20 : 0.13));
-    crease.addColorStop(0.65, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.05));
-    crease.addColorStop(1, shadowRgba(darkPaper, darkPaper ? 0.14 : 0.09));
+    crease.addColorStop(0, shadowRgba(darkPaper, seamAlpha));
+    crease.addColorStop(0.24, shadowRgba(darkPaper, valleyMid));
+    crease.addColorStop(0.44, shadowRgba(darkPaper, valleyCore * 0.94));
+    crease.addColorStop(0.5, shadowRgba(darkPaper, valleyCore));
+    crease.addColorStop(0.56, shadowRgba(darkPaper, valleyCore * 0.94));
+    crease.addColorStop(0.76, shadowRgba(darkPaper, valleyMid));
+    crease.addColorStop(1, shadowRgba(darkPaper, seamAlpha));
     ctx.fillStyle = crease;
-    ctx.fillRect(gapLeft - 0.5, topY, gapRight - gapLeft + 1, leftPage.height);
+    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, leftPage.height);
 
-    // Single calm 1px center crease hairline.
-    ctx.strokeStyle = shadowRgba(darkPaper, darkPaper ? 0.34 : 0.20);
-    ctx.lineWidth = Math.max(0.75, 1 / safeZoom);
-    ctx.beginPath();
-    ctx.moveTo(spineX, topY);
-    ctx.lineTo(spineX, bottomY);
-    ctx.stroke();
+    // Soft feathered fold core instead of a harsh 1px line.
+    const softCore = ctx.createLinearGradient(spineX - 2.6, 0, spineX + 2.6, 0);
+    softCore.addColorStop(0, shadowRgba(darkPaper, 0));
+    softCore.addColorStop(0.5, shadowRgba(darkPaper, darkPaper ? 0.22 : 0.12));
+    softCore.addColorStop(1, shadowRgba(darkPaper, 0));
+    ctx.fillStyle = softCore;
+    ctx.fillRect(spineX - 2.6, topY, 5.2, leftPage.height);
 
-    // Gentle top/bottom gutter edge hairline.
-    ctx.strokeStyle = shadowRgba(darkPaper, darkPaper ? 0.28 : 0.14);
+    // Subtle vertical arch depth at top and bottom curved lips of the gutter.
+    const topLip = ctx.createLinearGradient(0, topY, 0, topY + 24);
+    topLip.addColorStop(0, shadowRgba(darkPaper, darkPaper ? 0.26 : 0.13));
+    topLip.addColorStop(0.45, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.04));
+    topLip.addColorStop(1, shadowRgba(darkPaper, 0));
+    ctx.fillStyle = topLip;
+    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, 24);
+
+    const bottomLip = ctx.createLinearGradient(0, bottomY - 24, 0, bottomY);
+    bottomLip.addColorStop(0, shadowRgba(darkPaper, 0));
+    bottomLip.addColorStop(0.55, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.04));
+    bottomLip.addColorStop(1, shadowRgba(darkPaper, darkPaper ? 0.26 : 0.13));
+    ctx.fillStyle = bottomLip;
+    ctx.fillRect(gapLeft - 1, bottomY - 24, gapRight - gapLeft + 2, 24);
+    ctx.restore();
+
+    // Crisp subtle top/bottom curved rim hairline following the arch dip.
+    ctx.save();
+    ctx.strokeStyle = shadowRgba(darkPaper, darkPaper ? 0.26 : 0.13);
     ctx.lineWidth = Math.max(0.65, 0.85 / safeZoom);
     ctx.beginPath();
-    ctx.moveTo(gapLeft, topY + 0.5);
-    ctx.lineTo(gapRight, topY + 0.5);
-    ctx.moveTo(gapLeft, bottomY - 0.5);
-    ctx.lineTo(gapRight, bottomY - 0.5);
+    ctx.moveTo(gapLeft, topY + 0.4);
+    ctx.quadraticCurveTo(spineX, topY + notchDepth * 1.65, gapRight, topY + 0.4);
+    ctx.moveTo(gapLeft, bottomY - 0.4);
+    ctx.quadraticCurveTo(spineX, bottomY - notchDepth * 1.65, gapRight, bottomY - 0.4);
     ctx.stroke();
     ctx.restore();
   }
@@ -1159,23 +1210,43 @@ export function drawNotebookSheetSurface(
       ctx.fill();
     }
   } else {
-    // Quiet paper-curve edge shadow along the inner seam (0.13 -> 0 over ~16-18px), no specular ridges.
-    const edgeSpan = Math.min(18, page.width * 0.04);
-    if (side === 'left') {
-      const innerShadow = ctx.createLinearGradient(page.x + page.width - edgeSpan, 0, page.x + page.width, 0);
-      innerShadow.addColorStop(0, shadowRgba(dark, 0));
-      innerShadow.addColorStop(0.55, shadowRgba(dark, dark ? 0.07 : 0.04));
-      innerShadow.addColorStop(1, shadowRgba(dark, dark ? 0.19 : 0.13));
-      ctx.fillStyle = innerShadow;
-      ctx.fillRect(page.x + page.width - edgeSpan, page.y, edgeSpan, page.height);
-    } else {
-      const innerShadow = ctx.createLinearGradient(page.x, 0, page.x + edgeSpan, 0);
-      innerShadow.addColorStop(0, shadowRgba(dark, dark ? 0.19 : 0.13));
-      innerShadow.addColorStop(0.45, shadowRgba(dark, dark ? 0.07 : 0.04));
-      innerShadow.addColorStop(1, shadowRgba(dark, 0));
-      ctx.fillStyle = innerShadow;
-      ctx.fillRect(page.x, page.y, edgeSpan, page.height);
-    }
+    // Arching open-book lighting curve: deep gutter dip -> subtle page-arch specular crest -> gentle outer fade.
+    const archSpan = Math.min(138, page.width * 0.24);
+    const seamAlpha = dark ? 0.25 : 0.145;
+    const isLeft = side === 'left';
+    const seamX = isLeft ? page.x + page.width : page.x;
+    const archEndX = isLeft ? seamX - archSpan : seamX + archSpan;
+    const rectX = isLeft ? archEndX : seamX;
+    const highlightColor = dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 253, 246, 0.22)';
+
+    const archGrad = ctx.createLinearGradient(seamX, 0, archEndX, 0);
+    archGrad.addColorStop(0, shadowRgba(dark, seamAlpha));
+    archGrad.addColorStop(0.11, shadowRgba(dark, dark ? 0.14 : 0.075));
+    archGrad.addColorStop(0.24, shadowRgba(dark, dark ? 0.04 : 0.02));
+    archGrad.addColorStop(0.36, 'rgba(0, 0, 0, 0)');
+    archGrad.addColorStop(0.50, highlightColor);
+    archGrad.addColorStop(0.68, shadowRgba(dark, dark ? 0.028 : 0.014));
+    archGrad.addColorStop(0.86, shadowRgba(dark, dark ? 0.016 : 0.008));
+    archGrad.addColorStop(1, shadowRgba(dark, 0));
+    ctx.fillStyle = archGrad;
+    ctx.fillRect(rectX, page.y, archSpan, page.height);
+
+    // Subtle tonal falloff near the top and bottom seam corners for 3D page-arch curvature.
+    const cornerSpan = Math.min(72, page.width * 0.14);
+    const cornerAlpha = dark ? 0.11 : 0.055;
+    const topCurve = ctx.createRadialGradient(seamX, page.y, 0, seamX, page.y, cornerSpan);
+    topCurve.addColorStop(0, shadowRgba(dark, cornerAlpha));
+    topCurve.addColorStop(0.55, shadowRgba(dark, cornerAlpha * 0.32));
+    topCurve.addColorStop(1, shadowRgba(dark, 0));
+    ctx.fillStyle = topCurve;
+    ctx.fillRect(isLeft ? seamX - cornerSpan : seamX, page.y, cornerSpan, cornerSpan);
+
+    const bottomCurve = ctx.createRadialGradient(seamX, page.y + page.height, 0, seamX, page.y + page.height, cornerSpan);
+    bottomCurve.addColorStop(0, shadowRgba(dark, cornerAlpha));
+    bottomCurve.addColorStop(0.55, shadowRgba(dark, cornerAlpha * 0.32));
+    bottomCurve.addColorStop(1, shadowRgba(dark, 0));
+    ctx.fillStyle = bottomCurve;
+    ctx.fillRect(isLeft ? seamX - cornerSpan : seamX, page.y + page.height - cornerSpan, cornerSpan, cornerSpan);
   }
 
   // Editorial folio (— N —).

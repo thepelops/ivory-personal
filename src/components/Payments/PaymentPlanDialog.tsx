@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, CreditCard, Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import type {
   CurrencyCode,
@@ -369,11 +369,20 @@ export function PaymentPlanDialog({
           ? 'Plan bilgilerini ve yenileme tarihini güncelleyin.'
           : 'Üç alanla hızlıca ekleyin; ek ayarlar için Detaylar bölümünü açın.'
       }
-      icon={<CreditCard size={17} />}
       size="md"
       onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
+            Vazgeç
+          </button>
+          <button type="submit" form="payment-plan-form" className="personal-btn-primary" disabled={busy}>
+            {busy ? 'Kaydediliyor...' : isEditing ? 'Değişiklikleri kaydet' : 'Ödemeyi ekle'}
+          </button>
+        </>
+      )}
     >
-      <form className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
+      <form id="payment-plan-form" className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
         {error && (
           <div className="personal-alert is-error" role="alert">
             {error}
@@ -712,14 +721,6 @@ export function PaymentPlanDialog({
           </div>
         )}
 
-        <div className="payment-dialog-footer">
-          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
-            Vazgeç
-          </button>
-          <button type="submit" className="personal-btn-primary" disabled={busy}>
-            {busy ? 'Kaydediliyor...' : isEditing ? 'Değişiklikleri kaydet' : 'Ödemeyi ekle'}
-          </button>
-        </div>
       </form>
     </PersonalDialog>
   );

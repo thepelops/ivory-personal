@@ -1,6 +1,7 @@
 import { isDarkColor } from './notebookPaperRenderer';
 import { PAPER_SEGMENTS, paperFacing, paperPoint, projectPaper, turnPose, verticalStripRanges, type PaperPoint, type TurnGeometry } from './pageTurnGeometry';
-import { PAGE_HEIGHT } from './notebookModel';
+import { PAGE_HEIGHT, PAGE_WIDTH } from './notebookModel';
+import { BINDING_CENTERS, BINDING_HOLE_RX, BINDING_Y } from './spiralGeometry';
 import type { PageTurnTexture } from './pageTurnTexture';
 export interface PaperScene extends TurnGeometry {
     front: PageTurnTexture;
@@ -14,8 +15,8 @@ type UV = {
 };
 export function sceneBounds(turn: TurnGeometry) {
     if (turn.axis === 'vertical') {
-        // Reserve room above y=0 so strips folding around the Wire-O loops (VIEW_TOP = -27) are never clipped.
-        const topPad = Math.max(32, turn.height * (34 / PAGE_HEIGHT));
+        // Reserve generous room above y=0 so strips arching over the Wire-O loops (curl peak ~ -49px) never clip.
+        const topPad = Math.max(58, turn.height * (64 / PAGE_HEIGHT));
         return { x: -turn.width * .12, y: -topPad, width: turn.width * 1.24, height: turn.height * 1.08 + topPad };
     }
     return { x: turn.direction === 'next' ? -turn.width - turn.gutter : 0, y: -turn.height * .08, width: turn.width * 2 + turn.gutter, height: turn.height * 1.16 };
@@ -51,7 +52,7 @@ function triangle(ctx: CanvasRenderingContext2D, image: HTMLImageElement, points
     ctx.restore();
 }
 export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, progress: number, density: number) {
-    const bounds = sceneBounds(turn), { lift } = turnPose(turn, progress);
+    const bounds = sceneBounds(turn), { lift, angle } = turnPose(turn, progress);
     ctx.setTransform(density, 0, 0, density, -bounds.x * density, -bounds.y * density);
     ctx.clearRect(bounds.x, bounds.y, bounds.width, bounds.height);
     if (turn.stationary)
@@ -67,17 +68,20 @@ export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, prog
     }
     const darkPaper = isDarkColor(turn.paperColor);
     const shadowRgb = darkPaper ? '0, 0, 0' : '36, 24, 14';
+    const sheenRgb = darkPaper ? '255, 255, 255' : '255, 252, 244';
     const vertical = turn.axis === 'vertical';
+    const scaleX = turn.width / PAGE_WIDTH;
+    const scaleY = turn.height / PAGE_HEIGHT;
     ctx.save();
     if (vertical) {
         const tipY = Math.max(
             turn.height * 0.08,
             Math.min(turn.height, Math.max(...[0.25, 0.5, 0.75, 1].map(v => projectPaper(turn, paperPoint(turn, progress, 0.5, v)).y))),
         );
-        const reachY = Math.min(turn.height, tipY + turn.height * 0.16 * lift);
+        const reachY = Math.min(turn.height, tipY + turn.height * 0.17 * lift);
         const shadow = ctx.createLinearGradient(0, 0, 0, Math.max(24, reachY));
-        shadow.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.34 : 0.22)).toFixed(4)})`);
-        shadow.addColorStop(0.55, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.18 : 0.11)).toFixed(4)})`);
+        shadow.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.36 : 0.24)).toFixed(4)})`);
+        shadow.addColorStop(0.52, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.18 : 0.11)).toFixed(4)})`);
         shadow.addColorStop(0.84, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.05 : 0.035)).toFixed(4)})`);
         shadow.addColorStop(1, `rgba(${shadowRgb}, 0)`);
         ctx.fillStyle = shadow;
@@ -104,6 +108,23 @@ export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, prog
         ctx.globalCompositeOperation = 'source-atop';
     }
     ctx.fillRect(0, 0, turn.width, turn.height);
+    if (vertical && turn.stationary) {
+        // Subtle hole-aligned cast occlusion beneath each Wire-O ring on the stationary sheet.
+        const poolAlpha = lift * (darkPaper ? 0.28 : 0.14);
+        const hy = (BINDING_Y + 7.5) * scaleY;
+        const rx = BINDING_HOLE_RX * 1.45 * scaleX;
+        const ry = 8.5 * scaleY;
+        for (const rawCx of BINDING_CENTERS) {
+            const hx = rawCx * scaleX;
+            const pool = ctx.createRadialGradient(hx, hy, 0, hx, hy, Math.max(rx, ry));
+            pool.addColorStop(0, `rgba(${shadowRgb}, ${poolAlpha.toFixed(4)})`);
+            pool.addColorStop(1, `rgba(${shadowRgb}, 0)`);
+            ctx.fillStyle = pool;
+            ctx.beginPath();
+            ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
     ctx.restore();
     const ranges: Array<[number, number]> = vertical
         ? verticalStripRanges(PAPER_SEGMENTS)
@@ -133,16 +154,46 @@ export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, prog
     outline.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
     ctx.closePath();
     if (span < 4) {
-        ctx.fillStyle = `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.14 : 0.085)).toFixed(4)})`;
+        ctx.fillStyle = `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.16 : 0.095)).toFixed(4)})`;
     } else {
+        // Dynamic curl specular crest rolling along the arched sheet as angle sweeps 0 -> PI.
+        const travelT = Math.max(0.28, Math.min(0.68, 0.34 + 0.28 * (angle / Math.PI)));
         const sheen = ctx.createLinearGradient(hingePt.x, hingePt.y, leadPt.x, leadPt.y);
-        const sheenRgb = darkPaper ? '255, 255, 255' : '255, 252, 244';
-        sheen.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.24 : 0.14)).toFixed(4)})`);
-        sheen.addColorStop(0.18, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.08 : 0.04)).toFixed(4)})`);
-        sheen.addColorStop(0.48, `rgba(${sheenRgb}, ${(lift * (darkPaper ? 0.055 : 0.15)).toFixed(4)})`);
-        sheen.addColorStop(0.76, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.04 : 0.02)).toFixed(4)})`);
-        sheen.addColorStop(1, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.14 : 0.085)).toFixed(4)})`);
+        sheen.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.28 : 0.16)).toFixed(4)})`);
+        sheen.addColorStop(0.16, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.10 : 0.05)).toFixed(4)})`);
+        sheen.addColorStop(travelT, `rgba(${sheenRgb}, ${(lift * (darkPaper ? 0.08 : 0.20)).toFixed(4)})`);
+        sheen.addColorStop(Math.min(0.92, travelT + 0.26), `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.05 : 0.024)).toFixed(4)})`);
+        sheen.addColorStop(1, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.16 : 0.095)).toFixed(4)})`);
         ctx.fillStyle = sheen;
     }
-    ctx.fill(); ctx.restore();
+    ctx.fill();
+
+    // Fine contact occlusion pinned around the 18 Wire-O slots on the turning sheet itself.
+    if (vertical && lift > 0.02) {
+        ctx.clip();
+        const hingeY = BINDING_Y * scaleY;
+        const ringAlpha = lift * (darkPaper ? 0.30 : 0.16);
+        const rx = BINDING_HOLE_RX * 1.18 * scaleX;
+        const ry = 7.2 * scaleY;
+        for (const rawCx of BINDING_CENTERS) {
+            const hx = rawCx * scaleX;
+            const collar = ctx.createRadialGradient(hx, hingeY, 0, hx, hingeY, Math.max(rx, ry));
+            collar.addColorStop(0, `rgba(${shadowRgb}, ${ringAlpha.toFixed(4)})`);
+            collar.addColorStop(1, `rgba(${shadowRgb}, 0)`);
+            ctx.fillStyle = collar;
+            ctx.beginPath();
+            ctx.ellipse(hx, hingeY, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        // Subtle crisp leading-edge rim highlight so the moving sheet reads with tangible paper thickness.
+        const edgeA = projectPaper(turn, paperPoint(turn, progress, 0, 1));
+        const edgeB = projectPaper(turn, paperPoint(turn, progress, 1, 1));
+        ctx.strokeStyle = `rgba(${sheenRgb}, ${(lift * (darkPaper ? 0.14 : 0.38)).toFixed(4)})`;
+        ctx.lineWidth = Math.max(0.8, 1.1 * scaleY);
+        ctx.beginPath();
+        ctx.moveTo(edgeA.x, edgeA.y);
+        ctx.lineTo(edgeB.x, edgeB.y);
+        ctx.stroke();
+    }
+    ctx.restore();
 }

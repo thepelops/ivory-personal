@@ -1523,7 +1523,7 @@ button.payments-kpi-card:hover {
 .payment-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .payment-form-row {
@@ -1693,8 +1693,8 @@ button.payments-kpi-card:hover {
 .payment-details-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  padding: 14px 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);

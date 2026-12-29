@@ -50,9 +50,13 @@ export function PageTurn({ turn, onFinish, debug = false }: {
             paintPaper(ctx, turn, current / duration, density);
             scene.dataset.paintMs = (performance.now() - before).toFixed(2);
             scene.dataset.progress = (current / duration).toFixed(5);
+            const currentPose = turnPose(turn, current / duration);
+            const currentAngle = currentPose.angle * 180 / Math.PI;
+            const currentTravel = turn.axis === 'vertical' && turn.direction === 'previous' ? 180 - currentAngle : currentAngle;
+            scene.dataset.turnPhase = currentTravel < 60 ? 'lift' : currentTravel > 120 ? 'settle' : 'pass';
             scene.dataset.debugFrame = String(Math.round(current / FRAME));
             scene.dataset.debugTime = current.toFixed(2);
-            scene.dataset.debugFace = turnPose(turn, current / duration).angle < Math.PI / 2 ? 'Ön yüz' : 'Arka yüz';
+            scene.dataset.debugFace = currentPose.angle < Math.PI / 2 ? 'Ön yüz' : 'Arka yüz';
             if (debug)
                 setTime(current);
         };
@@ -114,7 +118,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
     {debug && createPortal(<div className="notebook-turn-debug-panel">
       <strong>Sayfa Animasyonu İnceleyici</strong>
       <div><span>Motor</span><b>Kâğıt yüzeyi · {turn.axis === 'vertical' ? 'dikey' : 'yatay'}</b></div>
-      <div><span>Aşama</span><b>{travelAngle < 1 ? '0 · Başlangıç' : travelAngle > 179 ? '6 · Bitiş' : travelAngle < 90 ? 'Kalkış' : 'Yerleşme'}</b></div>
+      <div><span>Aşama</span><b>{travelAngle < 1 ? '0 · Başlangıç' : travelAngle > 179 ? '6 · Bitiş' : travelAngle < 60 ? 'Kalkış' : travelAngle > 120 ? 'Yerleşme' : turn.axis === 'vertical' ? 'Tel geçişi' : 'Geçiş'}</b></div>
       <div><span>Kare</span><b>{Math.round(time / FRAME)} / {Math.ceil(duration / FRAME)}</b></div>
       <div><span>Zaman</span><b>{time.toFixed(1)} / {duration} ms</b></div>
       <div><span>Dönüş açısı</span><b>{travelAngle.toFixed(1)}°</b></div>

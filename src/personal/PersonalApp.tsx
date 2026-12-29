@@ -2780,8 +2780,24 @@ export function PersonalApp() {
         title={folderModal.mode === 'edit' ? 'Klasörü düzenle' : 'Yeni klasör'}
         size="sm"
         onClose={() => setFolderModal(null)}
+        footer={(
+          <>
+            <button type="button" className="personal-btn-secondary" onClick={() => setFolderModal(null)}>
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              form="personal-folder-modal-form"
+              className="personal-btn-primary"
+              disabled={busy || !folderDraftName.trim()}
+            >
+              {folderModal.mode === 'edit' ? 'Kaydet' : 'Oluştur'}
+            </button>
+          </>
+        )}
       >
         <form
+          id="personal-folder-modal-form"
           className="personal-folder-form"
           onSubmit={e => {
             e.preventDefault();
@@ -2812,10 +2828,6 @@ export function PersonalApp() {
             }));
           }}
         >
-          <div className="personal-folder-preview" style={folderDraftColor ? { ['--folder-accent' as string]: folderDraftColor } : undefined}>
-            <FolderOpen size={18} style={folderDraftColor ? { color: folderDraftColor } : undefined} />
-            <span>{folderDraftName.trim() || 'Klasör adı'}</span>
-          </div>
           <label>
             Klasör adı
             <input
@@ -2849,12 +2861,6 @@ export function PersonalApp() {
               })}
             </div>
           </div>
-          <div className="personal-dialog-form-actions">
-            <button type="button" onClick={() => setFolderModal(null)}>Vazgeç</button>
-            <button type="submit" className="personal-btn-primary" disabled={busy || !folderDraftName.trim()}>
-              {folderModal.mode === 'edit' ? 'Kaydet' : 'Oluştur'}
-            </button>
-          </div>
         </form>
       </PersonalDialog>
     )}
@@ -2863,30 +2869,34 @@ export function PersonalApp() {
         title="Klasörü sil"
         size="sm"
         onClose={() => setDeleteFolderTarget(null)}
+        footer={(
+          <>
+            <button type="button" className="personal-btn-secondary" onClick={() => setDeleteFolderTarget(null)}>
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              className="personal-btn-danger"
+              disabled={busy}
+              onClick={() => protect(run(async () => {
+                const removingId = deleteFolderTarget.id;
+                await ws.removeFolderPermanently(removingId);
+                if (folderId === removingId) {
+                  setFolderId(null);
+                  if (view === 'folder') setView('home');
+                }
+                setDeleteFolderTarget(null);
+              }))}
+            >
+              Klasörü sil
+            </button>
+          </>
+        )}
       >
         <p>
           “{deleteFolderTarget.name}” klasörü silinecek. İçindeki not, tuval, defter ve PDF&apos;ler silinmez;
           hepsi güvenle <strong>Klasörsüz</strong> olarak korunur.
         </p>
-        <div className="personal-dialog-form-actions">
-          <button type="button" onClick={() => setDeleteFolderTarget(null)}>Vazgeç</button>
-          <button
-            type="button"
-            className="personal-btn-danger"
-            disabled={busy}
-            onClick={() => protect(run(async () => {
-              const removingId = deleteFolderTarget.id;
-              await ws.removeFolderPermanently(removingId);
-              if (folderId === removingId) {
-                setFolderId(null);
-                if (view === 'folder') setView('home');
-              }
-              setDeleteFolderTarget(null);
-            }))}
-          >
-            Klasörü sil
-          </button>
-        </div>
       </PersonalDialog>
     )}
     {createPrompt && (
@@ -2894,8 +2904,19 @@ export function PersonalApp() {
         title={createPrompt.mode === 'canvas' ? 'Yeni tuval nereye kaydedilsin?' : 'Yeni not nereye kaydedilsin?'}
         size="sm"
         onClose={() => setCreatePrompt(null)}
+        footer={(
+          <>
+            <button type="button" className="personal-btn-secondary" onClick={() => setCreatePrompt(null)}>
+              Vazgeç
+            </button>
+            <button type="submit" form="personal-create-prompt-form" className="personal-btn-primary">
+              {createPrompt.mode === 'canvas' ? 'Tuval oluştur' : 'Not oluştur'}
+            </button>
+          </>
+        )}
       >
         <form
+          id="personal-create-prompt-form"
           className="personal-folder-form"
           onSubmit={e => {
             e.preventDefault();
@@ -2921,12 +2942,6 @@ export function PersonalApp() {
             label="Kaydedilecek klasör"
             onCreateFolder={openCreateFolder}
           />
-          <div className="personal-dialog-form-actions">
-            <button type="button" onClick={() => setCreatePrompt(null)}>Vazgeç</button>
-            <button type="submit" className="personal-btn-primary">
-              {createPrompt.mode === 'canvas' ? 'Tuval oluştur' : 'Not oluştur'}
-            </button>
-          </div>
         </form>
       </PersonalDialog>
     )}
@@ -2935,8 +2950,24 @@ export function PersonalApp() {
         title="Yeniden adlandır"
         size="sm"
         onClose={() => setRenameTarget(null)}
+        footer={(
+          <>
+            <button type="button" className="personal-btn-secondary" onClick={() => setRenameTarget(null)}>
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              form="personal-rename-form"
+              className="personal-btn-primary"
+              disabled={!renameTarget.title.trim()}
+            >
+              Kaydet
+            </button>
+          </>
+        )}
       >
         <form
+          id="personal-rename-form"
           className="personal-folder-form"
           onSubmit={e => {
             e.preventDefault();
@@ -2956,10 +2987,6 @@ export function PersonalApp() {
               required
             />
           </label>
-          <div className="personal-dialog-form-actions">
-            <button type="button" onClick={() => setRenameTarget(null)}>Vazgeç</button>
-            <button type="submit" className="personal-btn-primary" disabled={!renameTarget.title.trim()}>Kaydet</button>
-          </div>
         </form>
       </PersonalDialog>
     )}
@@ -3017,23 +3044,34 @@ export function PersonalApp() {
     )}
     {conflict && <PersonalDialog title="Sürüm çakışması" subtitle="Bir sürüm seçtiğinde bütün sürümler geçmişte korunur." size="lg" onClose={() => setConflictId(null)}><div className="personal-versions">{conflict.heads.map(r => <article key={r.revisionId}><strong>{r.deleted ? 'Kalıcı silme' : describeConflictTitle(r.payload)}</strong><small>{new Date(r.timestamp).toLocaleString('tr-TR')} / {r.deviceId.slice(0, 8)}</small><pre>{r.deleted ? 'Bu sürümde kayıt kalıcı olarak silindi.' : describeConflictPreview(r.payload)}</pre><div className="personal-versions-actions"><button className="personal-btn-primary" onClick={() => protect(run(async () => { await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>Bu sürümü kullan</button>{!r.deleted && r.payload.kind === 'note' && conflict.heads.length > 1 && <button onClick={() => protect(run(async () => { const others = conflict.heads.filter(h => h.revisionId !== r.revisionId && !h.deleted && h.payload.kind === 'note'); for (const other of others) { if (other.payload.kind === 'note') { const copy: Note = { ...other.payload.value, id: crypto.randomUUID(), title: `${other.payload.value.title || 'Başlıksız not'} (Kopya - ${other.deviceId.slice(0, 6)})`, updatedAt: Date.now() }; await ws.save(copy); } } await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>İki kopyayı da koru</button>}</div></article>)}</div></PersonalDialog>}
     {permanentIds && permanentIds.length > 0 && (
-      <PersonalDialog title={permanentIds.length > 1 ? 'Toplu kalıcı silme' : 'Kalıcı silme'} size="sm" onClose={() => setPermanentIds(null)}>
+      <PersonalDialog
+        title={permanentIds.length > 1 ? 'Toplu kalıcı silme' : 'Kalıcı silme'}
+        size="sm"
+        onClose={() => setPermanentIds(null)}
+        footer={(
+          <>
+            <button type="button" className="personal-btn-secondary" onClick={() => setPermanentIds(null)}>
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              className="personal-btn-danger"
+              onClick={() => protect(run(async () => {
+                await ws.removeManyPermanently(permanentIds);
+                setSelectedTrashIds(current => current.filter(id => !permanentIds.includes(id)));
+                setPermanentIds(null);
+              }))}
+            >
+              {permanentIds.length > 1 ? `${permanentIds.length} çalışmayı kalıcı sil` : 'Kalıcı sil'}
+            </button>
+          </>
+        )}
+      >
         <p>
           {permanentIds.length > 1
             ? `${permanentIds.length} çalışma listeden kalıcı olarak kaldırılacak. Eşitlemede tekrar görünmemesi için silme kayıtları ve eski sürümler korunur.`
             : 'Çalışma listeden kaldırılacak. Eşitlemede tekrar görünmemesi için silme kaydı ve eski sürümler korunur.'}
         </p>
-        <button
-          type="button"
-          className="personal-btn-danger"
-          onClick={() => protect(run(async () => {
-            await ws.removeManyPermanently(permanentIds);
-            setSelectedTrashIds(current => current.filter(id => !permanentIds.includes(id)));
-            setPermanentIds(null);
-          }))}
-        >
-          {permanentIds.length > 1 ? `${permanentIds.length} çalışmayı kalıcı sil` : 'Kalıcı sil'}
-        </button>
       </PersonalDialog>
     )}
     {active && lockOpen && <Suspense fallback={null}><LockModal immutableHistory key={active.id} isOpen={lockOpen} onClose={() => setLockOpen(false)} isCurrentlyLocked={active.isLocked} noteContent={active.content} expectedHash={active.passwordHash} onSuccessLock={(_, password) => protect(run(async () => { await flushEditor(); await ws.save(await lockNote(active, password)); setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); }))} onSuccessUnlock={(_, password) => protect(run(async () => { if (active.passwordHash && await hashPassword(password) !== active.passwordHash) throw new Error('Hatalı parola.'); const data = await unlockNote(active, password); setUnlocked(map => new Map(map).set(active.id, { password, revisionId: ws.states.get(active.id)?.heads[0]?.revisionId || '', note: { ...active, content: data.decryptedContent, history: data.decryptedHistory, canvasElements: data.decryptedCanvas } })); }))} /></Suspense>}

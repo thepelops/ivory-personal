@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 (Hazırlık) — 29 Aralık 2026
+
+- **Bağlantılar (Zihin Ağı):** `Bağlantılar` ekranı varsayılan olarak açıldı; arayüz sadeleştirildi (arama, Tümü/Bağlantılılar, boş durum rehberi ve ikincil ayar paneli) ve tüm renkleri Mora ↔ Fildişi + 9 vurgu rengine canlı bağlandı. Not düzenleyicide `[[` yanında `/bagla` komutu eklendi.
+- **Tuval, renk seçici ve Pomodoro:** Masaüstünde kalem araç çubuğunu **Üst (yatay) / Sol (dikey) / Sağ (dikey)** konumuna alma seçeneği eklendi. Renk seçicideki kaydırma çubuğu gizlenip alan sıkılaştırıldı. PDF Pomodoro/kronometre penceresi büyük sayaç, net sekme ve hazır sürelerle ferahlatıldı.
+- **Defter fiziği:** Çift sayfalı deftere ortadan bombelenen yumuşak ışık/gölge oluğu ve tek sayfalı deftere telin içinden geçiş hissini artıran pürüzsüz hareket/oklüzyon eklendi; tel önizleme renkleri temaya bağlandı.
+- **Ayarlar, pencereler ve ses:** Ayarlar sol menüsündeki ikonlar kaldırılıp sade tipografik menüye geçildi. Görevler son tarih yazısı/ikonu vurgu rengine alındı. Klasör ve ödeme pencereleri ortak alt buton düzeniyle toparlandı; eşitleme penceresindeki eski ikon kodu temizlendi. Yazı tipi kart başlıkları küçültüldü (`13px` / mobil `12.5px`). Telefonda ortam sesleri açılınca arka plan kararması kaldırıldı.
+- **Sürüm ve doğrulama:** Sürüm `1.0.0` (`versionCode: 10000`) yapıldı; `test:unit` **53/53**, Playwright E2E **23/23**, `oxlint` **0 hata**, `build` **0 hata** ve `cargo check` geçti. *(GitHub'daki eski sürümler yeni 1.0 kurulum dosyaları yüklendikten sonra temizlenecek.)*
+
 ## 0.3.11 (Düzeltme & Doğrulama) — 29 Aralık 2026
 
 - **Yayın güvenliği ve betikler:** Windows `0.3.11` paketi gerçek `Ivory Personal_0.3.11_x64-setup.exe` (`7fbf7bd49672...`) ile yenilendi; `prepare-github-release.mjs` içindeki sürümsüz `fallback: true` kaldırıldı, 3 dosya sürüm eşitlik/semver doğrulaması ve stream tabanlı SHA-256 eklendi, `latest.json` (`linuxAppImage` dahil) ve `ReleaseManifest` eşitlendi. Linux/Windows build betiklerine ön-kontroller eklendi.

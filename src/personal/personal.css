@@ -1590,7 +1590,37 @@ html[data-ivory-personal] .select-all {
 .personal-folder-form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+}
+
+.personal-folder-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.personal-folder-form > label > input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.personal-folder-form > label > input:hover {
+  border-color: var(--border-strong);
+}
+
+.personal-folder-form > label > input:focus {
+  border-color: var(--accent-primary);
 }
 
 .personal-folder-preview {
@@ -3422,7 +3452,7 @@ html[data-ivory-personal] .canvas-menu-popover {
 }
 
 html[data-ivory-personal] .studio-sound-backdrop.is-sheet {
-  background: var(--scrim);
+  background: transparent;
   backdrop-filter: none;
 }
 
@@ -3907,8 +3937,8 @@ html[data-ivory-personal] .studio-document mark {
 .personal-settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 10px;
+  gap: 4px;
+  padding: 14px 12px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
   overflow-y: auto;
@@ -3927,8 +3957,8 @@ html[data-ivory-personal] .studio-document mark {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 38px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 8px 14px;
   border: 0;
   border-left: 2px solid transparent;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
@@ -3936,6 +3966,7 @@ html[data-ivory-personal] .studio-document mark {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
+  letter-spacing: -0.005em;
   text-align: left;
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
@@ -3950,17 +3981,6 @@ html[data-ivory-personal] .studio-document mark {
   border-left-color: var(--accent-primary);
   color: var(--text-strong);
   font-weight: 600;
-}
-
-.personal-settings-nav-icon {
-  display: inline-grid;
-  place-items: center;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.personal-settings-nav-item.is-active .personal-settings-nav-icon {
-  color: var(--accent-primary);
 }
 
 .personal-settings-nav-copy {

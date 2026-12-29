@@ -28,6 +28,9 @@ import {
   MoreVertical,
   MousePointer2,
   MoveRight,
+  PanelLeft,
+  PanelRight,
+  PanelTop,
   PenTool,
   Plus,
   Redo2,
@@ -84,6 +87,40 @@ const HIGHLIGHTER_SIZES = [
 
 type LocalCanvasPdf = NonNullable<Note['localPdfs']>[number];
 export type CanvasBarMenu = 'pen' | 'eraser' | 'shapes' | 'insert' | 'more' | null;
+export type ToolbarDock = 'top' | 'left' | 'right';
+
+const TOOLBAR_DOCK_STORAGE_KEY = 'ivory:canvas-toolbar-dock';
+
+function readToolbarDock(): ToolbarDock {
+  try {
+    const saved = localStorage.getItem(TOOLBAR_DOCK_STORAGE_KEY);
+    if (saved === 'left' || saved === 'right' || saved === 'top') return saved;
+  } catch {
+    /* ignore storage errors */
+  }
+  return 'top';
+}
+
+function writeToolbarDock(dock: ToolbarDock) {
+  try {
+    localStorage.setItem(TOOLBAR_DOCK_STORAGE_KEY, dock);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function nextToolbarDock(current: ToolbarDock): ToolbarDock {
+  if (current === 'top') return 'left';
+  if (current === 'left') return 'right';
+  return 'top';
+}
+
+function getDockToggleLabel(current: ToolbarDock): string {
+  const next = nextToolbarDock(current);
+  if (next === 'left') return 'Araç çubuğunu sola al';
+  if (next === 'right') return 'Araç çubuğunu sağa al';
+  return 'Araç çubuğunu üste al';
+}
 
 export interface NotebookToolbarNav {
   pageLabel: string;
@@ -233,15 +270,15 @@ function useRovingToolbar(toolbarRef: React.RefObject<HTMLDivElement | null>, de
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype) return;
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
     const enabled = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('[data-bar-btn]:not(:disabled)'));
     if (!enabled.length) return;
     const current = document.activeElement instanceof HTMLButtonElement ? enabled.indexOf(document.activeElement) : -1;
     let nextIndex = 0;
-    if (event.key === 'ArrowRight') nextIndex = current >= 0 ? (current + 1) % enabled.length : 0;
-    else if (event.key === 'ArrowLeft') nextIndex = current >= 0 ? (current - 1 + enabled.length) % enabled.length : enabled.length - 1;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = current >= 0 ? (current + 1) % enabled.length : 0;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = current >= 0 ? (current - 1 + enabled.length) % enabled.length : enabled.length - 1;
     else if (event.key === 'Home') nextIndex = 0;
     else if (event.key === 'End') nextIndex = enabled.length - 1;
 
@@ -361,8 +398,22 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   const [scrubPage, setScrubPage] = useState(1);
   const [pageJumpPos, setPageJumpPos] = useState<{ left: number; top: number }>({ left: 12, top: 52 });
   const [availableWidth, setAvailableWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
+  const [dock, setDock] = useState<ToolbarDock>(() => readToolbarDock());
+  const canDockVertically = availableWidth >= 900;
+  const effectiveDock: ToolbarDock = canDockVertically ? dock : 'top';
+  const isVerticalDock = effectiveDock === 'left' || effectiveDock === 'right';
+  const dockToggleLabel = getDockToggleLabel(effectiveDock);
+  const handleCycleDock = useCallback(() => {
+    setDock(prev => {
+      const next = nextToolbarDock(prev);
+      writeToolbarDock(next);
+      return next;
+    });
+    onSetOpenMenu(null);
+    setShowPageJump(false);
+  }, [onSetOpenMenu]);
   const isCompactLayout = availableWidth < 540;
-  const { handleFocus, handleKeyDown } = useRovingToolbar(barRef, [isCompactLayout, isPdfStudyMode, isNotebookMode, tool, railHidden]);
+  const { handleFocus, handleKeyDown } = useRovingToolbar(barRef, [isCompactLayout, isPdfStudyMode, isNotebookMode, tool, railHidden, effectiveDock]);
 
   useEffect(() => {
     const host = barRef.current?.parentElement;
@@ -384,7 +435,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   const isShapeTool = SHAPE_TOOLS.includes(tool);
   const isWriteMode = isNotebookMode && tool === 'write';
   const isPhone = availableWidth < 540;
-  const showDesktopTitle = availableWidth >= 980 && !isNotebookMode && !isPdfStudyMode && typeof onChangeTitle === 'function';
+  const showDesktopTitle = !isVerticalDock && availableWidth >= 980 && !isNotebookMode && !isPdfStudyMode && typeof onChangeTitle === 'function';
   const showInlineSizeDots = !isWriteMode && availableWidth >= 1120 && (tool === 'pen' || tool === 'highlighter' || isShapeTool);
   const showInsertButton = !isPhone;
   const slots = presetSlots && presetSlots.length > 0 ? presetSlots.slice(0, MAX_PRESET_SLOTS) : DEFAULT_PRESET_SLOTS;
@@ -449,19 +500,26 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     const menuWidth = menuEl?.offsetWidth || (openMenu === 'pen' ? 320 : openMenu === 'eraser' ? 248 : 228);
     const menuHeight = menuEl?.offsetHeight || 240;
 
-    const alignRight = openMenu === 'insert' || openMenu === 'more';
-    const rawLeft = alignRight ? rect.right - menuWidth : rect.left;
+    let rawLeft: number;
+    let top: number;
+    if (isVerticalDock) {
+      rawLeft = effectiveDock === 'left' ? rect.right + 8 : rect.left - menuWidth - 8;
+      const centeredTop = rect.top + rect.height / 2 - menuHeight / 2;
+      top = oy + Math.max(8, Math.min(centeredTop - oy, vh - menuHeight - 8));
+    } else {
+      const alignRight = openMenu === 'insert' || openMenu === 'more';
+      rawLeft = alignRight ? rect.right - menuWidth : rect.left;
+      top = rect.bottom + 6;
+      if (top + menuHeight > oy + vh - 12 && rect.top - 6 - menuHeight >= oy + 12) {
+        top = rect.top - 6 - menuHeight;
+      } else {
+        top = oy + Math.max(8, Math.min(top - oy, vh - menuHeight - 8));
+      }
+    }
     const left = ox + Math.max(8, Math.min(rawLeft - ox, vw - menuWidth - 8));
 
-    let top = rect.bottom + 6;
-    if (top + menuHeight > oy + vh - 12 && rect.top - 6 - menuHeight >= oy + 12) {
-      top = rect.top - 6 - menuHeight;
-    } else {
-      top = oy + Math.max(8, Math.min(top - oy, vh - menuHeight - 8));
-    }
-
     setMenuPosition({ left, top });
-  }, [openMenu, penKind]);
+  }, [openMenu, penKind, isVerticalDock, effectiveDock]);
 
   useLayoutEffect(() => {
     if (!openMenu) return;
@@ -518,16 +576,24 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     const popWidth = popEl?.offsetWidth || 276;
     const popHeight = popEl?.offsetHeight || 196;
 
-    const centeredLeft = rect.left + rect.width / 2 - popWidth / 2;
-    const left = ox + Math.max(8, Math.min(centeredLeft - ox, vw - popWidth - 8));
-    let top = rect.bottom + 8;
-    if (top + popHeight > oy + vh - 12 && rect.top - 8 - popHeight >= oy + 12) {
-      top = rect.top - 8 - popHeight;
+    let rawLeft: number;
+    let top: number;
+    if (isVerticalDock) {
+      rawLeft = effectiveDock === 'left' ? rect.right + 8 : rect.left - popWidth - 8;
+      const centeredTop = rect.top + rect.height / 2 - popHeight / 2;
+      top = oy + Math.max(8, Math.min(centeredTop - oy, vh - popHeight - 8));
     } else {
-      top = oy + Math.max(8, Math.min(top - oy, vh - popHeight - 8));
+      rawLeft = rect.left + rect.width / 2 - popWidth / 2;
+      top = rect.bottom + 8;
+      if (top + popHeight > oy + vh - 12 && rect.top - 8 - popHeight >= oy + 12) {
+        top = rect.top - 8 - popHeight;
+      } else {
+        top = oy + Math.max(8, Math.min(top - oy, vh - popHeight - 8));
+      }
     }
+    const left = ox + Math.max(8, Math.min(rawLeft - ox, vw - popWidth - 8));
     setPageJumpPos({ left, top });
-  }, [showPageJump]);
+  }, [showPageJump, isVerticalDock, effectiveDock]);
 
   useLayoutEffect(() => {
     if (!showPageJump) return;
@@ -664,8 +730,10 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       ) : (
         <div
           ref={barRef}
-          className={`ivory-canvas-rail${openMenu ? ' has-open-menu' : ''}${isNotebookMode || isPdfStudyMode ? ' is-embedded' : ''}`}
+          className={`ivory-canvas-rail${openMenu ? ' has-open-menu' : ''}${isNotebookMode || isPdfStudyMode ? ' is-embedded' : ''}${effectiveDock === 'left' ? ' is-dock-left is-dock-vertical' : effectiveDock === 'right' ? ' is-dock-right is-dock-vertical' : ''}`}
+          data-dock={effectiveDock}
           role="toolbar"
+          aria-orientation={isVerticalDock ? 'vertical' : 'horizontal'}
           {...({ focusgroup: 'toolbar wrap' } as Record<string, string>)}
           aria-label="Tuval araç çubuğu"
           onFocus={handleFocus}
@@ -961,7 +1029,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                   )}
                 </div>
 
-                <span className="ivory-rail-sep" role="separator" aria-orientation="vertical" />
+                <span className="ivory-rail-sep" role="separator" aria-orientation={isVerticalDock ? 'horizontal' : 'vertical'} />
 
                 {/* Circular Color Preset Wells */}
                 <div className="ivory-ink-wells" role="group" aria-label="Mürekkep renkleri">
@@ -1137,6 +1205,25 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 title="Sayfalar"
               >
                 <BookOpen className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+
+            {canDockVertically && (
+              <button
+                type="button"
+                data-bar-btn
+                className="ivory-rail-action ivory-dock-toggle-btn"
+                onClick={handleCycleDock}
+                aria-label={dockToggleLabel}
+                title={dockToggleLabel}
+              >
+                {effectiveDock === 'top' ? (
+                  <PanelLeft className="w-4 h-4" aria-hidden="true" />
+                ) : effectiveDock === 'left' ? (
+                  <PanelRight className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <PanelTop className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
             )}
 

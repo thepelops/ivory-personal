@@ -23,12 +23,17 @@ export function verticalStripRanges(segments = PAPER_SEGMENTS): Array<[number, n
     }
     return stops.slice(0, -1).map((a, i) => [a, stops[i + 1]]);
 }
-const smooth = (p: number) => p * p * p * (p * (p * 6 - 15) + 10);
+const easeInOutCubic = (p: number) =>
+    p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
 export function turnPose(turn: TurnGeometry, progress: number) {
     const p = Math.max(0, Math.min(1, progress));
-    const travel = smooth(p);
-    const returning = turn.axis === 'vertical' && turn.direction === 'previous';
-    return { progress: p, angle: Math.PI * (returning ? 1 - travel : travel), curl: Math.sin(Math.PI * p) ** 2 * .055, lift: Math.sin(Math.PI * travel) };
+    const travel = easeInOutCubic(p);
+    const vertical = turn.axis === 'vertical';
+    const returning = vertical && turn.direction === 'previous';
+    const curlPeak = vertical ? 0.068 : 0.055;
+    // Asymmetric bell synced to travel so curl builds smoothly as the sheet threads through the Wire-O loops.
+    const curl = Math.sin(Math.PI * travel) ** 2 * curlPeak;
+    return { progress: p, angle: Math.PI * (returning ? 1 - travel : travel), curl, lift: Math.sin(Math.PI * travel) };
 }
 export function paperPoint(turn: TurnGeometry, progress: number, u: number, v: number): PaperPoint {
     const { angle, curl } = turnPose(turn, progress);
@@ -38,7 +43,8 @@ export function paperPoint(turn: TurnGeometry, progress: number, u: number, v: n
     const distance = s * length - hinge;
     // The bound edge stays fixed. The middle of the paper bows, then settles flat.
     const free = Math.max(0, (s * length - Math.max(0, hinge)) / (length - Math.max(0, hinge)));
-    const bow = Math.sin(Math.PI * free) * curl * length;
+    const bowProfile = vertical ? Math.sin(Math.PI * Math.pow(free, 0.88)) : Math.sin(Math.PI * free);
+    const bow = bowProfile * curl * length;
     const along = hinge + distance * Math.cos(angle) - bow * Math.sin(angle);
     const z = distance * Math.sin(angle) + bow * Math.cos(angle);
     if (vertical)

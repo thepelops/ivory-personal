@@ -46,7 +46,8 @@ export const NotebookBinding = memo(function NotebookBinding({ color, paperColor
           <stop offset="1" stopColor="#0a0705" stopOpacity={bevel.floor[2]} />
         </linearGradient>
         <radialGradient id={`${id}-rear-occlusion`}>
-          <stop stopColor="#050403" stopOpacity=".7" />
+          <stop stopColor="#050403" stopOpacity=".78" />
+          <stop offset=".6" stopColor="#050403" stopOpacity=".36" />
           <stop offset="1" stopColor="#050403" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}-rear-steel`} x1="0" y1="0" x2="1" y2="0">
@@ -113,13 +114,13 @@ export const NotebookBinding = memo(function NotebookBinding({ color, paperColor
           <stop offset="1" stopColor="#000" stopOpacity=".66" />
         </linearGradient>
         <radialGradient id={`${id}-collar`}>
-          <stop stopColor="#050403" stopOpacity=".72" />
-          <stop offset=".55" stopColor="#050403" stopOpacity=".38" />
+          <stop stopColor="#050403" stopOpacity=".78" />
+          <stop offset=".52" stopColor="#050403" stopOpacity=".44" />
           <stop offset="1" stopColor="#050403" stopOpacity="0" />
         </radialGradient>
       </defs>
       {BINDING_CENTERS.map((cx, index) => <g key={index} data-binding-ring={index} style={{ transformOrigin: wireOrigin(cx) }}>
-        {WIRE_OFFSETS.map(offset => <path key={`s-${offset}`} d={frontWire(cx + offset)} transform="translate(1.5, 2.8)" {...round} stroke="#140f0a" strokeOpacity="0.32" strokeWidth="4.1" />)}
+        {WIRE_OFFSETS.map(offset => <path key={`s-${offset}`} d={frontWire(cx + offset)} transform="translate(1.5, 3.0)" {...round} stroke="#140f0a" strokeOpacity="0.36" strokeWidth="4.3" />)}
         {WIRE_OFFSETS.map(offset => <path key={`o-${offset}`} d={frontWire(cx + offset)} {...round} stroke="#1f2528" strokeWidth="3.9" />)}
         {WIRE_OFFSETS.map(offset => {
           const x = cx + offset, d = frontWire(x);
