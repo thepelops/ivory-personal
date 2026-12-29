@@ -133,23 +133,24 @@
 
 .cnb-book-board {
   position: relative;
-  padding: 6px 6px 8px;
-  border-radius: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
   background: var(--cnb-cover);
   box-shadow:
-    0 12px 26px rgb(0 0 0 / 22%),
-    inset 0 1px 0 rgb(255 255 255 / 14%);
+    0 8px 18px rgb(0 0 0 / 16%),
+    0 2px 5px rgb(0 0 0 / 12%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
 }
 
 .cnb-book-pages {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 4px minmax(0, 1fr);
   height: 158px;
-  border-radius: 3px;
+  border-radius: 2px;
   overflow: hidden;
   background: var(--cnb-paper);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 18%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
 }
 
 .cnb-book-page {
@@ -163,28 +164,51 @@
 .cnb-book-page.is-left {
   background: linear-gradient(
     to right,
-    var(--cnb-paper) 78%,
-    color-mix(in srgb, var(--cnb-paper) 88%, #000 12%) 100%
+    var(--cnb-paper) 88%,
+    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
   );
 }
 
 .cnb-book-page.is-right {
   background: linear-gradient(
     to left,
-    var(--cnb-paper) 78%,
-    color-mix(in srgb, var(--cnb-paper) 88%, #000 12%) 100%
+    var(--cnb-paper) 88%,
+    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
   );
 }
 
 .cnb-book-gutter {
   position: relative;
-  background: linear-gradient(
-    to right,
-    rgb(0 0 0 / 22%),
-    rgb(0 0 0 / 42%) 50%,
-    rgb(0 0 0 / 18%)
-  );
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 3px,
+      color-mix(in srgb, var(--cnb-paper) 64%, #3a2d20 36%) 3px 6.5px,
+      transparent 6.5px 9px
+    ),
+    linear-gradient(
+      to right,
+      rgb(44 34 24 / 10%),
+      rgb(44 34 24 / 20%) 50%,
+      rgb(44 34 24 / 10%)
+    );
   z-index: 2;
+}
+
+.cnb-book-preview.is-dark-paper .cnb-book-gutter {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 3px,
+      rgb(220 224 230 / 28%) 3px 6.5px,
+      transparent 6.5px 9px
+    ),
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / 22%),
+      rgb(0 0 0 / 38%) 50%,
+      rgb(0 0 0 / 22%)
+    );
 }
 
 .cnb-book-page-head {
@@ -221,18 +245,6 @@
 
 .cnb-book-page.is-right .cnb-book-page-num {
   right: 7px;
-}
-
-.cnb-book-ribbon {
-  position: absolute;
-  bottom: -9px;
-  left: 50%;
-  width: 9px;
-  height: 18px;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--cnb-cover) 75%, #b33a3a 25%);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 26%);
 }
 
 /* Shared Preview Typography */

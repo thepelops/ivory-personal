@@ -3,7 +3,7 @@ import { moveElement } from '../Canvas/canvasScene';
 
 export const PAGE_WIDTH = 595;
 export const PAGE_HEIGHT = 842;
-export const PAGE_GUTTER = 20;
+export const PAGE_GUTTER = 4;
 export const PAGE_OFFSET = PAGE_WIDTH + PAGE_GUTTER;
 export type PagePatch = {
   pageNumber: number;

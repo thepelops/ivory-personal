@@ -127,9 +127,9 @@ export function computeNotebookPageMetrics(
     const baselineInBox = (lineHeight + ascent - descent) / 2;
     const blankLayout =
       side === 'left'
-        ? { left: 36, width: 501 }
+        ? { left: 36, width: 527 }
         : side === 'right'
-          ? { left: 58, width: 501 }
+          ? { left: 32, width: 527 }
           : { left: 44, width: 507 };
     return {
       paper,
@@ -163,12 +163,12 @@ export function computeNotebookPageMetrics(
         ? { left: 40, width: 524, clearance: 3.5, indent: 28 }
         : { left: 36, width: 535, clearance: 2.5, indent: 28 };
 
-  // Quiet editorial inner gutter safe zone on double-page hardcover spreads (inner 58px, outer 36px).
+  // Lay-flat Smyth-sewn inner margin on double-page spreads (outer 36px, inner 32px).
   const layout =
     side === 'left'
-      ? { ...baseLayout, left: 36, width: 501 }
+      ? { ...baseLayout, left: 36, width: 527 }
       : side === 'right'
-        ? { ...baseLayout, left: 58, width: 501 }
+        ? { ...baseLayout, left: 32, width: 527 }
         : baseLayout;
 
   const { ascent, descent } = measureFontVerticalMetrics(fontFamily, effectiveFontSize);

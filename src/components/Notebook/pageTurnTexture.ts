@@ -1,6 +1,6 @@
 import { PAGE_HEIGHT, PAGE_WIDTH } from './notebookModel';
 
-export const PAGE_TURN_DURATION = 780;
+export const PAGE_TURN_DURATION = 620;
 export const VERTICAL_PAGE_TURN_DURATION = 860;
 export const PAGE_TURN_MAX_WIDTH = 1280;
 export const PAGE_TURN_MAX_TEXTURES = 3;

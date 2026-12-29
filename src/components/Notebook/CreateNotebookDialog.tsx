@@ -230,7 +230,6 @@ export function CreateNotebookDialog({
                       <span className="cnb-book-page-num">2</span>
                     </div>
                   </div>
-                  <span className="cnb-book-ribbon" />
                 </div>
               </div>
             )}
@@ -238,7 +237,7 @@ export function CreateNotebookDialog({
 
           <div className="cnb-preview-meta">
             <span className="cnb-preview-caption">
-              {layout === 'single' ? 'Tek sayfa · Spiral' : 'Çift sayfa · Ciltli'}
+              {layout === 'single' ? 'Tek sayfa · Spiral' : 'Çift sayfa · İplik dikişli'}
             </span>
             <span className="cnb-preview-subcaption">
               {paperName} · {activePaperPreset.name}
@@ -290,7 +289,7 @@ export function CreateNotebookDialog({
                   </span>
                   <span className="cnb-choice-copy">
                     <strong>Çift Sayfa</strong>
-                    <small>Açık ciltli kitap görünümü</small>
+                    <small>Düz açılan iplik dikişli defter</small>
                   </span>
                 </button>
               </div>

@@ -23,7 +23,7 @@ test('notebook architecture constants, z-index layers, and animation policy rema
   const model = readFileSync('src/components/Notebook/notebookModel.ts', 'utf8');
   assert.match(model, /PAGE_WIDTH\s*=\s*595/);
   assert.match(model, /PAGE_HEIGHT\s*=\s*842/);
-  assert.match(model, /PAGE_GUTTER\s*=\s*20/);
+  assert.match(model, /PAGE_GUTTER\s*=\s*4/);
   assert.match(model, /PAGE_OFFSET\s*=\s*PAGE_WIDTH\s*\+\s*PAGE_GUTTER/);
 
   const spiral = readFileSync('src/components/Notebook/spiralGeometry.ts', 'utf8');

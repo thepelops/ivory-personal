@@ -293,16 +293,16 @@ void main() {
       }
     } else {
       // Horizontal cast shadow anchored at the spine gutter extending to the curled free edge.
-      float tail = uPageSize.x * 0.18 * uLift;
+      float tail = uPageSize.x * 0.14 * uLift;
       if (uDirNext == 1) {
         float reach = max(uPageSize.x * 0.12, uTurnEdge + tail);
         float t = clamp(vPos.x / reach, 0.0, 1.0);
-        shadowAmt = pow(1.0 - t, 1.7) * uLift * (uDarkPaper == 1 ? 0.38 : 0.24);
+        shadowAmt = pow(1.0 - t, 2.0) * uLift * (uDarkPaper == 1 ? 0.28 : 0.15);
       } else {
         float startX = min(uPageSize.x * 0.88, uTurnEdge - tail);
         float span = max(12.0, uPageSize.x - startX);
         float t = clamp((uPageSize.x - vPos.x) / span, 0.0, 1.0);
-        shadowAmt = pow(1.0 - t, 1.7) * uLift * (uDarkPaper == 1 ? 0.38 : 0.24);
+        shadowAmt = pow(1.0 - t, 2.0) * uLift * (uDarkPaper == 1 ? 0.28 : 0.15);
       }
     }
 
@@ -368,11 +368,17 @@ void main() {
 
   float ndl1 = max(dot(N, L1), 0.0);
   float ndl2 = max(dot(N, L2), 0.0);
-  float diffuse = 0.72 + 0.28 * ndl1 + 0.10 * ndl2;
+  float diffuse = uAxis == 1
+    ? (0.72 + 0.28 * ndl1 + 0.10 * ndl2)
+    : (0.78 + 0.22 * ndl1 + 0.08 * ndl2);
 
   // Soft hinge/spine ambient occlusion so the fold feels physically anchored.
   float sNorm = uAxis == 1 ? vUv.y : vUv.x;
-  float hingeAo = 1.0 - (1.0 - smoothstep(0.0, 0.14, sNorm)) * (uDarkPaper == 1 ? 0.24 : 0.13) * uLift;
+  float hingeSpan = uAxis == 1 ? 0.14 : 0.09;
+  float hingeStrength = uAxis == 1
+    ? (uDarkPaper == 1 ? 0.24 : 0.13)
+    : (uDarkPaper == 1 ? 0.16 : 0.085);
+  float hingeAo = 1.0 - (1.0 - smoothstep(0.0, hingeSpan, sNorm)) * hingeStrength * uLift;
 
   // Subtle hole-collar occlusion around Wire-O slots on the moving vertical sheet.
   float slotAo = 1.0;
@@ -389,12 +395,17 @@ void main() {
     slotAo = 1.0 - pool * uLift * (uDarkPaper == 1 ? 0.28 : 0.14);
   }
 
-  float light = mix(1.0, clamp(diffuse * hingeAo * slotAo, 0.62, 1.12), uLift * 0.92 + 0.08);
+  float lightMin = uAxis == 1 ? 0.62 : 0.72;
+  float lightMax = uAxis == 1 ? 1.12 : 1.08;
+  float light = mix(1.0, clamp(diffuse * hingeAo * slotAo, lightMin, lightMax), uLift * 0.92 + 0.08);
   vec3 litRgb = baseRgb * light;
 
   // Delicate matte paper specular crest moving along the cylindrical curve.
   float specPow = uDarkPaper == 1 ? 14.0 : 18.0;
-  float spec = pow(max(dot(N, H), 0.0), specPow) * uLift * (uDarkPaper == 1 ? 0.075 : 0.095);
+  float specStrength = uAxis == 1
+    ? (uDarkPaper == 1 ? 0.075 : 0.095)
+    : (uDarkPaper == 1 ? 0.055 : 0.075);
+  float spec = pow(max(dot(N, H), 0.0), specPow) * uLift * specStrength;
   vec3 sheenColor = uDarkPaper == 1 ? vec3(0.92, 0.94, 0.98) : vec3(1.0, 0.99, 0.96);
   litRgb += sheenColor * spec;
 
@@ -403,7 +414,10 @@ void main() {
   litRgb = mix(litRgb, sheenColor, rim);
 
   // Faint shadow tint near grazing silhouette back-angle so the paper never reads flat.
-  float edgeDark = (1.0 - abs(dot(N, V))) * uLift * (uDarkPaper == 1 ? 0.18 : 0.09);
+  float edgeDarkStrength = uAxis == 1
+    ? (uDarkPaper == 1 ? 0.18 : 0.09)
+    : (uDarkPaper == 1 ? 0.12 : 0.06);
+  float edgeDark = (1.0 - abs(dot(N, V))) * uLift * edgeDarkStrength;
   vec3 shadeTint = uDarkPaper == 1 ? vec3(0.0, 0.0, 0.0) : vec3(0.18, 0.13, 0.08);
   litRgb = mix(litRgb, shadeTint, edgeDark);
 

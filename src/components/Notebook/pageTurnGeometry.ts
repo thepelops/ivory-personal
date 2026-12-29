@@ -104,7 +104,7 @@ export function turnPose(turn: TurnGeometry, progress: number): PaperPose {
   const travel = easePaperTurn(p);
   const vertical = turn.axis === 'vertical';
   const returning = vertical && turn.direction === 'previous';
-  const curlPeak = vertical ? 0.34 : 0.30;
+  const curlPeak = vertical ? 0.34 : 0.22;
   const lift = Math.sin(Math.PI * travel);
   const curl = lift * lift * curlPeak;
   const angle = Math.PI * (returning ? 1 - travel : travel);
@@ -136,9 +136,10 @@ function stripAngle(
   // Conical twist: bottom corner lags slightly on horizontal, right/outer corners lightly flex on vertical.
   const twistFactor = vertical
     ? (tNorm - 0.5) * 0.12
-    : (tNorm - 0.30) * 0.18;
+    : (tNorm - 0.32) * 0.13;
   const sCurve = Math.pow(sNorm, 1.35) * 0.72 + sNorm * 0.28;
-  const rawLag = lift * (0.34 * sCurve + Math.max(-0.08, twistFactor) * Math.pow(sNorm, 1.15));
+  const lagCoeff = vertical ? 0.34 : 0.25;
+  const rawLag = lift * (lagCoeff * sCurve + Math.max(-0.08, twistFactor) * Math.pow(sNorm, 1.15));
   // Multiply by smooth ramp near endpoints so dead-flat endpoints meet exact z=0.
   const rampNearZero = 1 - Math.exp(-baseAngle * 4.2);
   const rampNearPi = 1 - Math.exp(-(Math.PI - baseAngle) * 4.2);
@@ -215,7 +216,7 @@ function sampleStripProfile(
     hingeIdx = 1; // stops[1] === BINDING_Y / PAGE_HEIGHT
   }
 
-  const bowBell = Math.sin(Math.PI * Math.min(1, lift)) * (vertical ? 0.032 : 0.022) * length;
+  const bowBell = Math.sin(Math.PI * Math.min(1, lift)) * (vertical ? 0.032 : 0.014) * length;
   const freeSpan = Math.max(1, length - Math.max(0, hinge));
 
   if (vertical) {
