@@ -1572,7 +1572,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       pdfRuntimeRef.current?.notifyInkInteraction();
       const cachedRect = containerRectRef.current;
       const downRect = cachedRect.width > 0 && cachedRect.height > 0 ? cachedRect : containerRef.current!.getBoundingClientRect();
-      const firstSample = pointerSample(event.nativeEvent, downRect, viewportRef.current);
+      const rawFirstSample = pointerSample(event.nativeEvent, downRect, viewportRef.current);
+      const firstSample = isDoubleNotebookSpread ? { ...rawFirstSample, ...spreadToFlatPoint(rawFirstSample.x, rawFirstSample.y) } : rawFirstSample;
       if (event.pointerType === 'pen') {
         const rawP = event.pressure;
         const isConstantFallback = rawP === 0 || Math.abs(rawP - 0.5) < 0.005;
@@ -1645,7 +1646,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       applyViewportTransform({ x: (a.x + b.x) / 2 - rect.left - g.pinch.world.x * z, y: (a.y + b.y) / 2 - rect.top - g.pinch.world.y * z }, z); g.moved = true; return;
     }
     if (event.pointerId !== g.pointerId) return;
-    const pointerPoint = screenPoint({ x: event.clientX, y: event.clientY }, rect, viewportRef.current);
+    const rawPointerPoint = screenPoint({ x: event.clientX, y: event.clientY }, rect, viewportRef.current);
+    const pointerPoint = isDoubleNotebookSpread ? spreadToFlatPoint(rawPointerPoint.x, rawPointerPoint.y) : rawPointerPoint;
     const drawingParent = g.draft?.parentId ? g.parent : undefined;
     const parentLayout = g.parentLayout;
     const p = drawingParent && parentLayout ? { x: Math.max(drawingParent.x + 4, Math.min(drawingParent.x + parentLayout.width - 4, pointerPoint.x)), y: Math.max(drawingParent.y + 4, Math.min(drawingParent.y + parentLayout.height - 4, pointerPoint.y)) } : pointerPoint;
@@ -1704,7 +1706,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       pdfRuntimeRef.current?.notifyInkInteraction();
       const points = g.draft!.points!, r = rect;
       for (const sample of pointerSamples(event)) {
-        const sampledPoint = pointerSample(sample, r, viewportRef.current);
+        const rawSampledPoint = pointerSample(sample, r, viewportRef.current);
+        const sampledPoint = isDoubleNotebookSpread ? { ...rawSampledPoint, ...spreadToFlatPoint(rawSampledPoint.x, rawSampledPoint.y) } : rawSampledPoint;
         if (g.stylus && sample.pointerType === 'pen') {
           const rawP = sample.pressure;
           if (!g.stylus.hasRealPressure && rawP > 0 && Math.abs(rawP - g.stylus.firstRawPressure) > 0.015) {
@@ -1753,7 +1756,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
           const maxJump = 80 / Math.max(0.25, viewportRef.current.zoom);
           const preview: StrokePoint[] = [];
           for (const pred of predictedEvents.slice(0, 4)) {
-            const rawPred = pointerSample(pred, r, viewportRef.current);
+            const rawPredSample = pointerSample(pred, r, viewportRef.current);
+            const rawPred = isDoubleNotebookSpread ? { ...rawPredSample, ...spreadToFlatPoint(rawPredSample.x, rawPredSample.y) } : rawPredSample;
             const clampedPred = drawingParent && parentLayout
               ? { ...rawPred, x: Math.max(drawingParent.x + 4, Math.min(drawingParent.x + parentLayout.width - 4, rawPred.x)), y: Math.max(drawingParent.y + 4, Math.min(drawingParent.y + parentLayout.height - 4, rawPred.y)) }
               : rawPred;
@@ -2144,7 +2148,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       const ctx = output.getContext('2d'); if (!ctx) return; ctx.fillStyle = background; ctx.fillRect(0, 0, output.width, output.height);
       const notebookPages = note.kind === 'notebook' ? (note.notebookVisiblePageCount === 1 ? [{ x: 0, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }] : [{ x: 0, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }, { x: NOTEBOOK_PAGE_WIDTH + NOTEBOOK_PAGE_GUTTER, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }]) : undefined;
       const nbText = getNotebookTextSnapshot();
-      const options = { viewport: v, width, height, dpr, textColor, images, paperTexture, background, gridColor, gridOpacity: canvasGridOpacity, paper: note.kind === 'notebook' ? 'blank' as const : note.canvasPaper || 'dots', notebookPages, notebookRegions, notebookCoverColor: note.kind === 'notebook' ? note.notebookCoverColor : undefined, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, pdfPages, ...(nbText || {}) };
+      const options = { viewport: v, width, height, dpr, textColor, images, paperTexture, background, gridColor, gridOpacity: canvasGridOpacity, paper: note.kind === 'notebook' ? 'blank' as const : note.canvasPaper || 'dots', notebookSpreadCurve: isDoubleNotebookSpread, notebookRenderZoom: note.kind === 'notebook' ? v.zoom : undefined, notebookPages, notebookRegions, notebookCoverColor: note.kind === 'notebook' ? note.notebookCoverColor : undefined, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, pdfPages, ...(nbText || {}) };
       renderScene(ctx, [], { ...options, layer: 'background' });
       const foreground = document.createElement('canvas'); foreground.width = output.width; foreground.height = output.height;
       const foregroundContext = foreground.getContext('2d'); if (!foregroundContext) return;

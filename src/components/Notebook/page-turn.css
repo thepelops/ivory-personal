@@ -1,0 +1,20 @@
+/* Isolated styles for WebGL2 single-page Wire-O spiral page turns.
+   Loaded directly by PageTurn.tsx to avoid touching notebook.css. */
+
+/* Hide stationary DOM SVG binding layers while WebGL2 renders the live 3D Z-buffer Wire-O rings.
+   !important overrides InfiniteCanvas's inline visibility: visible so zero double-wire ever appears. */
+.notebook-open-book[data-webgl-spiral-active="true"] .notebook-binding {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* Remove legacy 2D inset clip-path so perspective-lifted corners and 180° fold never hard-clip. */
+.notebook-turn-scene.turn-vertical[data-turn-engine="webgl2-paper-mesh"] {
+  clip-path: none !important;
+  overflow: visible !important;
+  z-index: 36;
+}
+
+.notebook-turn-scene.turn-vertical[data-turn-engine="webgl2-paper-mesh"] .notebook-turn-paper {
+  overflow: visible;
+}

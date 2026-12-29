@@ -149,6 +149,23 @@ function stripAngle(
 }
 
 /**
+ * Shared Wire-O loop geometry in page-local coordinates (matching NotebookBinding.tsx:
+ * hole at y = +14, crown at y = -22, twin strands at ±2.7px).
+ * `radiusZ = 16.5 * scaleY` stays strictly larger than the top paper lip (`14 * scaleY`),
+ * so as the hole slides around the front wire arc the top lip remains at `z >= 2.5 * scaleY * sin(θ) >= 0`
+ * and never sinks into the underlying page/cover or intersects the wire loop.
+ */
+function spiralRingMetrics(pageHeight: number, bindingY = DEFAULT_BINDING_Y) {
+  const scaleY = pageHeight / DEFAULT_PAGE_HEIGHT;
+  const holeY = bindingY * scaleY;
+  const crownY = -22 * scaleY;
+  const centerY = (holeY + crownY) * 0.5;
+  const radiusY = (holeY - crownY) * 0.5;
+  const radiusZ = 16.5 * scaleY;
+  return { scaleY, holeY, crownY, centerY, radiusY, radiusZ };
+}
+
+/**
  * Builds an inextensible arc-length integrated row of (along, z) points for a fixed cross-axis `t`.
  * Preserves physical paper length while yielding realistic cylindrical/conical curvature.
  */
@@ -168,9 +185,22 @@ function sampleStripProfile(
   const lift = pose.lift;
 
   // For flat endpoints, emit exact planar coordinates so live-canvas handoff is sub-pixel exact.
+  // In vertical mode, keep the hole anchored on the Wire-O ring arc (y = +14 at θ=0, y = -22 at θ=π)
+  // so there is zero jump at the 180° endpoint.
   if (pose.progress <= 0 || pose.progress >= 1 || lift < 1e-5) {
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
+    if (vertical) {
+      const { centerY, radiusY, radiusZ } = spiralRingMetrics(length);
+      const hingeAlong = centerY + radiusY * cosA;
+      const hingeZ = radiusZ * sinA;
+      for (let i = 0; i < stops.length; i++) {
+        const dist = stops[i] * length - hinge;
+        outAlong[i] = hingeAlong + dist * cosA;
+        outZ[i] = hingeZ + dist * sinA;
+      }
+      return;
+    }
     for (let i = 0; i < stops.length; i++) {
       const dist = stops[i] * length - hinge;
       outAlong[i] = hinge + dist * cosA;
@@ -185,20 +215,32 @@ function sampleStripProfile(
     hingeIdx = 1; // stops[1] === BINDING_Y / PAGE_HEIGHT
   }
 
-  // Pin the hinge strictly at z = 0 (gl.LEQUAL handles contact cleanly with zero drift).
-  const hingeZ = 0;
   const bowBell = Math.sin(Math.PI * Math.min(1, lift)) * (vertical ? 0.032 : 0.022) * length;
   const freeSpan = Math.max(1, length - Math.max(0, hinge));
 
   if (vertical) {
+    // Physical Wire-O ring orbit: as θ goes 0 -> π, the punched hole slides smoothly along
+    // the front wire arc from (y = +14, z = 0) through (y = -4, z = +16.5) to (y = -22, z = 0).
+    const { centerY, radiusY, radiusZ } = spiralRingMetrics(length);
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
+    const hingeAlong = centerY + radiusY * cosA;
+    const hingeZ = radiusZ * sinA;
+
     // Anchor at the Wire-O hole axis (stops[1]).
-    outAlong[hingeIdx] = hinge;
+    outAlong[hingeIdx] = hingeAlong;
     outZ[hingeIdx] = hingeZ;
 
-    // Top margin lip (stops[0] = 0 -> above hole, inside the Wire-O loop).
+    // Top margin lip (stops[0] = 0 -> inside the Wire-O loop, length = 14 * scaleY < radiusZ).
+    // Remains strictly >= 0 in Z across all frames — never dips below the stationary sheet or cuts the wire.
     const lipLen = hinge - stops[0] * length;
-    outAlong[0] = hinge - lipLen * Math.cos(baseAngle);
-    outZ[0] = hingeZ - lipLen * Math.sin(baseAngle);
+    outAlong[0] = hingeAlong - lipLen * cosA;
+    outZ[0] = Math.max(0, hingeZ - lipLen * sinA);
+
+    // Gentle perspective recession behind the back cover once the leaf passes ~122° (travel > 0.68).
+    const foldRatio = Math.max(0, (baseAngle - Math.PI * 0.68) / (Math.PI * 0.32));
+    const recedeSlope = foldRatio * foldRatio * 0.24;
+    const keepAboveStationary = baseAngle <= Math.PI * 0.68;
 
     // Main body extending outward from the hole axis.
     for (let i = hingeIdx + 1; i < stops.length; i++) {
@@ -210,9 +252,12 @@ function sampleStripProfile(
       // Gentle secondary belly arch added perpendicularly to tangent.
       const normalOff = Math.sin(Math.PI * Math.pow(Math.max(0, Math.min(1, sMid)), 0.85)) * bowBell * 0.12;
       outAlong[i] = outAlong[i - 1] + dL * Math.cos(theta);
-      outZ[i] = Math.max(-1.5, outZ[i - 1] + dL * Math.sin(theta) + normalOff * (s1 - s0));
+      const nextZ = outZ[i - 1] + dL * (Math.sin(theta) - recedeSlope) + normalOff * (s1 - s0);
+      outZ[i] = keepAboveStationary ? Math.max(0.05, nextZ) : nextZ;
     }
   } else {
+    // Pin horizontal spine strictly at z = 0 (gl.LEQUAL handles contact cleanly with zero drift).
+    const hingeZ = 0;
     // Horizontal: hinge sits at -gutter/2 (outside u = 0), so step cleanly from hinge to u = 0 first.
     const spineOffset = -hinge; // = gutter / 2
     let curAlong = hinge + spineOffset * Math.cos(baseAngle);
@@ -464,8 +509,8 @@ export function buildSpiralMesh(
 ): SpiralMeshData {
   const scaleX = pageWidth / binding.pageWidth;
   const scaleY = pageHeight / binding.pageHeight;
-  const ringSegments = 20;
-  const tubeSides = 8;
+  const ringSegments = 28;
+  const tubeSides = 12;
   const loopCount = binding.centers.length * WIRE_OFFSETS.length;
 
   const vertsPerLoop = (ringSegments + 1) * (tubeSides + 1);
@@ -473,12 +518,10 @@ export function buildSpiralMesh(
   const vertices = new Float32Array(loopCount * vertsPerLoop * SPIRAL_VERTEX_STRIDE);
   const indices = new Uint16Array(loopCount * trisPerLoop * 3);
 
-  const holeY = binding.bindingY * scaleY;
-  const crownY = -22 * scaleY;
-  const centerY = (holeY + crownY) * 0.5;
-  const radiusY = (holeY - crownY) * 0.5;
-  // Slightly shallower Z radius keeps the wire hugging the top paper margin crisply.
-  const radiusZ = Math.min(18, Math.max(12, binding.holeRx * 2.15)) * scaleY;
+  // Share the exact Wire-O ring circle metrics with sampleStripProfile so the front wire arc
+  // passes cleanly through the center of every punched slot across the full 0..180° turn.
+  const { centerY, radiusY, radiusZ } = spiralRingMetrics(pageHeight, binding.bindingY);
+  // Matches NotebookBinding.tsx SVG strokeWidth (~3.6-3.9px total diameter including outline).
   const tubeRadius = Math.max(1.35, 1.85 * Math.min(scaleX, scaleY));
 
   const spinePtsX = new Float32Array(ringSegments + 1);
@@ -498,10 +541,10 @@ export function buildSpiralMesh(
       // to front arc (z > 0) and back into the punched hole at (y = 14, z = 0).
       for (let s = 0; s <= ringSegments; s++) {
         const t = s / ringSegments;
-        // Angle from rear-bottom (+0.18 rad) over top (π) to front-bottom (2π - 0.12 rad).
-        const phi = 0.12 + t * (Math.PI * 2 - 0.24);
-        // Subtle twin-loop diagonal lean matching NotebookBinding.tsx SVG curves.
-        const lean = Math.sin(phi) * -3.2 * scaleX;
+        // Angle from rear-bottom (+0.08 rad) over top (π) to front-bottom (2π - 0.08 rad).
+        const phi = 0.08 + t * (Math.PI * 2 - 0.16);
+        // Twin-loop diagonal lean matching NotebookBinding.tsx while staying safely inside BINDING_HOLE_RX (7px).
+        const lean = Math.sin(phi) * -3.3 * scaleX;
         spinePtsX[s] = baseX + lean;
         spinePtsY[s] = centerY + Math.cos(phi) * radiusY;
         spinePtsZ[s] = -Math.sin(phi) * radiusZ;

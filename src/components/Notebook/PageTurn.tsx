@@ -5,6 +5,7 @@ import { BINDING_Y } from './spiralGeometry';
 import { PAGE_TURN_DURATION, VERTICAL_PAGE_TURN_DURATION, type PageTurnTexture } from './pageTurnTexture';
 import { WebGLPaperTurnRenderer, readWirePalette, sceneBounds } from './pageTurnRenderer';
 import { turnPose } from './pageTurnGeometry';
+import './page-turn.css';
 
 export interface PageTurnState {
   direction: 'next' | 'previous';
@@ -42,9 +43,10 @@ function blitCanvas(target: HTMLCanvasElement | null, source: HTMLCanvasElement 
  * Wire-O spiral rings in vertical mode) or a silent GPU CSS 3D fallback when WebGL2 is
  * unavailable or loses context.
  */
-export function PageTurn({ turn, onFinish, debug = false }: {
+export function PageTurn({ turn, onFinish, onWebGLSpiralChange, debug = false }: {
   turn: PageTurnState;
   onFinish: () => void;
+  onWebGLSpiralChange?: (active: boolean) => void;
   debug?: boolean;
 }) {
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -57,9 +59,11 @@ export function PageTurn({ turn, onFinish, debug = false }: {
   const cssBackCanvasRef = useRef<HTMLCanvasElement>(null);
   const cssStationaryCanvasRef = useRef<HTMLCanvasElement>(null);
   const onFinishRef = useRef(onFinish);
+  const onWebGLSpiralChangeRef = useRef(onWebGLSpiralChange);
   useLayoutEffect(() => {
     onFinishRef.current = onFinish;
-  }, [onFinish]);
+    onWebGLSpiralChangeRef.current = onWebGLSpiralChange;
+  }, [onFinish, onWebGLSpiralChange]);
 
   const [engine, setEngine] = useState<TurnEngine>('webgl2-paper-mesh');
   const [time, setTime] = useState(0);
@@ -74,6 +78,17 @@ export function PageTurn({ turn, onFinish, debug = false }: {
   useLayoutEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    const bookHost = scene.closest<HTMLElement>('.notebook-open-book');
+    let spiralHidden = false;
+    const syncSpiralDomVisibility = (active: boolean) => {
+      if (spiralHidden === active) return;
+      spiralHidden = active;
+      if (bookHost) {
+        if (active) bookHost.dataset.webglSpiralActive = 'true';
+        else delete bookHost.dataset.webglSpiralActive;
+      }
+      onWebGLSpiralChangeRef.current?.(active);
+    };
 
     // Respect prefers-reduced-motion cleanly during normal playback (debug still scrubs).
     const reducedMotion =
@@ -82,6 +97,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
+      syncSpiralDomVisibility(false);
       scene.dataset.turnReady = 'true';
       const raf = requestAnimationFrame(() => onFinishRef.current());
       return () => cancelAnimationFrame(raf);
@@ -174,7 +190,11 @@ export function PageTurn({ turn, onFinish, debug = false }: {
 
       if (activeEngine === 'webgl2-paper-mesh' && renderer) {
         renderer.render(p);
+        // Hide stationary DOM SVG binding ONLY once WebGL2 has painted a live 3D spiral frame,
+        // and restore it cleanly on the final settled frame (p === 1) so zero gap or double-wire occurs.
+        syncSpiralDomVisibility(turn.axis === 'vertical' && p < 0.9999);
       } else {
+        syncSpiralDomVisibility(false);
         applyCss3D(currentPose);
       }
 
@@ -195,6 +215,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
       renderer?.dispose();
       renderer = null;
       activeEngine = 'css3d-fallback';
+      syncSpiralDomVisibility(false);
       scene.dataset.turnEngine = activeEngine;
       setEngine(activeEngine);
       // Wait for React to commit fallback canvas refs, then blit & repaint.
@@ -265,6 +286,7 @@ export function PageTurn({ turn, onFinish, debug = false }: {
 
     return () => {
       disposed = true;
+      syncSpiralDomVisibility(false);
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', key);
       scene.removeEventListener('animationcancel', cancel);

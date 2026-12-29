@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Çift Sayfa Editöryal 3D Tasarım & Tek Sayfa Fiziksel Wire-O Tel Geçişi — 30 Aralık 2026
+
+- **Çift sayfa tek sürekli açık yaprak & fiziksel `N·L` oluk gölgesi:** `notebookPaperRenderer.ts` içindeki yapay `20px` köprü ve iç kenar çift dikey çizgileri (`x=595/615`) kaldırıldı; iki sayfa `traceContinuousSpread` ile tek sürekli path olarak çiziliyor. Kaba kesikli dikiş ve sert iç çerçeve kaldırılıp ince keten kapak, temiz dış yaprak yığını ve kavis arkası ince şiraze eklendi. `spreadCurve.ts` (`SPREAD_ARCH_SPAN = 200`, `SPREAD_ARCH_DEPTH = 0.036`, `spreadSurfaceZ`, `spreadNormalX`, `spreadShadeProfile`), `notebook.css` (`.notebook-spread-lighting` zero-banding `N·L` gölge + `::after` bombe tepesi ışığı, `.notebook-static-sheet` `box-shadow: none`), `notebookTypography.ts` (`58px` iç oluk payı, `rotateY(±3.2deg)`) ve `InfiniteCanvas.tsx` işaretçi ters dönüşümü güncellendi.
+- **Tek sayfa fiziksel Wire-O tel geçişi & sıfır çift tel:** `pageTurnGeometry.ts` (`spiralRingMetrics`, `holeY=14`, `centerY=-4`, `radiusY=18`, `radiusZ=16.5`, `minLipZ = 0`), `pageTurnRenderer.ts` (duran SVG ile uyumlu `28×12` tel mesh + `--nb-wire-*` tokenları, `180°` üst kenar feather + `uFoldProgress > 0.72` sönümlenme), `PageTurn.tsx`, `NotebookReader.tsx` ve yeni `page-turn.css` ile WebGL2 çevirme boyunca duran DOM `.notebook-binding` SVG teli gizlenip bitiş/fallback anında sıçramasız geri getiriliyor.
+- **Doğrulama:** `npm run build` exit 0, `test:unit` (**53/53**), Playwright Chromium (`personal-notebook-typing` **7/7**, `personal-ui` **15/15**), çift sayfa açık/koyu kâğıt ve tek sayfa `%26 / %48 / %72` canlı kareler (`console.error: 0`, `pageerror: 0`) doğrulandı.
+
 ## 1.0.0 — Çift Sayfa Sessiz Editöryal 3D Bombeli Oluk — 29 Aralık 2026
 
 - **Ortak 3D bombe eğrisi (`spreadCurve.ts`):** Çift sayfa ciltli defterde ortadaki cilt kırılımına (`SPINE_X = 605`) doğru $C^2$ yumuşak kıvrımlı `flatToSpreadPoint` / `spreadToFlatPoint` dönüşümleri eklendi (saf, import-free modül).

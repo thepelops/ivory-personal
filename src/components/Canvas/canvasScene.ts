@@ -2250,7 +2250,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
     if (notebookRegion) {
       ctx.beginPath();
       if (options.notebookSpreadCurve) {
-        const steps = 16;
+        const steps = 28;
         const p0 = flatToSpreadPoint(notebookRegion.x, notebookRegion.y);
         ctx.moveTo(p0.x, p0.y);
         for (let s = 1; s <= steps; s++) {

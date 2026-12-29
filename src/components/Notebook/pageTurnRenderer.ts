@@ -44,7 +44,8 @@ const CAMERA_DISTANCE_FACTOR = 4.2;
  */
 export function sceneBounds(turn: TurnGeometry): SceneBounds {
   if (turn.axis === 'vertical') {
-    const topPad = Math.max(110, turn.height * 0.24);
+    // Generous top clearance so the 180° folding leaf never hard-clips against the upper canvas edge.
+    const topPad = Math.max(180, turn.height * 0.62);
     const sidePad = turn.width * 0.26;
     const bottomPad = turn.height * 0.22;
     return {
@@ -70,12 +71,16 @@ export interface WirePalette {
   hi: RgbVec3;
   mid: RgbVec3;
   lo: RgbVec3;
+  outline: RgbVec3;
+  glint: RgbVec3;
 }
 
 const DEFAULT_WIRE_PALETTE: WirePalette = {
   hi: [252 / 255, 250 / 255, 244 / 255],
   mid: [167 / 255, 175 / 255, 176 / 255],
   lo: [77 / 255, 85 / 255, 88 / 255],
+  outline: [42 / 255, 47 / 255, 50 / 255],
+  glint: [255 / 255, 254 / 255, 250 / 255],
 };
 
 function parseCssColor(raw: string): RgbVec3 | null {
@@ -136,13 +141,15 @@ export function readWirePalette(host: HTMLElement | null): WirePalette {
     const hi = resolve('--nb-wire-hi', DEFAULT_WIRE_PALETTE.hi);
     const mid = resolve('--nb-wire-mid', DEFAULT_WIRE_PALETTE.mid);
     const lo = resolve('--nb-wire-lo', DEFAULT_WIRE_PALETTE.lo);
+    const outline = resolve('--nb-wire-outline', DEFAULT_WIRE_PALETTE.outline);
+    const glint = resolve('--nb-wire-glint', DEFAULT_WIRE_PALETTE.glint);
     probe.remove();
 
     // If CSS tokens weren't defined in this scope, preserve brushed pewter sheen contrast.
     if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < 0.08) {
       return DEFAULT_WIRE_PALETTE;
     }
-    return { hi, mid, lo };
+    return { hi, mid, lo, outline, glint };
   } catch {
     return DEFAULT_WIRE_PALETTE;
   }
@@ -223,6 +230,8 @@ uniform vec2 uPageSize;     // (width, height)
 uniform vec3 uPaperColor;
 uniform float uLift;        // sin(pi * travel)
 uniform float uAngle;       // 0..pi
+uniform float uFoldProgress;// vertical: angle / pi (0 = flat front, 1 = 180° folded behind cover)
+uniform float uBoundsTop;   // sceneBounds.y for soft upper-edge feathering
 uniform float uTurnEdge;    // projected edge coord along active axis
 uniform float uHingeCoord;  // hinge coord in page units (horizontal: -gutter/2, vertical: BINDING_Y scaled)
 uniform float uBindingY;    // scaled BINDING_Y
@@ -333,9 +342,19 @@ void main() {
 
   if (alpha < 0.1) discard;
 
+  // Vertical 180° fold behind the back cover: smooth alpha fade after fold > 0.72 plus soft upper-edge feathering
+  // so the receding leaf never hard-clips at the top of the viewport.
+  float verticalFoldAlpha = 1.0;
+  if (uAxis == 1) {
+    float foldFade = 1.0 - smoothstep(0.72, 0.96, uFoldProgress);
+    float topFeather = smoothstep(uBoundsTop + 12.0, uBoundsTop + 96.0, vPos.y);
+    verticalFoldAlpha = foldFade * topFeather;
+    if (verticalFoldAlpha < 0.005) discard;
+  }
+
   // Flat endpoints preserve exact live-canvas luminance without lighting shifts.
   if (uLift < 0.002) {
-    fragColor = vec4(baseRgb, alpha);
+    fragColor = vec4(baseRgb, alpha * verticalFoldAlpha);
     return;
   }
 
@@ -388,7 +407,7 @@ void main() {
   vec3 shadeTint = uDarkPaper == 1 ? vec3(0.0, 0.0, 0.0) : vec3(0.18, 0.13, 0.08);
   litRgb = mix(litRgb, shadeTint, edgeDark);
 
-  fragColor = vec4(clamp(litRgb, 0.0, 1.0), alpha);
+  fragColor = vec4(clamp(litRgb, 0.0, 1.0), alpha * verticalFoldAlpha);
 }
 `;
 
@@ -427,37 +446,49 @@ in float vZ;
 uniform vec3 uWireHi;
 uniform vec3 uWireMid;
 uniform vec3 uWireLo;
+uniform vec3 uWireOutline;
+uniform vec3 uWireGlint;
 
 out vec4 fragColor;
 
 void main() {
   vec3 N = normalize(vNormal);
-  vec3 L1 = normalize(vec3(-0.38, 0.56, 0.73));
+  vec3 L1 = normalize(vec3(-0.34, 0.56, 0.75));
   vec3 L2 = normalize(vec3(0.45, -0.18, 0.87));
   vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
 
-  // Satin brushed pewter cylindrical sheen across cross-section + arch height.
-  float band = 0.5 + 0.5 * dot(N, normalize(vec3(0.35, 0.65, 0.67)));
-  vec3 base = mix(uWireLo, uWireMid, smoothstep(0.08, 0.58, band));
-  base = mix(base, uWireHi, smoothstep(0.58, 0.96, band));
-
-  // Rear arch recedes slightly darker than the polished front arch for real depth separation.
+  // Rear arch recedes slightly darker than the polished front arch (matching NotebookBinding rear vs front SVG).
   float frontBias = smoothstep(-10.0, 10.0, vZ);
-  base *= mix(0.62, 1.04, frontBias);
 
-  // Dual specular glints mimicking satin-finished twin-loop steel wire.
-  float spec1 = pow(max(dot(N, H1), 0.0), 34.0) * mix(0.28, 0.88, frontBias);
-  float spec2 = pow(max(dot(N, H2), 0.0), 12.0) * 0.22;
+  // Brushed satin steel cross-section gradient matching NotebookBinding.tsx SVG stops (lo -> hi -> glint -> mid -> lo).
+  float sideT = clamp(0.5 + 0.5 * vSide, 0.0, 1.0);
+  float lightBand = 0.5 + 0.5 * dot(N, normalize(vec3(0.28, 0.62, 0.73)));
+  float band = mix(sideT, lightBand, 0.45);
+  vec3 frontMetal = mix(uWireLo, uWireHi, smoothstep(0.10, 0.42, band));
+  frontMetal = mix(frontMetal, uWireGlint, smoothstep(0.42, 0.56, band) * (1.0 - smoothstep(0.56, 0.72, band)) * 0.55);
+  frontMetal = mix(frontMetal, uWireMid, smoothstep(0.56, 0.78, band) * 0.65);
+  frontMetal = mix(frontMetal, uWireLo, smoothstep(0.78, 0.96, band));
 
-  // Ambient occlusion darkening right where the wire enters the punched slots.
-  float entryAo = smoothstep(0.0, 0.14, vArcT) * smoothstep(1.0, 0.86, vArcT);
-  float ao = mix(0.36, 1.0, entryAo);
+  vec3 rearMetal = mix(uWireLo, uWireMid, smoothstep(0.18, 0.54, band) * (1.0 - smoothstep(0.62, 0.94, band)));
+  vec3 base = mix(rearMetal * 0.78, frontMetal, frontBias);
 
-  // Slight rim darkness at cylindrical edges gives crisp separation against bright paper.
-  float edgeRim = 0.55 + 0.45 * abs(dot(N, V));
-  vec3 color = base * ao * edgeRim + mix(uWireHi, vec3(1.0), 0.65) * (spec1 + spec2);
+  // Dual specular glints + crown sheen matching frontCrownGlint & frontBandGlint in NotebookBinding.tsx.
+  float spec1 = pow(max(dot(N, H1), 0.0), 36.0) * mix(0.22, 0.82, frontBias);
+  float spec2 = pow(max(dot(N, H2), 0.0), 14.0) * 0.18;
+  float crownBand = smoothstep(0.36, 0.50, vArcT) * (1.0 - smoothstep(0.50, 0.66, vArcT));
+  float crownGlint = crownBand * mix(0.12, 0.34, frontBias) * max(dot(N, V), 0.0);
+
+  // Ambient occlusion darkening right where the wire enters the punched slots (collar / rear-occlusion).
+  float entryAo = smoothstep(0.0, 0.13, vArcT) * smoothstep(1.0, 0.87, vArcT);
+  float ao = mix(0.38, 1.0, entryAo);
+
+  // Crisp outer outline stroke matching NotebookBinding.tsx --nb-wire-outline strokeWidth.
+  float ndv = abs(dot(N, V));
+  float outlineMask = smoothstep(0.16, 0.46, ndv);
+  vec3 shaded = base * ao + uWireGlint * (spec1 + spec2 + crownGlint);
+  vec3 color = mix(uWireOutline, shaded, outlineMask);
 
   fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
@@ -564,6 +595,8 @@ export class WebGLPaperTurnRenderer {
     paperColor: WebGLUniformLocation | null;
     lift: WebGLUniformLocation | null;
     angle: WebGLUniformLocation | null;
+    foldProgress: WebGLUniformLocation | null;
+    boundsTop: WebGLUniformLocation | null;
     turnEdge: WebGLUniformLocation | null;
     hingeCoord: WebGLUniformLocation | null;
     bindingY: WebGLUniformLocation | null;
@@ -576,6 +609,8 @@ export class WebGLPaperTurnRenderer {
     wireHi: WebGLUniformLocation | null;
     wireMid: WebGLUniformLocation | null;
     wireLo: WebGLUniformLocation | null;
+    wireOutline: WebGLUniformLocation | null;
+    wireGlint: WebGLUniformLocation | null;
   } | null = null;
 
   private disposed = false;
@@ -623,6 +658,8 @@ export class WebGLPaperTurnRenderer {
       paperColor: gl.getUniformLocation(this.paperProgram, 'uPaperColor'),
       lift: gl.getUniformLocation(this.paperProgram, 'uLift'),
       angle: gl.getUniformLocation(this.paperProgram, 'uAngle'),
+      foldProgress: gl.getUniformLocation(this.paperProgram, 'uFoldProgress'),
+      boundsTop: gl.getUniformLocation(this.paperProgram, 'uBoundsTop'),
       turnEdge: gl.getUniformLocation(this.paperProgram, 'uTurnEdge'),
       hingeCoord: gl.getUniformLocation(this.paperProgram, 'uHingeCoord'),
       bindingY: gl.getUniformLocation(this.paperProgram, 'uBindingY'),
@@ -699,6 +736,8 @@ export class WebGLPaperTurnRenderer {
         wireHi: gl.getUniformLocation(this.spiralProgram, 'uWireHi'),
         wireMid: gl.getUniformLocation(this.spiralProgram, 'uWireMid'),
         wireLo: gl.getUniformLocation(this.spiralProgram, 'uWireLo'),
+        wireOutline: gl.getUniformLocation(this.spiralProgram, 'uWireOutline'),
+        wireGlint: gl.getUniformLocation(this.spiralProgram, 'uWireGlint'),
       };
       this.spiralVao = gl.createVertexArray();
       this.spiralVbo = gl.createBuffer();
@@ -773,6 +812,8 @@ export class WebGLPaperTurnRenderer {
     gl.uniform3f(this.uPaper.paperColor, this.paperColorRgb[0], this.paperColorRgb[1], this.paperColorRgb[2]);
     gl.uniform1f(this.uPaper.lift, pose.lift);
     gl.uniform1f(this.uPaper.angle, pose.angle);
+    gl.uniform1f(this.uPaper.foldProgress, vertical ? pose.angle / Math.PI : 0);
+    gl.uniform1f(this.uPaper.boundsTop, this.bounds.y);
     gl.uniform1f(this.uPaper.turnEdge, turnEdge);
     gl.uniform1f(this.uPaper.hingeCoord, vertical ? BINDING_Y * scaleY : -turn.gutter * 0.5);
     gl.uniform1f(this.uPaper.bindingY, BINDING_Y * scaleY);
@@ -801,15 +842,16 @@ export class WebGLPaperTurnRenderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.turningVerts);
     gl.drawElements(gl.TRIANGLES, this.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
 
-    // 5. Draw 3D Wire-O spiral rings in the exact same Z-buffer world!
-    // Rear arc (z < 0) sits behind the stationary sheet & peeks through holes;
-    // Front arc (z > 0) physically wraps in front of the top paper edge.
-    if (vertical && this.spiralProgram && this.spiralVao && this.uSpiral && this.spiralIndexCount > 0) {
+    // 5. Draw 3D Wire-O spiral rings in the exact same Z-buffer world while turning (p < 1).
+    // At the final settled frame (p === 1), the stationary DOM SVG binding resumes cleanly with zero double-wire.
+    if (vertical && p < 0.9999 && this.spiralProgram && this.spiralVao && this.uSpiral && this.spiralIndexCount > 0) {
       gl.useProgram(this.spiralProgram);
       gl.uniformMatrix4fv(this.uSpiral.proj, false, this.proj);
       gl.uniform3f(this.uSpiral.wireHi, this.wirePalette.hi[0], this.wirePalette.hi[1], this.wirePalette.hi[2]);
       gl.uniform3f(this.uSpiral.wireMid, this.wirePalette.mid[0], this.wirePalette.mid[1], this.wirePalette.mid[2]);
       gl.uniform3f(this.uSpiral.wireLo, this.wirePalette.lo[0], this.wirePalette.lo[1], this.wirePalette.lo[2]);
+      gl.uniform3f(this.uSpiral.wireOutline, this.wirePalette.outline[0], this.wirePalette.outline[1], this.wirePalette.outline[2]);
+      gl.uniform3f(this.uSpiral.wireGlint, this.wirePalette.glint[0], this.wirePalette.glint[1], this.wirePalette.glint[2]);
       gl.bindVertexArray(this.spiralVao);
       gl.drawElements(gl.TRIANGLES, this.spiralIndexCount, gl.UNSIGNED_SHORT, 0);
     }

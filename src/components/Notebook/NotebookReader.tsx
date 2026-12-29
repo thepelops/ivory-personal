@@ -213,6 +213,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     return () => mq.removeEventListener('change', sync);
   }, []);
   const [turn, setTurn] = useState<PageTurnState | null>(null);
+  const [webglSpiralActive, setWebglSpiralActive] = useState(false);
   const [riffle, setRiffle] = useState<RiffleState | null>(null);
   const [preparing, setPreparing] = useState(false);
   const turnAbort = useRef<AbortController | null>(null);
@@ -296,7 +297,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
   const finishTurn = useCallback(() => {
     releaseTurnResources();
     if (pendingPage.current !== null) { setCurrentPage(pendingPage.current); pendingPage.current = null; }
-    locked.current = false; setPreparing(false); setTurn(null); setRiffle(null);
+    locked.current = false; setPreparing(false); setWebglSpiralActive(false); setTurn(null); setRiffle(null);
     const nextQueued = queuedTarget.current;
     queuedTarget.current = null;
     if (nextQueued !== null && alive.current) {
@@ -660,7 +661,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     />
     <div className="notebook-reader-body">
       {showPages && <aside className="notebook-page-list" aria-label="Defter sayfa listesi"><header><strong>{count} sayfa</strong><button aria-label="Sayfa listesini kapat" onClick={() => setShowPages(false)}><X /></button></header><div className="notebook-thumbnails">{Array.from({ length: count }, (_, i) => <PageThumbnail key={i + 1} number={i + 1} page={pages.get(i + 1)} book={notebook} active={page === i + 1} fontVersion={fontVersion} onSelect={() => goTo(i + 1)} cache={thumbnailCache} />)}</div></aside>}
-      <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-paper-tone={darkPaper ? 'dark' : 'light'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} aria-busy={disabled}>
+      <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-paper-tone={darkPaper ? 'dark' : 'light'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} data-webgl-spiral-active={webglSpiralActive ? 'true' : undefined} aria-busy={disabled}>
         {viewport.zoom > 0 && (
           <div
             className="notebook-page-stage-outer"
@@ -722,7 +723,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
             riffle
               ? <NotebookRiffleStage riffle={riffle} onCancel={finishTurn} />
               : turn
-                ? <PageTurn turn={turn} onFinish={finishTurn} debug={import.meta.env.DEV && pageTurnDebug} />
+                ? <PageTurn turn={turn} onFinish={finishTurn} onWebGLSpiralChange={setWebglSpiralActive} debug={import.meta.env.DEV && pageTurnDebug} />
                 : undefined
           }
           note={canvasNote}

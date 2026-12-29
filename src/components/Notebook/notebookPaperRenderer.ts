@@ -1,4 +1,4 @@
-import { flatToSpreadPoint, SPREAD_ARCH_SPAN, SPREAD_SPINE_X } from './spreadCurve';
+import { flatToSpreadPoint, SPREAD_ARCH_SPAN, SPREAD_SPINE_X, spreadShadeProfile } from './spreadCurve';
 
 const BASE_PAGE_WIDTH = 595;
 const BINDING_Y = 14;
@@ -584,30 +584,30 @@ function drawBookmarkRibbon(
   coverColor: string,
 ) {
   const palette = harmonizeRibbonColor(coverColor);
-  const startX = spineX - 2;
-  const endX = spineX + 6;
-  const tipY = coverBottomY + 28;
-  const notchY = tipY - 7;
-  const halfW = 5.4;
+  const startX = spineX - 1;
+  const endX = spineX + 4;
+  const tipY = coverBottomY + 24;
+  const notchY = tipY - 6;
+  const halfW = 4.4;
 
   const traceRibbon = () => {
     ctx.beginPath();
     ctx.moveTo(startX - halfW, topY);
     ctx.bezierCurveTo(
-      startX - halfW + 1.5,
-      topY + 18,
-      endX - halfW - 1,
-      tipY - 22,
+      startX - halfW + 1.2,
+      topY + 14,
+      endX - halfW - 0.8,
+      tipY - 18,
       endX - halfW,
       tipY,
     );
     ctx.lineTo(endX, notchY);
     ctx.lineTo(endX + halfW, tipY);
     ctx.bezierCurveTo(
-      endX + halfW - 1,
-      tipY - 22,
-      startX + halfW + 1.5,
-      topY + 18,
+      endX + halfW - 0.8,
+      tipY - 18,
+      startX + halfW + 1.2,
+      topY + 14,
       startX + halfW,
       topY,
     );
@@ -615,10 +615,10 @@ function drawBookmarkRibbon(
   };
 
   ctx.save();
-  ctx.shadowColor = 'rgba(12, 8, 5, 0.38)';
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetX = 2;
-  ctx.shadowOffsetY = 4;
+  ctx.shadowColor = 'rgba(12, 8, 5, 0.30)';
+  ctx.shadowBlur = 7;
+  ctx.shadowOffsetX = 1.5;
+  ctx.shadowOffsetY = 3;
   traceRibbon();
   ctx.fillStyle = palette.base;
   ctx.fill();
@@ -632,18 +632,12 @@ function drawBookmarkRibbon(
 
   const sheen = ctx.createLinearGradient(startX - halfW, 0, endX + halfW, 0);
   sheen.addColorStop(0, palette.shadow);
-  sheen.addColorStop(0.24, palette.base);
-  sheen.addColorStop(0.42, palette.highlight);
-  sheen.addColorStop(0.64, palette.base);
+  sheen.addColorStop(0.26, palette.base);
+  sheen.addColorStop(0.44, palette.highlight);
+  sheen.addColorStop(0.68, palette.base);
   sheen.addColorStop(1, palette.shadow);
   ctx.fillStyle = sheen;
-  ctx.fillRect(startX - halfW - 4, topY, halfW * 2 + 16, tipY - topY + 2);
-
-  // Fine horizontal satin weave threads.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-  for (let y = topY; y < tipY; y += 2) {
-    ctx.fillRect(startX - halfW - 4, y, halfW * 2 + 16, 1);
-  }
+  ctx.fillRect(startX - halfW - 4, topY, halfW * 2 + 14, tipY - topY + 2);
   ctx.restore();
 }
 
@@ -662,68 +656,49 @@ export function drawNotebookCoverAndSpine(
   const safeZoom = Math.max(0.05, paperZoom);
   const darkCover = isDarkColor(coverColor);
 
-  const coverX = singlePage ? first.x - 14 : first.x - 16;
-  const coverY = singlePage ? first.y - 15 : first.y - 14;
-  const coverW = singlePage ? first.width + 28 : (last.x + last.width) - first.x + 32;
-  const coverH = singlePage ? first.height + 35 : first.height + 34;
-  const radius = singlePage ? 10 : 11;
+  const coverX = singlePage ? first.x - 14 : first.x - 12;
+  const coverY = singlePage ? first.y - 15 : first.y - 11;
+  const coverW = singlePage ? first.width + 28 : (last.x + last.width) - first.x + 24;
+  const coverH = singlePage ? first.height + 35 : first.height + 24;
+  const radius = singlePage ? 10 : 8;
 
-  // Two-tier drop shadow under cover board.
+  // Soft, wide two-tier desk drop shadow under cover board.
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
-  ctx.shadowBlur = 34;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowBlur = 44;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 16;
+  ctx.shadowOffsetY = 18;
   roundedRect(ctx, coverX, coverY, coverW, coverH, radius);
   ctx.fillStyle = coverColor;
   ctx.fill();
 
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
-  ctx.shadowBlur = 8;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+  ctx.shadowBlur = 10;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 3;
+  ctx.shadowOffsetY = 4;
   ctx.fill();
   ctx.restore();
 
-  // Hardcover board body, cloth texture, inner turn-in, and bevel rim.
+  // Matte / fine-linen hardcover board body.
   ctx.save();
   roundedRect(ctx, coverX, coverY, coverW, coverH, radius);
   ctx.clip();
 
   const boardGrad = ctx.createLinearGradient(coverX, coverY, coverX + coverW, coverY + coverH);
-  boardGrad.addColorStop(0, adjustLightness(coverColor, 0.07));
-  boardGrad.addColorStop(0.48, coverColor);
-  boardGrad.addColorStop(1, adjustLightness(coverColor, -0.12));
+  boardGrad.addColorStop(0, adjustLightness(coverColor, 0.045));
+  boardGrad.addColorStop(0.5, coverColor);
+  boardGrad.addColorStop(1, adjustLightness(coverColor, -0.075));
   ctx.fillStyle = boardGrad;
   ctx.fillRect(coverX, coverY, coverW, coverH);
 
   const cloth = getBookclothPattern(ctx);
   if (cloth) {
     ctx.save();
-    ctx.globalAlpha = darkCover ? 0.68 : 0.82;
+    ctx.globalAlpha = darkCover ? 0.46 : 0.60;
     ctx.fillStyle = cloth;
     ctx.fillRect(coverX, coverY, coverW, coverH);
     ctx.restore();
   }
-
-  // Subtle recessed inner turn-in / endpaper inset + editorial blind-stitched linen seam.
-  const inset = 6;
-  roundedRect(ctx, coverX + inset, coverY + inset, coverW - inset * 2, coverH - inset * 2, Math.max(4, radius - 5));
-  ctx.fillStyle = darkCover ? 'rgba(0, 0, 0, 0.11)' : 'rgba(42, 30, 18, 0.05)';
-  ctx.fill();
-  ctx.strokeStyle = darkCover ? 'rgba(0, 0, 0, 0.30)' : 'rgba(42, 30, 18, 0.16)';
-  ctx.lineWidth = 1 / safeZoom;
-  ctx.stroke();
-
-  // Delicate blind saddle-stitch framing along inner hardcover board.
-  ctx.save();
-  roundedRect(ctx, coverX + 3.5, coverY + 3.5, coverW - 7, coverH - 7, Math.max(3, radius - 3));
-  ctx.setLineDash([3.5, 3]);
-  ctx.strokeStyle = darkCover ? 'rgba(246, 241, 231, 0.11)' : 'rgba(42, 30, 18, 0.12)';
-  ctx.lineWidth = 0.8 / safeZoom;
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
 
   if (singlePage) {
     // Top-edge linen-wrapped beveled lip where Wire-O loops emerge (y = -15..-11 relative to page.y).
@@ -751,146 +726,91 @@ export function drawNotebookCoverAndSpine(
     const gapRight = pages[1].x;
     const spineX = (gapLeft + gapRight) * 0.5;
 
-    // Quiet recessed spine valley behind the curved editorial gutter.
-    const valleyGrad = ctx.createLinearGradient(spineX - 24, 0, spineX + 24, 0);
+    // Quiet recessed spine valley on the hardcover board behind the curved gutter.
+    const valleyGrad = ctx.createLinearGradient(spineX - 28, 0, spineX + 28, 0);
     valleyGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    valleyGrad.addColorStop(0.32, 'rgba(0, 0, 0, 0.14)');
-    valleyGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.28)');
-    valleyGrad.addColorStop(0.68, 'rgba(0, 0, 0, 0.14)');
+    valleyGrad.addColorStop(0.32, 'rgba(0, 0, 0, 0.11)');
+    valleyGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.22)');
+    valleyGrad.addColorStop(0.68, 'rgba(0, 0, 0, 0.11)');
     valleyGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = valleyGrad;
-    ctx.fillRect(spineX - 24, coverY, 48, coverH);
+    ctx.fillRect(spineX - 28, coverY, 56, coverH);
   }
 
-  // Crisp top-left specular bevel + bottom-right dark rim inside cover edge.
+  // Whisper-subtle specular top-left bevel & bottom-right shadow rim.
   const bevelStroke = ctx.createLinearGradient(coverX, coverY, coverX + coverW, coverY + coverH);
-  bevelStroke.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
-  bevelStroke.addColorStop(0.35, 'rgba(255, 255, 255, 0.03)');
-  bevelStroke.addColorStop(0.65, 'rgba(0, 0, 0, 0.06)');
-  bevelStroke.addColorStop(1, 'rgba(0, 0, 0, 0.30)');
+  bevelStroke.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+  bevelStroke.addColorStop(0.4, 'rgba(255, 255, 255, 0.02)');
+  bevelStroke.addColorStop(0.7, 'rgba(0, 0, 0, 0.04)');
+  bevelStroke.addColorStop(1, 'rgba(0, 0, 0, 0.20)');
   roundedRect(ctx, coverX + 0.5, coverY + 0.5, coverW - 1, coverH - 1, Math.max(2, radius - 0.5));
   ctx.strokeStyle = bevelStroke;
-  ctx.lineWidth = 1.2 / safeZoom;
+  ctx.lineWidth = 1 / safeZoom;
   ctx.stroke();
   ctx.restore();
 
   // Outer hairline rim around cover board.
   ctx.save();
   roundedRect(ctx, coverX, coverY, coverW, coverH, radius);
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.26)';
-  ctx.lineWidth = 1 / safeZoom;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.20)';
+  ctx.lineWidth = 0.9 / safeZoom;
   ctx.stroke();
   ctx.restore();
 
-  // Double-page spine accents: woven headband/tailband, ribbon, and curved paper gutter bridge.
+  // Double-page spine details: slender woven headband/tailband behind curved arch + subtle ribbon.
   if (!singlePage && pages.length >= 2) {
     const leftPage = first;
     const rightPage = pages[1];
-    const gapLeft = leftPage.x + leftPage.width;
-    const gapRight = rightPage.x;
-    const spineX = (gapLeft + gapRight) * 0.5;
+    const spineX = (leftPage.x + leftPage.width + rightPage.x) * 0.5;
     const topY = leftPage.y;
     const bottomY = leftPage.y + leftPage.height;
-    const darkPaper = isDarkColor(leftPage.paperColor);
-
-    // Softly curved editorial paper gutter revealing subtle recessed spine & woven headband/tailband.
-    drawBookmarkRibbon(ctx, spineX, bottomY - 4, coverY + coverH, coverColor);
-
-    const bridgeSteps = 16;
-    const bridgeTopPts = Array.from({ length: bridgeSteps + 1 }, (_, i) => {
-      const bx = gapLeft - 1 + ((gapRight + 2 - gapLeft) * i) / bridgeSteps;
-      return flatToSpreadPoint(bx, topY);
-    });
-    const bridgeBotPts = Array.from({ length: bridgeSteps + 1 }, (_, i) => {
-      const bx = gapRight + 1 - ((gapRight + 2 - gapLeft) * i) / bridgeSteps;
-      return flatToSpreadPoint(bx, bottomY);
-    });
-    const traceBridge = () => {
-      ctx.beginPath();
-      ctx.moveTo(bridgeTopPts[0].x, bridgeTopPts[0].y);
-      for (let i = 1; i < bridgeTopPts.length; i++) ctx.lineTo(bridgeTopPts[i].x, bridgeTopPts[i].y);
-      for (let i = 0; i < bridgeBotPts.length; i++) ctx.lineTo(bridgeBotPts[i].x, bridgeBotPts[i].y);
-      ctx.closePath();
-    };
-
     const topSpineY = flatToSpreadPoint(spineX, topY).y;
     const botSpineY = flatToSpreadPoint(spineX, bottomY).y;
 
+    drawBookmarkRibbon(ctx, spineX, botSpineY - 2, coverY + coverH, coverColor);
+
     ctx.save();
-    // Recessed spine hollow & woven headband/tailband peeking above/below the curved gutter dip.
-    const bandColor = darkCover ? adjustLightness(coverColor, 0.18) : adjustLightness(coverColor, -0.14);
-    const bandStripe = darkCover ? 'rgba(255, 250, 240, 0.22)' : 'rgba(255, 252, 244, 0.42)';
-    const hollowH = Math.max(8, topSpineY - topY + 6);
-    ctx.fillStyle = shadowRgba(true, darkPaper ? 0.62 : 0.42);
-    ctx.fillRect(spineX - 28, topY - 1, 56, hollowH);
-    ctx.fillRect(spineX - 28, botSpineY - 5, 56, Math.max(8, bottomY - botSpineY + 6));
-    // Woven headband & tailband cloth arch
-    ctx.fillStyle = bandColor;
-    ctx.beginPath();
-    ctx.ellipse(spineX, topSpineY - 3, 22, 6, 0, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(spineX, botSpineY + 3, 22, 6, 0, 0, Math.PI);
-    ctx.fill();
-    ctx.fillStyle = bandStripe;
-    for (let sx = -18; sx <= 18; sx += 4) {
-      ctx.fillRect(spineX + sx, topSpineY - 7, 1.4, 5);
-      ctx.fillRect(spineX + sx, botSpineY + 2, 1.4, 5);
-    }
+    // Subtle dark spine hollow peeking behind the top & bottom curved dip.
+    const hollowW = 34;
+    const topHollow = ctx.createRadialGradient(spineX, topSpineY - 3, 2, spineX, topSpineY - 3, hollowW);
+    topHollow.addColorStop(0, 'rgba(10, 8, 6, 0.42)');
+    topHollow.addColorStop(0.65, 'rgba(10, 8, 6, 0.16)');
+    topHollow.addColorStop(1, 'rgba(10, 8, 6, 0)');
+    ctx.fillStyle = topHollow;
+    ctx.fillRect(spineX - hollowW, topY - 2, hollowW * 2, Math.max(10, topSpineY - topY + 6));
 
-    traceBridge();
-    ctx.clip();
+    const botHollow = ctx.createRadialGradient(spineX, botSpineY + 3, 2, spineX, botSpineY + 3, hollowW);
+    botHollow.addColorStop(0, 'rgba(10, 8, 6, 0.42)');
+    botHollow.addColorStop(0.65, 'rgba(10, 8, 6, 0.16)');
+    botHollow.addColorStop(1, 'rgba(10, 8, 6, 0)');
+    ctx.fillStyle = botHollow;
+    ctx.fillRect(spineX - hollowW, botSpineY - 4, hollowW * 2, Math.max(10, bottomY - botSpineY + 6));
 
-    // Seamless base fill across the gutter (blends if left/right page colors ever differ).
-    const baseBridge = ctx.createLinearGradient(gapLeft - 0.5, 0, gapRight + 0.5, 0);
-    baseBridge.addColorStop(0, leftPage.paperColor);
-    baseBridge.addColorStop(1, rightPage.paperColor);
-    ctx.fillStyle = baseBridge;
-    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, leftPage.height);
+    // Delicate, thin woven headband & tailband arcs tucked cleanly behind the paper curve.
+    const bandBase = darkCover ? adjustLightness(coverColor, 0.22) : adjustLightness(coverColor, -0.16);
+    const bandWeave = darkCover ? 'rgba(255, 250, 240, 0.26)' : 'rgba(255, 252, 244, 0.46)';
+    ctx.lineCap = 'round';
 
-    applyPaperGrain(ctx, gapLeft, topY, gapRight - gapLeft, leftPage.height, getSharedPaperTexture(), darkPaper, 0.72);
+    const drawSlenderBand = (yCenter: number, dir: -1 | 1) => {
+      ctx.strokeStyle = bandBase;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(spineX - 15, yCenter + dir * 1.4);
+      ctx.quadraticCurveTo(spineX, yCenter - dir * 2.2, spineX + 15, yCenter + dir * 1.4);
+      ctx.stroke();
 
-    // Soft organic concave valley shading — zero harsh crease lines.
-    const seamAlpha = darkPaper ? 0.22 : 0.115;
-    const valleyCore = darkPaper ? 0.36 : 0.215;
-    const valleyMid = darkPaper ? 0.28 : 0.16;
-    const crease = ctx.createLinearGradient(gapLeft, 0, gapRight, 0);
-    crease.addColorStop(0, shadowRgba(darkPaper, seamAlpha));
-    crease.addColorStop(0.26, shadowRgba(darkPaper, valleyMid));
-    crease.addColorStop(0.45, shadowRgba(darkPaper, valleyCore * 0.96));
-    crease.addColorStop(0.5, shadowRgba(darkPaper, valleyCore));
-    crease.addColorStop(0.55, shadowRgba(darkPaper, valleyCore * 0.96));
-    crease.addColorStop(0.74, shadowRgba(darkPaper, valleyMid));
-    crease.addColorStop(1, shadowRgba(darkPaper, seamAlpha));
-    ctx.fillStyle = crease;
-    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, leftPage.height);
+      ctx.strokeStyle = bandWeave;
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([1.6, 2.2]);
+      ctx.beginPath();
+      ctx.moveTo(spineX - 12, yCenter + dir * 1.0);
+      ctx.quadraticCurveTo(spineX, yCenter - dir * 1.8, spineX + 12, yCenter + dir * 1.0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
 
-    // Subtle vertical arch depth at top and bottom curved lips of the gutter.
-    const topLip = ctx.createLinearGradient(0, topSpineY - 2, 0, topSpineY + 34);
-    topLip.addColorStop(0, shadowRgba(darkPaper, darkPaper ? 0.24 : 0.11));
-    topLip.addColorStop(0.5, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.035));
-    topLip.addColorStop(1, shadowRgba(darkPaper, 0));
-    ctx.fillStyle = topLip;
-    ctx.fillRect(gapLeft - 1, topY, gapRight - gapLeft + 2, 46);
-
-    const bottomLip = ctx.createLinearGradient(0, botSpineY - 34, 0, botSpineY + 2);
-    bottomLip.addColorStop(0, shadowRgba(darkPaper, 0));
-    bottomLip.addColorStop(0.5, shadowRgba(darkPaper, darkPaper ? 0.08 : 0.035));
-    bottomLip.addColorStop(1, shadowRgba(darkPaper, darkPaper ? 0.24 : 0.11));
-    ctx.fillStyle = bottomLip;
-    ctx.fillRect(gapLeft - 1, bottomY - 46, gapRight - gapLeft + 2, 46);
-    ctx.restore();
-
-    // Very soft curved hairline rim along top/bottom dip edge.
-    ctx.save();
-    ctx.strokeStyle = shadowRgba(darkPaper, darkPaper ? 0.22 : 0.10);
-    ctx.lineWidth = Math.max(0.6, 0.8 / safeZoom);
-    ctx.beginPath();
-    ctx.moveTo(bridgeTopPts[0].x, bridgeTopPts[0].y + 0.4);
-    for (let i = 1; i < bridgeTopPts.length; i++) ctx.lineTo(bridgeTopPts[i].x, bridgeTopPts[i].y + 0.4);
-    ctx.moveTo(bridgeBotPts[0].x, bridgeBotPts[0].y - 0.4);
-    for (let i = 1; i < bridgeBotPts.length; i++) ctx.lineTo(bridgeBotPts[i].x, bridgeBotPts[i].y - 0.4);
-    ctx.stroke();
+    drawSlenderBand(topSpineY - 4.5, 1);
+    drawSlenderBand(botSpineY + 4.5, -1);
     ctx.restore();
   }
 }
@@ -910,9 +830,9 @@ export function drawNotebookPageStack(
   const progressRatio = side === 'left'
     ? clamp01((pageNumber - 1) / span)
     : clamp01(Math.max(0, totalPages - pageNumber) / span);
-  const leaves = Math.max(7, Math.min(12, Math.round(7 + progressRatio * 5)));
-  const dividerColor = dark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(64, 49, 32, 0.22)';
-  const dividerWidth = Math.max(0.55, 0.72 / safeZoom);
+  const leaves = Math.max(7, Math.min(11, Math.round(7 + progressRatio * 4)));
+  const dividerColor = dark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(72, 56, 38, 0.18)';
+  const dividerWidth = Math.max(0.5, 0.65 / safeZoom);
 
   ctx.save();
   if (side === 'single') {
@@ -959,71 +879,83 @@ export function drawNotebookPageStack(
     aging.addColorStop(1, shadowRgba(dark, dark ? 0.22 : 0.08));
     ctx.fillStyle = aging;
     ctx.fillRect(page.x + 1, page.y + page.height, page.width - 2, totalY);
+
+    // Contact shadow cast by the top active sheet onto the stack directly underneath.
+    ctx.save();
+    ctx.shadowColor = shadowRgba(dark, dark ? 0.36 : 0.16);
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 2.5;
+    ctx.fillStyle = page.paperColor;
+    ctx.fillRect(page.x + 1, page.y + 1, page.width - 2, page.height - 2);
+    ctx.restore();
   } else {
-    const totalX = 9;
-    const totalY = 9;
+    // Crisp, thin, evenly layered page stack along the outer edge and curved bottom boundary.
+    const totalX = 7.5;
+    const totalY = 6.5;
     const stepX = totalX / leaves;
     const stepY = totalY / leaves;
     const isLeft = side === 'left';
+    const spineEdge = SPREAD_SPINE_X;
+    const archStartX = isLeft ? Math.max(page.x, spineEdge - SPREAD_ARCH_SPAN) : spineEdge;
+    const archEndX = isLeft ? spineEdge : Math.min(page.x + page.width, spineEdge + SPREAD_ARCH_SPAN);
 
     for (let i = leaves; i >= 1; i--) {
       const depthT = i / leaves;
-      const alternate = i % 2 === 0 ? (dark ? 0.045 : 0.024) : (dark ? -0.035 : -0.018);
-      const mixAmount = clamp01((dark ? 0.14 + depthT * 0.28 : 0.06 + depthT * 0.15) + alternate);
+      const alternate = i % 2 === 0 ? (dark ? 0.032 : 0.018) : (dark ? -0.024 : -0.012);
+      const mixAmount = clamp01((dark ? 0.12 + depthT * 0.24 : 0.05 + depthT * 0.13) + alternate);
       const leafColor = mixHex(page.paperColor, mixTarget, mixAmount);
       const dx = i * stepX;
       const dy = i * stepY;
-      const topOffset = dy * 0.3;
-      const spineDrop = i * 0.22;
+      const topOffset = dy * 0.22;
 
       ctx.save();
       if (i === leaves) {
-        ctx.shadowColor = shadowRgba(dark, dark ? 0.48 : 0.28);
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetX = isLeft ? -2 : 2;
-        ctx.shadowOffsetY = 3;
+        ctx.shadowColor = shadowRgba(dark, dark ? 0.40 : 0.20);
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetX = isLeft ? -1.5 : 1.5;
+        ctx.shadowOffsetY = 2.5;
       }
 
       ctx.beginPath();
       if (isLeft) {
         const outerX = page.x - dx;
-        const spineEdge = page.x + page.width;
         const bottomOuterY = page.y + page.height + dy;
-        const curveBot = flatToSpreadPoint(spineEdge, page.y + page.height).y;
-        const curveTop = flatToSpreadPoint(spineEdge, page.y).y;
-        const stackDip = curveBot + spineDrop;
         ctx.moveTo(outerX, page.y + topOffset);
-        const archStartX = Math.max(outerX + 2, spineEdge - SPREAD_ARCH_SPAN);
-        ctx.lineTo(archStartX, page.y + topOffset * 0.5);
-        for (let s = 1; s <= 12; s++) {
-          const bx = archStartX + ((spineEdge - archStartX) * s) / 12;
-          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y).y + spineDrop * 0.4);
-        }
-        ctx.lineTo(spineEdge, Math.max(curveTop + 2, stackDip));
+        ctx.lineTo(archStartX, page.y + topOffset * 0.35);
         for (let s = 1; s <= 16; s++) {
-          const bx = spineEdge - ((spineEdge - archStartX) * s) / 16;
           const t = s / 16;
-          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * Math.min(1, t * 1.35));
+          const bx = archStartX + (spineEdge - archStartX) * t;
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y).y + topOffset * 0.35 * (1 - t));
+        }
+        ctx.lineTo(spineEdge, flatToSpreadPoint(spineEdge, page.y + page.height).y);
+        for (let s = 1; s <= 20; s++) {
+          const t = s / 20;
+          const bx = spineEdge - (spineEdge - archStartX) * t;
+          // Smoothly taper bottom stack protrusion to 0 into the spine fold so no step appears.
+          const taper = t * t * (3 - 2 * t);
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * taper);
         }
         ctx.lineTo(outerX + 2, bottomOuterY);
         ctx.quadraticCurveTo(outerX, bottomOuterY, outerX, bottomOuterY - 2);
       } else {
-        const spineEdge = page.x;
         const outerX = page.x + page.width + dx;
         const bottomOuterY = page.y + page.height + dy;
-        const archEndX = Math.min(outerX - 2, spineEdge + SPREAD_ARCH_SPAN);
-        ctx.moveTo(spineEdge, flatToSpreadPoint(spineEdge, page.y).y + spineDrop * 0.4);
-        for (let s = 1; s <= 12; s++) {
-          const bx = spineEdge + ((archEndX - spineEdge) * s) / 12;
-          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y).y + topOffset * 0.5 * (s / 12));
+        ctx.moveTo(spineEdge, flatToSpreadPoint(spineEdge, page.y).y);
+        for (let s = 1; s <= 16; s++) {
+          const t = s / 16;
+          const bx = spineEdge + (archEndX - spineEdge) * t;
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y).y + topOffset * 0.35 * t);
         }
         ctx.lineTo(outerX, page.y + topOffset);
         ctx.lineTo(outerX, bottomOuterY - 2);
         ctx.quadraticCurveTo(outerX, bottomOuterY, outerX - 2, bottomOuterY);
-        for (let s = 0; s <= 16; s++) {
-          const bx = archEndX - ((archEndX - spineEdge) * s) / 16;
-          const t = 1 - s / 16;
-          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * Math.min(1, t * 1.35));
+        ctx.lineTo(archEndX, bottomOuterY);
+        for (let s = 1; s <= 20; s++) {
+          const t = 1 - s / 20;
+          const bx = spineEdge + (archEndX - spineEdge) * t;
+          const taper = t * t * (3 - 2 * t);
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * taper);
         }
       }
       ctx.closePath();
@@ -1031,40 +963,381 @@ export function drawNotebookPageStack(
       ctx.fill();
       ctx.restore();
 
+      // Draw crisp leaf edge divider ONLY along the exposed outer & bottom edges (never along spine).
       ctx.strokeStyle = dividerColor;
       ctx.lineWidth = dividerWidth;
+      ctx.beginPath();
+      if (isLeft) {
+        const outerX = page.x - dx;
+        const bottomOuterY = page.y + page.height + dy;
+        ctx.moveTo(outerX, page.y + topOffset);
+        ctx.lineTo(outerX, bottomOuterY - 2);
+        ctx.quadraticCurveTo(outerX, bottomOuterY, outerX + 2, bottomOuterY);
+        ctx.lineTo(archStartX, bottomOuterY);
+        for (let s = 1; s <= 16; s++) {
+          const t = 1 - s / 16;
+          const bx = spineEdge - (spineEdge - archStartX) * t;
+          const taper = t * t * (3 - 2 * t);
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * taper);
+        }
+      } else {
+        const outerX = page.x + page.width + dx;
+        const bottomOuterY = page.y + page.height + dy;
+        ctx.moveTo(outerX, page.y + topOffset);
+        ctx.lineTo(outerX, bottomOuterY - 2);
+        ctx.quadraticCurveTo(outerX, bottomOuterY, outerX - 2, bottomOuterY);
+        ctx.lineTo(archEndX, bottomOuterY);
+        for (let s = 1; s <= 16; s++) {
+          const t = 1 - s / 16;
+          const bx = spineEdge + (archEndX - spineEdge) * t;
+          const taper = t * t * (3 - 2 * t);
+          ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height).y + dy * taper);
+        }
+      }
       ctx.stroke();
     }
   }
 
-  // Contact shadow cast by the top active sheet onto the stack directly underneath.
+  ctx.restore();
+}
+
+function drawPageRulings(
+  ctx: CanvasRenderingContext2D,
+  page: NotebookPageRenderSpec,
+  side: 'single' | 'left' | 'right',
+  isSpreadCurve: boolean,
+  safeZoom: number,
+  safeDrawZoom: number,
+  dark: boolean,
+  renderZoomOverride?: number,
+): void {
+  if (page.paper === 'blank') return;
+  const projectPt = (x: number, y: number) => (isSpreadCurve ? flatToSpreadPoint(x, y) : { x, y });
+  const spacing = 28;
+  // Quiet Editorial Gutter Margin: keep rulings ~44px clear of the inner spine fold on double spreads.
+  const quietInner = 44;
+  const left = isSpreadCurve && side === 'right' ? page.x + quietInner : page.x + 32;
+  const right = isSpreadCurve && side === 'left'
+    ? page.x + page.width - quietInner
+    : isSpreadCurve && side === 'right'
+      ? page.x + page.width - 32
+      : page.x + page.width - 20;
+  const top = page.y + 28;
+  const bottom = page.y + page.height - 24;
+  // Keep turning snapshot rules at least 2 source pixels wide so 3D mesh filtering cannot drop them.
+  const lineWidth = Math.max(
+    0.95 / safeZoom,
+    renderZoomOverride && side === 'single' ? 2 / safeDrawZoom : 0,
+  );
+
   ctx.save();
-  ctx.shadowColor = shadowRgba(dark, dark ? 0.36 : 0.16);
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetX = side === 'left' ? -1 : side === 'right' ? 1 : 0;
-  ctx.shadowOffsetY = 2.5;
-  ctx.fillStyle = page.paperColor;
-  if (side === 'left' || side === 'right') {
-    const steps = 20;
-    const x0 = page.x + 1;
-    const x1 = page.x + page.width - 1;
+  ctx.strokeStyle = page.ruleColor;
+  ctx.fillStyle = page.ruleColor;
+  ctx.lineWidth = lineWidth;
+
+  if (page.paper === 'dots') {
+    const dotRadius = Math.max(
+      Math.min(1.45, 1.15 / safeZoom),
+      renderZoomOverride && side === 'single' ? 1.5 / safeDrawZoom : 0,
+    );
+    ctx.globalAlpha = 0.92;
     ctx.beginPath();
-    ctx.moveTo(x0, flatToSpreadPoint(x0, page.y + 1).y);
-    for (let i = 1; i <= steps; i++) {
-      const bx = x0 + ((x1 - x0) * i) / steps;
-      ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + 1).y);
+    for (let x = left; x <= right; x += spacing) {
+      for (let y = top; y < bottom; y += spacing) {
+        const p = projectPt(x, y);
+        ctx.moveTo(p.x + dotRadius, p.y);
+        ctx.arc(p.x, p.y, dotRadius, 0, Math.PI * 2);
+      }
     }
-    for (let i = steps; i >= 0; i--) {
-      const bx = x0 + ((x1 - x0) * i) / steps;
-      ctx.lineTo(bx, flatToSpreadPoint(bx, page.y + page.height - 1).y);
-    }
-    ctx.closePath();
     ctx.fill();
+  } else if (page.paper === 'ruled') {
+    const traceCurvedRule = (x0: number, x1: number, y: number) => {
+      if (!isSpreadCurve) {
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x1, y);
+        return;
+      }
+      const steps = 24;
+      const p0 = projectPt(x0, y);
+      ctx.moveTo(p0.x, p0.y);
+      for (let s = 1; s <= steps; s++) {
+        const bx = x0 + ((x1 - x0) * s) / steps;
+        const p = projectPt(bx, y);
+        ctx.lineTo(p.x, p.y);
+      }
+    };
+
+    ctx.globalAlpha = 0.90;
+    ctx.beginPath();
+    for (let y = top; y < bottom; y += spacing) {
+      traceCurvedRule(left, right, y);
+    }
+    ctx.stroke();
+
+    // Delicate header double-hairline above first rule.
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = lineWidth * 0.85;
+    ctx.beginPath();
+    traceCurvedRule(left, right, page.y + 24.5);
+    ctx.stroke();
+
+    // Subtle vertical margin rule clear of text column & editorial gutter.
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = dark ? withAlpha(page.ruleColor, 0.52) : 'rgba(196, 98, 92, 0.32)';
+    ctx.lineWidth = lineWidth * 0.92;
+    const marginX = isSpreadCurve && side === 'right' ? page.x + 50.5 : page.x + 27.5;
+    const mp0 = projectPt(marginX, page.y + 24.5);
+    const mp1 = projectPt(marginX, page.y + page.height - 26);
+    ctx.beginPath();
+    ctx.moveTo(mp0.x, mp0.y);
+    ctx.lineTo(mp1.x, mp1.y);
+    ctx.stroke();
+  } else if (page.paper === 'grid') {
+    const traceH = (y: number) => {
+      if (!isSpreadCurve) {
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        return;
+      }
+      const steps = 24;
+      const p0 = projectPt(left, y);
+      ctx.moveTo(p0.x, p0.y);
+      for (let s = 1; s <= steps; s++) {
+        const p = projectPt(left + ((right - left) * s) / steps, y);
+        ctx.lineTo(p.x, p.y);
+      }
+    };
+    const traceV = (x: number) => {
+      const p0 = projectPt(x, top);
+      const p1 = projectPt(x, bottom);
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+    };
+
+    ctx.globalAlpha = 0.74;
+    ctx.beginPath();
+    for (let i = 0, x = left; x <= right; i++, x += spacing) {
+      if (i % 5 !== 0) traceV(x);
+    }
+    for (let i = 0, y = top; y < bottom; i++, y += spacing) {
+      if (i % 5 !== 0) traceH(y);
+    }
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = lineWidth * 1.1;
+    ctx.beginPath();
+    for (let i = 0, x = left; x <= right; i++, x += spacing) {
+      if (i % 5 === 0) traceV(x);
+    }
+    for (let i = 0, y = top; y < bottom; i++, y += spacing) {
+      if (i % 5 === 0) traceH(y);
+    }
+    ctx.stroke();
+
+    // Crisp outer framing stroke following the page curve.
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    traceH(top);
+    traceH(bottom);
+    traceV(left);
+    traceV(right);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPageFolio(
+  ctx: CanvasRenderingContext2D,
+  page: NotebookPageRenderSpec,
+  pageNumber: number,
+  safeZoom: number,
+  dark: boolean,
+  isSpreadCurve: boolean,
+): void {
+  const label = String(pageNumber);
+  const ink = dark ? 'rgba(225, 228, 222, 0.56)' : 'rgba(82, 70, 56, 0.62)';
+  const rawCx = page.x + page.width * 0.5;
+  const rawCy = page.y + page.height - 10.5;
+  const pt = isSpreadCurve ? flatToSpreadPoint(rawCx, rawCy) : { x: rawCx, y: rawCy };
+  ctx.save();
+  ctx.font = "500 11px Georgia, 'Times New Roman', serif";
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, pt.x, pt.y);
+
+  const textWidth = ctx.measureText(label).width;
+  const gap = Math.max(5, textWidth * 0.5 + 5.5);
+  const dashLen = 10;
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.32;
+  ctx.lineWidth = Math.max(0.65, 0.75 / safeZoom);
+  ctx.beginPath();
+  ctx.moveTo(pt.x - gap - dashLen, pt.y);
+  ctx.lineTo(pt.x - gap, pt.y);
+  ctx.moveTo(pt.x + gap, pt.y);
+  ctx.lineTo(pt.x + gap + dashLen, pt.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Single-source physical N·L gutter shadow & crest light rendered on canvas
+ * ONLY for snapshot/export passes (`renderZoomOverride`) where the DOM `.notebook-spread-lighting` overlay is absent.
+ */
+function drawPhysicalSpreadLighting(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  width: number,
+  height: number,
+  dark: boolean,
+): void {
+  const zoneStart = Math.max(x0, SPREAD_SPINE_X - SPREAD_ARCH_SPAN);
+  const zoneEnd = Math.min(x0 + width, SPREAD_SPINE_X + SPREAD_ARCH_SPAN);
+  if (zoneEnd <= zoneStart) return;
+
+  const stops = 24;
+  const maxShadow = dark ? 0.405 : 0.242;
+  const maxHighlight = dark ? 0.042 : 0.14;
+
+  ctx.save();
+  ctx.globalCompositeOperation = dark ? 'source-over' : 'multiply';
+  const shadowGrad = ctx.createLinearGradient(zoneStart, 0, zoneEnd, 0);
+  for (let i = 0; i <= stops; i++) {
+    const t = i / stops;
+    const x = zoneStart + (zoneEnd - zoneStart) * t;
+    const { shadow } = spreadShadeProfile(x);
+    const alpha = clamp01(shadow * maxShadow);
+    shadowGrad.addColorStop(t, dark ? `rgba(0, 0, 0, ${alpha.toFixed(4)})` : `rgba(46, 36, 26, ${alpha.toFixed(4)})`);
+  }
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(zoneStart, y0, zoneEnd - zoneStart, height);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  const hiGrad = ctx.createLinearGradient(zoneStart, 0, zoneEnd, 0);
+  for (let i = 0; i <= stops; i++) {
+    const t = i / stops;
+    const x = zoneStart + (zoneEnd - zoneStart) * t;
+    const { highlight } = spreadShadeProfile(x);
+    const alpha = clamp01(highlight * maxHighlight);
+    hiGrad.addColorStop(t, dark ? `rgba(255, 255, 255, ${alpha.toFixed(4)})` : `rgba(255, 253, 248, ${alpha.toFixed(4)})`);
+  }
+  ctx.fillStyle = hiGrad;
+  ctx.fillRect(zoneStart, y0, zoneEnd - zoneStart, height);
+  ctx.restore();
+}
+
+function traceContinuousSpread(
+  ctx: CanvasRenderingContext2D,
+  leftX: number,
+  rightX: number,
+  topY: number,
+  bottomY: number,
+): void {
+  const r = 2;
+  const archLeft = Math.max(leftX + r, SPREAD_SPINE_X - SPREAD_ARCH_SPAN);
+  const archRight = Math.min(rightX - r, SPREAD_SPINE_X + SPREAD_ARCH_SPAN);
+  const archSteps = 48;
+
+  ctx.beginPath();
+  ctx.moveTo(leftX, topY + r);
+  ctx.quadraticCurveTo(leftX, topY, leftX + r, topY);
+  ctx.lineTo(archLeft, topY);
+  for (let i = 1; i <= archSteps; i++) {
+    const bx = archLeft + ((archRight - archLeft) * i) / archSteps;
+    const pt = flatToSpreadPoint(bx, topY);
+    ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.lineTo(rightX - r, topY);
+  ctx.quadraticCurveTo(rightX, topY, rightX, topY + r);
+  ctx.lineTo(rightX, bottomY - r);
+  ctx.quadraticCurveTo(rightX, bottomY, rightX - r, bottomY);
+  ctx.lineTo(archRight, bottomY);
+  for (let i = archSteps - 1; i >= 0; i--) {
+    const bx = archLeft + ((archRight - archLeft) * i) / archSteps;
+    const pt = flatToSpreadPoint(bx, bottomY);
+    ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.lineTo(leftX + r, bottomY);
+  ctx.quadraticCurveTo(leftX, bottomY, leftX, bottomY - r);
+  ctx.closePath();
+}
+
+function drawContinuousNotebookSpreadSurface(
+  ctx: CanvasRenderingContext2D,
+  leftPage: NotebookPageRenderSpec,
+  rightPage: NotebookPageRenderSpec,
+  pageStart: number,
+  paperZoom: number,
+  paperTexture: CanvasImageSource | null | undefined,
+  options?: { showFolio?: boolean; drawZoom?: number; renderZoomOverride?: number },
+): void {
+  const safeZoom = Math.max(0.05, paperZoom);
+  const safeDrawZoom = Math.max(0.05, options?.drawZoom ?? safeZoom);
+  const leftX = leftPage.x;
+  const rightX = rightPage.x + rightPage.width;
+  const topY = leftPage.y;
+  const bottomY = leftPage.y + leftPage.height;
+  const totalW = rightX - leftX;
+  const totalH = bottomY - topY;
+  const dark = isDarkColor(leftPage.paperColor);
+
+  ctx.save();
+  traceContinuousSpread(ctx, leftX, rightX, topY, bottomY);
+
+  if (leftPage.paperColor === rightPage.paperColor) {
+    ctx.fillStyle = leftPage.paperColor;
   } else {
-    ctx.fillRect(page.x + 1, page.y + 1, page.width - 2, page.height - 2);
+    const baseGrad = ctx.createLinearGradient(leftPage.x + leftPage.width, 0, rightPage.x, 0);
+    baseGrad.addColorStop(0, leftPage.paperColor);
+    baseGrad.addColorStop(1, rightPage.paperColor);
+    ctx.fillStyle = baseGrad;
+  }
+  ctx.fill();
+  ctx.clip();
+
+  // Continuous cotton paper fiber texture across the entire open spread (zero seam at gutter).
+  applyPaperGrain(ctx, leftX, topY, totalW, totalH, paperTexture, dark, 1);
+
+  // Subtle directional ambient paper warmth across the spread.
+  const wash = ctx.createLinearGradient(leftX, topY, rightX, bottomY);
+  if (dark) {
+    wash.addColorStop(0, 'rgba(255, 255, 255, 0.02)');
+    wash.addColorStop(1, 'rgba(0, 0, 0, 0.03)');
+  } else {
+    wash.addColorStop(0, 'rgba(255, 252, 244, 0.03)');
+    wash.addColorStop(1, 'rgba(130, 102, 70, 0.025)');
+  }
+  ctx.fillStyle = wash;
+  ctx.fillRect(leftX, topY, totalW, totalH);
+
+  // Curved stationery rulings with quiet 44px editorial inner gutter margins.
+  drawPageRulings(ctx, leftPage, 'left', true, safeZoom, safeDrawZoom, dark, options?.renderZoomOverride);
+  drawPageRulings(ctx, rightPage, 'right', true, safeZoom, safeDrawZoom, isDarkColor(rightPage.paperColor), options?.renderZoomOverride);
+
+  // Editorial folios (— N —).
+  if (options?.showFolio !== false) {
+    drawPageFolio(ctx, leftPage, pageStart, safeZoom, dark, true);
+    drawPageFolio(ctx, rightPage, pageStart + 1, safeZoom, isDarkColor(rightPage.paperColor), true);
+  }
+
+  // Only paint physical N·L gutter shadow onto canvas when DOM `.notebook-spread-lighting` is absent (snapshots/exports).
+  if (options?.renderZoomOverride) {
+    drawPhysicalSpreadLighting(ctx, leftX, topY, totalW, totalH, dark);
   }
   ctx.restore();
 
+  // Single clean outer perimeter hairline around the continuous spread — NEVER stroke x=595 or x=615.
+  ctx.save();
+  traceContinuousSpread(ctx, leftX, rightX, topY, bottomY);
+  ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(78, 64, 48, 0.18)';
+  ctx.lineWidth = 0.9 / safeZoom;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1082,7 +1355,6 @@ export function drawNotebookSheetSurface(
   const dark = isDarkColor(page.paperColor);
 
   const isSpreadCurve = (side === 'left' || side === 'right') && page.x >= 0 && Math.abs((side === 'left' ? page.x + page.width : page.x) - SPREAD_SPINE_X) < 30;
-  const projectPt = (x: number, y: number) => (isSpreadCurve ? flatToSpreadPoint(x, y) : { x, y });
 
   const traceSheet = () => {
     if (side === 'left' || side === 'right') {
@@ -1142,131 +1414,10 @@ export function drawNotebookSheetSurface(
   ctx.fillStyle = wash;
   ctx.fillRect(page.x, page.y, page.width, page.height);
 
-  // Refined stationery rulings (exact geometry invariants preserved).
-  if (page.paper !== 'blank') {
-    const spacing = 28;
-    const left = page.x + 32;
-    const right = page.x + page.width - 20;
-    const top = page.y + 28;
-    const bottom = page.y + page.height - 24;
-    // Keep turning snapshot rules at least 2 source pixels wide so 3D mesh filtering cannot drop them.
-    const lineWidth = Math.max(
-      0.95 / safeZoom,
-      options?.renderZoomOverride && side === 'single' ? 2 / safeDrawZoom : 0,
-    );
+  // Refined stationery rulings (with 44px quiet inner gutter margin on double spreads).
+  drawPageRulings(ctx, page, side, isSpreadCurve, safeZoom, safeDrawZoom, dark, options?.renderZoomOverride);
 
-    ctx.save();
-    ctx.strokeStyle = page.ruleColor;
-    ctx.fillStyle = page.ruleColor;
-    ctx.lineWidth = lineWidth;
-
-    if (page.paper === 'dots') {
-      const dotRadius = Math.max(
-        Math.min(1.45, 1.15 / safeZoom),
-        options?.renderZoomOverride && side === 'single' ? 1.5 / safeDrawZoom : 0,
-      );
-      ctx.globalAlpha = 0.92;
-      ctx.beginPath();
-      for (let x = left; x < right; x += spacing) {
-        for (let y = top; y < bottom; y += spacing) {
-          const p = projectPt(x, y);
-          ctx.moveTo(p.x + dotRadius, p.y);
-          ctx.arc(p.x, p.y, dotRadius, 0, Math.PI * 2);
-        }
-      }
-      ctx.fill();
-    } else if (page.paper === 'ruled') {
-      const ruleLeft = isSpreadCurve && side === 'right' ? page.x + 36 : left;
-      const ruleRight = isSpreadCurve && side === 'left' ? page.x + page.width - 36 : right;
-      const traceCurvedRule = (x0: number, x1: number, y: number) => {
-        if (!isSpreadCurve) {
-          ctx.moveTo(x0, y);
-          ctx.lineTo(x1, y);
-          return;
-        }
-        const steps = 20;
-        const p0 = projectPt(x0, y);
-        ctx.moveTo(p0.x, p0.y);
-        for (let s = 1; s <= steps; s++) {
-          const bx = x0 + ((x1 - x0) * s) / steps;
-          const p = projectPt(bx, y);
-          ctx.lineTo(p.x, p.y);
-        }
-      };
-
-      ctx.globalAlpha = 0.90;
-      ctx.beginPath();
-      for (let y = top; y < bottom; y += spacing) {
-        traceCurvedRule(ruleLeft, ruleRight, y);
-      }
-      ctx.stroke();
-
-      // Delicate header double-hairline above first rule.
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = lineWidth * 0.85;
-      ctx.beginPath();
-      traceCurvedRule(ruleLeft, ruleRight, page.y + 24.5);
-      ctx.stroke();
-
-      // Subtle vertical margin rule clear of text column & editorial gutter.
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = dark ? withAlpha(page.ruleColor, 0.52) : 'rgba(196, 98, 92, 0.34)';
-      ctx.lineWidth = lineWidth * 0.92;
-      const marginX = isSpreadCurve && side === 'right' ? page.x + 44.5 : page.x + 27.5;
-      const mp0 = projectPt(marginX, page.y + 24.5);
-      const mp1 = projectPt(marginX, page.y + page.height - 26);
-      ctx.beginPath();
-      ctx.moveTo(mp0.x, mp0.y);
-      ctx.lineTo(mp1.x, mp1.y);
-      ctx.stroke();
-    } else if (page.paper === 'grid') {
-      const traceH = (y: number) => {
-        if (!isSpreadCurve) { ctx.moveTo(left, y); ctx.lineTo(right, y); return; }
-        const p0 = projectPt(left, y); ctx.moveTo(p0.x, p0.y);
-        for (let s = 1; s <= 20; s++) { const p = projectPt(left + ((right - left) * s) / 20, y); ctx.lineTo(p.x, p.y); }
-      };
-      const traceV = (x: number) => {
-        const p0 = projectPt(x, top);
-        const p1 = projectPt(x, bottom);
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-      };
-
-      ctx.globalAlpha = 0.74;
-      ctx.beginPath();
-      for (let i = 0, x = left; x < right; i++, x += spacing) {
-        if (i % 5 !== 0) traceV(x);
-      }
-      for (let i = 0, y = top; y < bottom; i++, y += spacing) {
-        if (i % 5 !== 0) traceH(y);
-      }
-      ctx.stroke();
-
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = lineWidth * 1.1;
-      ctx.beginPath();
-      for (let i = 0, x = left; x < right; i++, x += spacing) {
-        if (i % 5 === 0) traceV(x);
-      }
-      for (let i = 0, y = top; y < bottom; i++, y += spacing) {
-        if (i % 5 === 0) traceH(y);
-      }
-      ctx.stroke();
-
-      // Crisp outer framing stroke following the page curve.
-      ctx.globalAlpha = 0.88;
-      ctx.lineWidth = lineWidth;
-      ctx.beginPath();
-      traceH(top);
-      traceH(bottom);
-      traceV(left);
-      traceV(right);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Hinge/curvature lighting & single-page perforation.
+  // Single-page perforation & spiral hinge AO; double-page lighting only in snapshot mode (`renderZoomOverride`).
   if (side === 'single') {
     const perfY = page.y + 22.5;
     ctx.save();
@@ -1315,82 +1466,26 @@ export function drawNotebookSheetSurface(
       ctx.ellipse(hx, hy, 7.2, 3.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // Wide, quiet editorial gutter lighting: soft dip into binding fold -> gentle arch crest -> smooth falloff.
-    const archSpan = Math.min(180, page.width * 0.30);
-    const seamAlpha = dark ? 0.22 : 0.115;
-    const isLeft = side === 'left';
-    const seamX = isLeft ? page.x + page.width : page.x;
-    const archEndX = isLeft ? seamX - archSpan : seamX + archSpan;
-    const rectX = isLeft ? archEndX : seamX;
-    const highlightColor = dark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 253, 246, 0.24)';
-
-    const archGrad = ctx.createLinearGradient(seamX, 0, archEndX, 0);
-    archGrad.addColorStop(0, shadowRgba(dark, seamAlpha));
-    archGrad.addColorStop(0.14, shadowRgba(dark, dark ? 0.11 : 0.055));
-    archGrad.addColorStop(0.32, shadowRgba(dark, dark ? 0.032 : 0.014));
-    archGrad.addColorStop(0.46, 'rgba(0, 0, 0, 0)');
-    archGrad.addColorStop(0.60, highlightColor);
-    archGrad.addColorStop(0.78, shadowRgba(dark, dark ? 0.02 : 0.008));
-    archGrad.addColorStop(1, shadowRgba(dark, 0));
-    ctx.fillStyle = archGrad;
-    ctx.fillRect(rectX, page.y, archSpan, page.height);
-
-    // Gentle top/bottom corner ambient occlusion matching the curved dip.
-    const cornerSpan = Math.min(90, page.width * 0.16);
-    const cornerAlpha = dark ? 0.095 : 0.042;
-    const topCurve = ctx.createRadialGradient(seamX, flatToSpreadPoint(seamX, page.y).y, 0, seamX, flatToSpreadPoint(seamX, page.y).y, cornerSpan);
-    topCurve.addColorStop(0, shadowRgba(dark, cornerAlpha));
-    topCurve.addColorStop(0.55, shadowRgba(dark, cornerAlpha * 0.28));
-    topCurve.addColorStop(1, shadowRgba(dark, 0));
-    ctx.fillStyle = topCurve;
-    ctx.fillRect(isLeft ? seamX - cornerSpan : seamX, page.y, cornerSpan, cornerSpan);
-
-    const bottomCurve = ctx.createRadialGradient(seamX, flatToSpreadPoint(seamX, page.y + page.height).y, 0, seamX, flatToSpreadPoint(seamX, page.y + page.height).y, cornerSpan);
-    bottomCurve.addColorStop(0, shadowRgba(dark, cornerAlpha));
-    bottomCurve.addColorStop(0.55, shadowRgba(dark, cornerAlpha * 0.28));
-    bottomCurve.addColorStop(1, shadowRgba(dark, 0));
-    ctx.fillStyle = bottomCurve;
-    ctx.fillRect(isLeft ? seamX - cornerSpan : seamX, page.y + page.height - cornerSpan, cornerSpan, cornerSpan);
+  } else if (options?.renderZoomOverride) {
+    drawPhysicalSpreadLighting(ctx, page.x, page.y, page.width, page.height, dark);
   }
 
   // Editorial folio (— N —).
   if (options?.showFolio !== false) {
-    const label = String(pageNumber);
-    const ink = dark ? 'rgba(225, 228, 222, 0.56)' : 'rgba(82, 70, 56, 0.62)';
-    const cx = page.x + page.width * 0.5;
-    const cy = page.y + page.height - 10.5;
-    ctx.save();
-    ctx.font = "500 11px Georgia, 'Times New Roman', serif";
-    ctx.fillStyle = ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, cy);
-
-    const textWidth = ctx.measureText(label).width;
-    const gap = Math.max(5, textWidth * 0.5 + 5.5);
-    const dashLen = 10;
-    ctx.strokeStyle = ink;
-    ctx.globalAlpha = 0.32;
-    ctx.lineWidth = Math.max(0.65, 0.75 / safeZoom);
-    ctx.beginPath();
-    ctx.moveTo(cx - gap - dashLen, cy);
-    ctx.lineTo(cx - gap, cy);
-    ctx.moveTo(cx + gap, cy);
-    ctx.lineTo(cx + gap + dashLen, cy);
-    ctx.stroke();
-    ctx.restore();
+    drawPageFolio(ctx, page, pageNumber, safeZoom, dark, isSpreadCurve);
   }
 
   ctx.restore();
 
-  // Crisp translucent paper edge outline matching stock tone.
-  ctx.save();
-  traceSheet();
-  ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(78, 64, 48, 0.20)';
-  ctx.lineWidth = 1 / safeZoom;
-  ctx.stroke();
-  ctx.restore();
+  // Outer perimeter outline ONLY on single-page sheets (double-page snapshots never stroke the inner spine seam).
+  if (side === 'single') {
+    ctx.save();
+    traceSheet();
+    ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(78, 64, 48, 0.20)';
+    ctx.lineWidth = 1 / safeZoom;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 type SpreadCacheEntry = {
@@ -1440,23 +1535,39 @@ export function drawCachedNotebookSpread(
     renderZoomOverride,
   } = options;
 
-  // Direct draw for page-turn snapshot captures or non-DOM test environments
-  if (renderZoomOverride || typeof document === 'undefined') {
+  const renderSpread = (targetCtx: CanvasRenderingContext2D, targetPaperZoom: number, targetDrawZoom: number) => {
     if (!surfaceOnly && coverColor) {
-      drawNotebookCoverAndSpine(ctx, pages, coverColor, singlePage, pageStart, totalPages, paperZoom);
+      drawNotebookCoverAndSpine(targetCtx, pages, coverColor, singlePage, pageStart, totalPages, targetPaperZoom);
+    }
+    if (!singlePage && pages.length >= 2 && !pageSide) {
+      if (!surfaceOnly && coverColor) {
+        drawNotebookPageStack(targetCtx, pages[0], 'left', targetPaperZoom, pageStart, totalPages);
+        drawNotebookPageStack(targetCtx, pages[1], 'right', targetPaperZoom, pageStart + 1, totalPages);
+      }
+      drawContinuousNotebookSpreadSurface(targetCtx, pages[0], pages[1], pageStart, targetPaperZoom, paperTexture, {
+        showFolio: !!coverColor,
+        drawZoom: targetDrawZoom,
+        renderZoomOverride,
+      });
+      return;
     }
     for (const [index, page] of pages.entries()) {
       const side: 'single' | 'left' | 'right' = pageSide || (singlePage ? 'single' : index === 0 ? 'left' : 'right');
       const pageNumber = pageStart + index;
       if (!surfaceOnly && coverColor) {
-        drawNotebookPageStack(ctx, page, side, paperZoom, pageNumber, totalPages);
+        drawNotebookPageStack(targetCtx, page, side, targetPaperZoom, pageNumber, totalPages);
       }
-      drawNotebookSheetSurface(ctx, page, side, pageNumber, paperZoom, paperTexture, {
+      drawNotebookSheetSurface(targetCtx, page, side, pageNumber, targetPaperZoom, paperTexture, {
         showFolio: !!coverColor,
-        drawZoom,
+        drawZoom: targetDrawZoom,
         renderZoomOverride,
       });
     }
+  };
+
+  // Direct draw for page-turn snapshot captures or non-DOM test environments
+  if (renderZoomOverride || typeof document === 'undefined') {
+    renderSpread(ctx, paperZoom, drawZoom);
     return;
   }
 
@@ -1501,20 +1612,7 @@ export function drawCachedNotebookSpread(
     const octx = offscreen.getContext('2d');
     if (octx) {
       octx.setTransform(effectiveScale, 0, 0, effectiveScale, -originX * effectiveScale, -originY * effectiveScale);
-      if (!surfaceOnly && coverColor) {
-        drawNotebookCoverAndSpine(octx, pages, coverColor, singlePage, pageStart, totalPages, effectiveScale);
-      }
-      for (const [index, page] of pages.entries()) {
-        const side: 'single' | 'left' | 'right' = pageSide || (singlePage ? 'single' : index === 0 ? 'left' : 'right');
-        const pageNumber = pageStart + index;
-        if (!surfaceOnly && coverColor) {
-          drawNotebookPageStack(octx, page, side, effectiveScale, pageNumber, totalPages);
-        }
-        drawNotebookSheetSurface(octx, page, side, pageNumber, effectiveScale, paperTexture, {
-          showFolio: !!coverColor,
-          drawZoom: effectiveScale,
-        });
-      }
+      renderSpread(octx, effectiveScale, effectiveScale);
       cachedNotebookSpread = { key, canvas: offscreen, originX, originY, worldW, worldH };
     }
   }
