@@ -1,199 +1,945 @@
 import { isDarkColor } from './notebookPaperRenderer';
-import { PAPER_SEGMENTS, paperFacing, paperPoint, projectPaper, turnPose, verticalStripRanges, type PaperPoint, type TurnGeometry } from './pageTurnGeometry';
+import {
+  PAPER_GRID_COLS,
+  PAPER_GRID_ROWS,
+  PAPER_SEGMENTS,
+  PAPER_VERTEX_STRIDE,
+  SPIRAL_VERTEX_STRIDE,
+  buildSpiralMesh,
+  createPaperMeshDescriptor,
+  fillPaperMeshVertices,
+  paperFacing,
+  paperPoint,
+  projectPaper,
+  turnPose,
+  verticalStripRanges,
+  type PaperMeshDescriptor,
+  type PaperPoint,
+  type TurnGeometry,
+} from './pageTurnGeometry';
 import { PAGE_HEIGHT, PAGE_WIDTH } from './notebookModel';
-import { BINDING_CENTERS, BINDING_HOLE_RX, BINDING_Y } from './spiralGeometry';
+import { BINDING_CENTERS, BINDING_HOLE_RX, BINDING_HOLE_RY, BINDING_Y } from './spiralGeometry';
 import type { PageTurnTexture } from './pageTurnTexture';
+
 export interface PaperScene extends TurnGeometry {
-    front: PageTurnTexture;
-    back: PageTurnTexture;
-    stationary?: PageTurnTexture;
-    paperColor?: string;
+  front: PageTurnTexture;
+  back: PageTurnTexture;
+  stationary?: PageTurnTexture;
+  paperColor?: string;
 }
-type UV = {
-    x: number;
-    y: number;
+
+export interface SceneBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Camera distance factor shared by WebGL2 projection and CSS 3D fallback. */
+const CAMERA_DISTANCE_FACTOR = 4.2;
+
+/**
+ * Reserves generous screen-space padding so perspective-magnified corners of the
+ * turning 3D sheet never clip at the canvas edges during the 90° pass.
+ */
+export function sceneBounds(turn: TurnGeometry): SceneBounds {
+  if (turn.axis === 'vertical') {
+    const topPad = Math.max(110, turn.height * 0.24);
+    const sidePad = turn.width * 0.26;
+    const bottomPad = turn.height * 0.22;
+    return {
+      x: -sidePad,
+      y: -topPad,
+      width: turn.width + sidePad * 2,
+      height: turn.height + topPad + bottomPad,
+    };
+  }
+  const sidePad = turn.width * 0.14;
+  const topPad = turn.height * 0.18;
+  return {
+    x: turn.direction === 'next' ? -turn.width - turn.gutter - sidePad : -sidePad,
+    y: -topPad,
+    width: turn.width * 2 + turn.gutter + sidePad * 2,
+    height: turn.height + topPad * 2,
+  };
+}
+
+type RgbVec3 = [number, number, number];
+
+export interface WirePalette {
+  hi: RgbVec3;
+  mid: RgbVec3;
+  lo: RgbVec3;
+}
+
+const DEFAULT_WIRE_PALETTE: WirePalette = {
+  hi: [252 / 255, 250 / 255, 244 / 255],
+  mid: [167 / 255, 175 / 255, 176 / 255],
+  lo: [77 / 255, 85 / 255, 88 / 255],
 };
-export function sceneBounds(turn: TurnGeometry) {
+
+function parseCssColor(raw: string): RgbVec3 | null {
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (hex.length === 3) {
+      return [
+        parseInt(hex[0] + hex[0], 16) / 255,
+        parseInt(hex[1] + hex[1], 16) / 255,
+        parseInt(hex[2] + hex[2], 16) / 255,
+      ];
+    }
+    if (hex.length >= 6) {
+      return [
+        parseInt(hex.slice(0, 2), 16) / 255,
+        parseInt(hex.slice(2, 4), 16) / 255,
+        parseInt(hex.slice(4, 6), 16) / 255,
+      ];
+    }
+  }
+  const rgbMatch = s.match(/rgba?\(\s*([0-9.]+)[,\s]+([0-9.]+)[,\s]+([0-9.]+)/i);
+  if (rgbMatch) {
+    return [
+      Math.max(0, Math.min(1, Number(rgbMatch[1]) / 255)),
+      Math.max(0, Math.min(1, Number(rgbMatch[2]) / 255)),
+      Math.max(0, Math.min(1, Number(rgbMatch[3]) / 255)),
+    ];
+  }
+  const srgbMatch = s.match(/color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/i);
+  if (srgbMatch) {
+    return [
+      Math.max(0, Math.min(1, Number(srgbMatch[1]))),
+      Math.max(0, Math.min(1, Number(srgbMatch[2]))),
+      Math.max(0, Math.min(1, Number(srgbMatch[3]))),
+    ];
+  }
+  return null;
+}
+
+/** Resolves `--nb-wire-hi/mid/lo` CSS tokens (including `color-mix`) to linear RGB triplets. */
+export function readWirePalette(host: HTMLElement | null): WirePalette {
+  if (typeof document === 'undefined' || !host) return DEFAULT_WIRE_PALETTE;
+  try {
+    const scope = host.closest('.type-single, .notebook-open-book') ?? host;
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;pointer-events:none;';
+    scope.appendChild(probe);
+
+    const resolve = (name: string, fallback: RgbVec3): RgbVec3 => {
+      probe.style.color = '';
+      probe.style.color = `var(${name})`;
+      const computed = getComputedStyle(probe).color;
+      return (computed && computed !== 'rgb(0, 0, 0)' ? parseCssColor(computed) : null) ?? fallback;
+    };
+
+    const hi = resolve('--nb-wire-hi', DEFAULT_WIRE_PALETTE.hi);
+    const mid = resolve('--nb-wire-mid', DEFAULT_WIRE_PALETTE.mid);
+    const lo = resolve('--nb-wire-lo', DEFAULT_WIRE_PALETTE.lo);
+    probe.remove();
+
+    // If CSS tokens weren't defined in this scope, preserve brushed pewter sheen contrast.
+    if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < 0.08) {
+      return DEFAULT_WIRE_PALETTE;
+    }
+    return { hi, mid, lo };
+  } catch {
+    return DEFAULT_WIRE_PALETTE;
+  }
+}
+
+/** Builds a WebGL2 column-major matrix mapping page-local (px, py, pz) to clip space. */
+function buildProjectionMatrix(bounds: SceneBounds, camDist: number, out: Float32Array) {
+  const cx = bounds.x + bounds.width * 0.5;
+  const cy = bounds.y + bounds.height * 0.5;
+  const sx = camDist / (bounds.width * 0.5);
+  const sy = camDist / (bounds.height * 0.5);
+  const near = Math.max(20, camDist * 0.22);
+  const far = camDist * 2.8;
+  const A = -(far + near) / (far - near);
+  const B = -(2 * far * near) / (far - near);
+
+  // Maps:
+  //   x_cam = px - cx
+  //   y_cam = cy - py
+  //   z_cam = pz - camDist
+  //   x_clip = sx * x_cam
+  //   y_clip = sy * y_cam
+  //   z_clip = A * z_cam + B
+  //   w_clip = -z_cam = camDist - pz
+  out.fill(0);
+  // Column 0 (px)
+  out[0] = sx;
+  // Column 1 (py)
+  out[5] = -sy;
+  // Column 2 (pz)
+  out[10] = A;
+  out[11] = -1;
+  // Column 3 (translation = 1)
+  out[12] = -sx * cx;
+  out[13] = sy * cy;
+  out[14] = -A * camDist + B;
+  out[15] = camDist;
+}
+
+const PAPER_VERT_SRC = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+
+uniform mat4 uProj;
+
+out vec3 vPos;
+out vec3 vNormal;
+out vec2 vUv;
+
+void main() {
+  vPos = aPos;
+  vNormal = aNormal;
+  vUv = aUv;
+  gl_Position = uProj * vec4(aPos, 1.0);
+}
+`;
+
+const PAPER_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vPos;
+in vec3 vNormal;
+in vec2 vUv;
+
+uniform sampler2D uFrontTex;
+uniform sampler2D uBackTex;
+
+uniform int uMode;          // 0 = stationary sheet, 1 = turning 32x16 sheet
+uniform int uAxis;          // 0 = horizontal, 1 = vertical
+uniform int uDirNext;       // 1 = next, 0 = previous
+uniform int uIsSinglePage;  // 1 = single-page Wire-O spiral
+uniform int uDarkPaper;     // 1 = dark paper stock
+
+uniform vec2 uPageSize;     // (width, height)
+uniform vec3 uPaperColor;
+uniform float uLift;        // sin(pi * travel)
+uniform float uAngle;       // 0..pi
+uniform float uTurnEdge;    // projected edge coord along active axis
+uniform float uHingeCoord;  // hinge coord in page units (horizontal: -gutter/2, vertical: BINDING_Y scaled)
+uniform float uBindingY;    // scaled BINDING_Y
+uniform float uHoleRx;      // scaled BINDING_HOLE_RX
+uniform float uHoleCenters[18];
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float valueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float paperGrain(vec2 uv) {
+  float fine = valueNoise(uv * vec2(260.0, 360.0));
+  float fiber = valueNoise(uv * vec2(72.0, 320.0) + vec2(11.3, 4.7));
+  float cloud = valueNoise(uv * vec2(18.0, 26.0));
+  return (fine * 0.5 + fiber * 0.32 + cloud * 0.18) - 0.5;
+}
+
+void main() {
+  if (uMode == 0) {
+    vec4 tex = texture(uFrontTex, vUv);
+    if (tex.a < 0.1) discard;
+
+    vec3 rgb = tex.rgb;
+    float shadowAmt = 0.0;
+    vec3 shadowColor = uDarkPaper == 1 ? vec3(0.0, 0.0, 0.0) : vec3(0.145, 0.098, 0.055);
+
+    if (uAxis == 1) {
+      // Vertical soft cast shadow sweeping beneath the lifting sheet.
+      float reach = max(24.0, uTurnEdge + uPageSize.y * 0.19 * uLift);
+      float yRatio = clamp(vPos.y / reach, 0.0, 1.0);
+      float falloff = pow(1.0 - yRatio, 1.65);
+      shadowAmt = falloff * uLift * (uDarkPaper == 1 ? 0.38 : 0.25);
+
+      // Subtle contact occlusion pools below each punched Wire-O slot.
+      if (vPos.y < uBindingY + 26.0) {
+        float pool = 0.0;
+        for (int i = 0; i < 18; i++) {
+          float dx = (vPos.x - uHoleCenters[i]) / max(1.0, uHoleRx * 1.45);
+          float dy = (vPos.y - (uBindingY + 8.0)) / max(1.0, uHoleRx * 1.15);
+          float d2 = dx * dx + dy * dy;
+          if (d2 < 1.0) pool = max(pool, 1.0 - d2);
+        }
+        shadowAmt = max(shadowAmt, pool * pool * uLift * (uDarkPaper == 1 ? 0.26 : 0.14));
+      }
+    } else {
+      // Horizontal cast shadow anchored at the spine gutter extending to the curled free edge.
+      float tail = uPageSize.x * 0.18 * uLift;
+      if (uDirNext == 1) {
+        float reach = max(uPageSize.x * 0.12, uTurnEdge + tail);
+        float t = clamp(vPos.x / reach, 0.0, 1.0);
+        shadowAmt = pow(1.0 - t, 1.7) * uLift * (uDarkPaper == 1 ? 0.38 : 0.24);
+      } else {
+        float startX = min(uPageSize.x * 0.88, uTurnEdge - tail);
+        float span = max(12.0, uPageSize.x - startX);
+        float t = clamp((uPageSize.x - vPos.x) / span, 0.0, 1.0);
+        shadowAmt = pow(1.0 - t, 1.7) * uLift * (uDarkPaper == 1 ? 0.38 : 0.24);
+      }
+    }
+
+    rgb = mix(rgb, shadowColor, clamp(shadowAmt, 0.0, 0.62));
+    fragColor = vec4(rgb, tex.a);
+    return;
+  }
+
+  // Turning 32x16 curved sheet
+  bool isFront = gl_FrontFacing;
+  vec2 frontUv = (uAxis == 0 && uDirNext == 0) ? vec2(1.0 - vUv.x, vUv.y) : vUv;
+  vec2 backUv = (uAxis == 0 && uDirNext == 1) ? vec2(1.0 - vUv.x, vUv.y) : vUv;
+
+  vec3 baseRgb;
+  float alpha;
+
+  if (isFront) {
+    vec4 f = texture(uFrontTex, frontUv);
+    baseRgb = f.rgb;
+    alpha = f.a;
+  } else if (uIsSinglePage == 1) {
+    // Textured reverse side of a single-page Wire-O sheet with subtle paper fiber & faint ink bleed-through.
+    vec4 holeSrc = texture(uBackTex, backUv);
+    alpha = holeSrc.a;
+    vec2 bleedUv = frontUv;
+    vec4 bleed = texture(uFrontTex, bleedUv);
+    float grain = paperGrain(vUv);
+    vec3 warmBack = mix(uPaperColor, uDarkPaper == 1 ? vec3(0.08, 0.09, 0.10) : vec3(0.955, 0.935, 0.895), 0.18);
+    warmBack += vec3(grain) * (uDarkPaper == 1 ? 0.048 : 0.036);
+    float bleedAmt = uDarkPaper == 1 ? 0.04 : 0.06;
+    baseRgb = mix(warmBack, bleed.rgb, bleedAmt * bleed.a);
+  } else {
+    vec4 b = texture(uBackTex, backUv);
+    baseRgb = b.rgb;
+    alpha = b.a;
+  }
+
+  if (alpha < 0.1) discard;
+
+  // Flat endpoints preserve exact live-canvas luminance without lighting shifts.
+  if (uLift < 0.002) {
+    fragColor = vec4(baseRgb, alpha);
+    return;
+  }
+
+  vec3 N = normalize(vNormal);
+  if (!isFront) N = -N;
+
+  vec3 L1 = normalize(vec3(-0.34, 0.42, 0.84));
+  vec3 L2 = normalize(vec3(0.32, -0.30, 0.90));
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  vec3 H = normalize(L1 + V);
+
+  float ndl1 = max(dot(N, L1), 0.0);
+  float ndl2 = max(dot(N, L2), 0.0);
+  float diffuse = 0.72 + 0.28 * ndl1 + 0.10 * ndl2;
+
+  // Soft hinge/spine ambient occlusion so the fold feels physically anchored.
+  float sNorm = uAxis == 1 ? vUv.y : vUv.x;
+  float hingeAo = 1.0 - (1.0 - smoothstep(0.0, 0.14, sNorm)) * (uDarkPaper == 1 ? 0.24 : 0.13) * uLift;
+
+  // Subtle hole-collar occlusion around Wire-O slots on the moving vertical sheet.
+  float slotAo = 1.0;
+  if (uAxis == 1 && vUv.y < (uBindingY + 24.0) / max(1.0, uPageSize.y)) {
+    float px = vUv.x * uPageSize.x;
+    float py = vUv.y * uPageSize.y;
+    float pool = 0.0;
+    for (int i = 0; i < 18; i++) {
+      float dx = (px - uHoleCenters[i]) / max(1.0, uHoleRx * 1.25);
+      float dy = (py - uBindingY) / max(1.0, uHoleRx * 0.95);
+      float d2 = dx * dx + dy * dy;
+      if (d2 < 1.0) pool = max(pool, 1.0 - d2);
+    }
+    slotAo = 1.0 - pool * uLift * (uDarkPaper == 1 ? 0.28 : 0.14);
+  }
+
+  float light = mix(1.0, clamp(diffuse * hingeAo * slotAo, 0.62, 1.12), uLift * 0.92 + 0.08);
+  vec3 litRgb = baseRgb * light;
+
+  // Delicate matte paper specular crest moving along the cylindrical curve.
+  float specPow = uDarkPaper == 1 ? 14.0 : 18.0;
+  float spec = pow(max(dot(N, H), 0.0), specPow) * uLift * (uDarkPaper == 1 ? 0.075 : 0.095);
+  vec3 sheenColor = uDarkPaper == 1 ? vec3(0.92, 0.94, 0.98) : vec3(1.0, 0.99, 0.96);
+  litRgb += sheenColor * spec;
+
+  // Subtle warm edge thickness glint along the free outer edge.
+  float rim = smoothstep(0.985, 1.0, sNorm) * uLift * (uDarkPaper == 1 ? 0.09 : 0.16);
+  litRgb = mix(litRgb, sheenColor, rim);
+
+  // Faint shadow tint near grazing silhouette back-angle so the paper never reads flat.
+  float edgeDark = (1.0 - abs(dot(N, V))) * uLift * (uDarkPaper == 1 ? 0.18 : 0.09);
+  vec3 shadeTint = uDarkPaper == 1 ? vec3(0.0, 0.0, 0.0) : vec3(0.18, 0.13, 0.08);
+  litRgb = mix(litRgb, shadeTint, edgeDark);
+
+  fragColor = vec4(clamp(litRgb, 0.0, 1.0), alpha);
+}
+`;
+
+const SPIRAL_VERT_SRC = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in float aArcT;
+layout(location = 3) in float aSide;
+
+uniform mat4 uProj;
+
+out vec3 vNormal;
+out float vArcT;
+out float vSide;
+out float vZ;
+
+void main() {
+  vNormal = aNormal;
+  vArcT = aArcT;
+  vSide = aSide;
+  vZ = aPos.z;
+  gl_Position = uProj * vec4(aPos, 1.0);
+}
+`;
+
+const SPIRAL_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec3 vNormal;
+in float vArcT;
+in float vSide;
+in float vZ;
+
+uniform vec3 uWireHi;
+uniform vec3 uWireMid;
+uniform vec3 uWireLo;
+
+out vec4 fragColor;
+
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 L1 = normalize(vec3(-0.38, 0.56, 0.73));
+  vec3 L2 = normalize(vec3(0.45, -0.18, 0.87));
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+
+  // Satin brushed pewter cylindrical sheen across cross-section + arch height.
+  float band = 0.5 + 0.5 * dot(N, normalize(vec3(0.35, 0.65, 0.67)));
+  vec3 base = mix(uWireLo, uWireMid, smoothstep(0.08, 0.58, band));
+  base = mix(base, uWireHi, smoothstep(0.58, 0.96, band));
+
+  // Rear arch recedes slightly darker than the polished front arch for real depth separation.
+  float frontBias = smoothstep(-10.0, 10.0, vZ);
+  base *= mix(0.62, 1.04, frontBias);
+
+  // Dual specular glints mimicking satin-finished twin-loop steel wire.
+  float spec1 = pow(max(dot(N, H1), 0.0), 34.0) * mix(0.28, 0.88, frontBias);
+  float spec2 = pow(max(dot(N, H2), 0.0), 12.0) * 0.22;
+
+  // Ambient occlusion darkening right where the wire enters the punched slots.
+  float entryAo = smoothstep(0.0, 0.14, vArcT) * smoothstep(1.0, 0.86, vArcT);
+  float ao = mix(0.36, 1.0, entryAo);
+
+  // Slight rim darkness at cylindrical edges gives crisp separation against bright paper.
+  float edgeRim = 0.55 + 0.45 * abs(dot(N, V));
+  vec3 color = base * ao * edgeRim + mix(uWireHi, vec3(1.0), 0.65) * (spec1 + spec2);
+
+  fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+`;
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
+  const shader = gl.createShader(type);
+  if (!shader) throw new Error('WebGL2 shader creation failed');
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(shader) || 'Unknown shader compile error';
+    gl.deleteShader(shader);
+    throw new Error(info);
+  }
+  return shader;
+}
+
+function createProgram(gl: WebGL2RenderingContext, vertSrc: string, fragSrc: string): WebGLProgram {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
+  const program = gl.createProgram();
+  if (!program) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    throw new Error('WebGL2 program creation failed');
+  }
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const info = gl.getProgramInfoLog(program) || 'Unknown program link error';
+    gl.deleteProgram(program);
+    throw new Error(info);
+  }
+  return program;
+}
+
+function createTextureFromCanvas(gl: WebGL2RenderingContext, source: HTMLCanvasElement): WebGLTexture {
+  const tex = gl.createTexture();
+  if (!tex) throw new Error('WebGL2 texture creation failed');
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  return tex;
+}
+
+/**
+ * Persistent WebGL2 renderer for a single page turn.
+ * Allocates shaders, VAOs, VBOs, and textures once; updates only the turning
+ * mesh vertex buffer and lightweight uniforms each frame for locked 60 FPS.
+ */
+export class WebGLPaperTurnRenderer {
+  private gl: WebGL2RenderingContext;
+  private turn: PaperScene;
+  private bounds: SceneBounds;
+  private mesh: PaperMeshDescriptor;
+  private proj = new Float32Array(16);
+  private turningVerts: Float32Array;
+  private scratchAlong: Float32Array;
+  private scratchZ: Float32Array;
+  private holeCenters: Float32Array;
+  private paperColorRgb: RgbVec3;
+  private darkPaper: boolean;
+  private wirePalette: WirePalette;
+
+  private paperProgram: WebGLProgram;
+  private spiralProgram: WebGLProgram | null = null;
+
+  private paperVao: WebGLVertexArrayObject;
+  private paperVbo: WebGLBuffer;
+  private paperIbo: WebGLBuffer;
+
+  private stationaryVao: WebGLVertexArrayObject | null = null;
+  private stationaryVbo: WebGLBuffer | null = null;
+  private stationaryIbo: WebGLBuffer | null = null;
+
+  private spiralVao: WebGLVertexArrayObject | null = null;
+  private spiralVbo: WebGLBuffer | null = null;
+  private spiralIbo: WebGLBuffer | null = null;
+  private spiralIndexCount = 0;
+
+  private frontTex: WebGLTexture;
+  private backTex: WebGLTexture;
+  private stationaryTex: WebGLTexture | null = null;
+
+  private uPaper: {
+    proj: WebGLUniformLocation | null;
+    frontTex: WebGLUniformLocation | null;
+    backTex: WebGLUniformLocation | null;
+    mode: WebGLUniformLocation | null;
+    axis: WebGLUniformLocation | null;
+    dirNext: WebGLUniformLocation | null;
+    isSinglePage: WebGLUniformLocation | null;
+    darkPaper: WebGLUniformLocation | null;
+    pageSize: WebGLUniformLocation | null;
+    paperColor: WebGLUniformLocation | null;
+    lift: WebGLUniformLocation | null;
+    angle: WebGLUniformLocation | null;
+    turnEdge: WebGLUniformLocation | null;
+    hingeCoord: WebGLUniformLocation | null;
+    bindingY: WebGLUniformLocation | null;
+    holeRx: WebGLUniformLocation | null;
+    holeCenters: WebGLUniformLocation | null;
+  };
+
+  private uSpiral: {
+    proj: WebGLUniformLocation | null;
+    wireHi: WebGLUniformLocation | null;
+    wireMid: WebGLUniformLocation | null;
+    wireLo: WebGLUniformLocation | null;
+  } | null = null;
+
+  private disposed = false;
+
+  constructor(gl: WebGL2RenderingContext, turn: PaperScene, bounds: SceneBounds, wirePalette: WirePalette) {
+    this.gl = gl;
+    this.turn = turn;
+    this.bounds = bounds;
+    this.wirePalette = wirePalette;
+    this.darkPaper = isDarkColor(turn.paperColor);
+    this.paperColorRgb = parseCssColor(turn.paperColor || '#FFFEFA') ?? (this.darkPaper ? [0.12, 0.13, 0.14] : [1.0, 0.996, 0.98]);
+
+    const camDist = Math.max(turn.width, turn.height) * CAMERA_DISTANCE_FACTOR;
+    buildProjectionMatrix(bounds, camDist, this.proj);
+
+    this.mesh = createPaperMeshDescriptor(turn.axis, turn.direction);
+    this.turningVerts = new Float32Array(this.mesh.vertexCount * PAPER_VERTEX_STRIDE);
+    const maxStops = Math.max(this.mesh.uCount, this.mesh.vCount);
+    this.scratchAlong = new Float32Array(maxStops);
+    this.scratchZ = new Float32Array(maxStops);
+
+    const scaleX = turn.width / PAGE_WIDTH;
+    this.holeCenters = new Float32Array(18);
+    for (let i = 0; i < 18; i++) this.holeCenters[i] = BINDING_CENTERS[i] * scaleX;
+
+    // Upload canvas textures directly (zero PNG encode/decode!).
+    this.frontTex = createTextureFromCanvas(gl, turn.front.source);
+    this.backTex = createTextureFromCanvas(gl, turn.back.source);
+    if (turn.stationary) {
+      this.stationaryTex = createTextureFromCanvas(gl, turn.stationary.source);
+    }
+
+    // Compile paper/shadow shader.
+    this.paperProgram = createProgram(gl, PAPER_VERT_SRC, PAPER_FRAG_SRC);
+    this.uPaper = {
+      proj: gl.getUniformLocation(this.paperProgram, 'uProj'),
+      frontTex: gl.getUniformLocation(this.paperProgram, 'uFrontTex'),
+      backTex: gl.getUniformLocation(this.paperProgram, 'uBackTex'),
+      mode: gl.getUniformLocation(this.paperProgram, 'uMode'),
+      axis: gl.getUniformLocation(this.paperProgram, 'uAxis'),
+      dirNext: gl.getUniformLocation(this.paperProgram, 'uDirNext'),
+      isSinglePage: gl.getUniformLocation(this.paperProgram, 'uIsSinglePage'),
+      darkPaper: gl.getUniformLocation(this.paperProgram, 'uDarkPaper'),
+      pageSize: gl.getUniformLocation(this.paperProgram, 'uPageSize'),
+      paperColor: gl.getUniformLocation(this.paperProgram, 'uPaperColor'),
+      lift: gl.getUniformLocation(this.paperProgram, 'uLift'),
+      angle: gl.getUniformLocation(this.paperProgram, 'uAngle'),
+      turnEdge: gl.getUniformLocation(this.paperProgram, 'uTurnEdge'),
+      hingeCoord: gl.getUniformLocation(this.paperProgram, 'uHingeCoord'),
+      bindingY: gl.getUniformLocation(this.paperProgram, 'uBindingY'),
+      holeRx: gl.getUniformLocation(this.paperProgram, 'uHoleRx'),
+      holeCenters: gl.getUniformLocation(this.paperProgram, 'uHoleCenters'),
+    };
+
+    // Set up dynamic turning 32×16 mesh VAO.
+    const paperVao = gl.createVertexArray();
+    const paperVbo = gl.createBuffer();
+    const paperIbo = gl.createBuffer();
+    if (!paperVao || !paperVbo || !paperIbo) throw new Error('WebGL2 buffer allocation failed');
+    this.paperVao = paperVao;
+    this.paperVbo = paperVbo;
+    this.paperIbo = paperIbo;
+
+    gl.bindVertexArray(this.paperVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.paperVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.turningVerts.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.paperIbo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.mesh.indices, gl.STATIC_DRAW);
+
+    const strideBytes = PAPER_VERTEX_STRIDE * 4;
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, strideBytes, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, strideBytes, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 24);
+
+    // Set up static stationary quad at z = 0 if provided.
+    if (this.stationaryTex) {
+      const w = turn.width;
+      const h = turn.height;
+      const quadVerts = new Float32Array([
+        0, h, 0,  0, 0, 1,  0, 1,
+        w, h, 0,  0, 0, 1,  1, 1,
+        w, 0, 0,  0, 0, 1,  1, 0,
+        0, 0, 0,  0, 0, 1,  0, 0,
+      ]);
+      const quadIndices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+      this.stationaryVao = gl.createVertexArray();
+      this.stationaryVbo = gl.createBuffer();
+      this.stationaryIbo = gl.createBuffer();
+      if (this.stationaryVao && this.stationaryVbo && this.stationaryIbo) {
+        gl.bindVertexArray(this.stationaryVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.stationaryVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.stationaryIbo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, quadIndices, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, strideBytes, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, strideBytes, 12);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 24);
+      }
+    }
+
+    // Set up 3D Wire-O spiral ring mesh in the exact same Z-buffer world (vertical mode only).
     if (turn.axis === 'vertical') {
-        // Reserve generous room above y=0 so strips arching over the Wire-O loops (curl peak ~ -49px) never clip.
-        const topPad = Math.max(58, turn.height * (64 / PAGE_HEIGHT));
-        return { x: -turn.width * .12, y: -topPad, width: turn.width * 1.24, height: turn.height * 1.08 + topPad };
+      const spiral = buildSpiralMesh(turn.width, turn.height, {
+        pageWidth: PAGE_WIDTH,
+        pageHeight: PAGE_HEIGHT,
+        bindingY: BINDING_Y,
+        holeRx: BINDING_HOLE_RX,
+        holeRy: BINDING_HOLE_RY,
+        centers: BINDING_CENTERS,
+      });
+      this.spiralIndexCount = spiral.indexCount;
+      this.spiralProgram = createProgram(gl, SPIRAL_VERT_SRC, SPIRAL_FRAG_SRC);
+      this.uSpiral = {
+        proj: gl.getUniformLocation(this.spiralProgram, 'uProj'),
+        wireHi: gl.getUniformLocation(this.spiralProgram, 'uWireHi'),
+        wireMid: gl.getUniformLocation(this.spiralProgram, 'uWireMid'),
+        wireLo: gl.getUniformLocation(this.spiralProgram, 'uWireLo'),
+      };
+      this.spiralVao = gl.createVertexArray();
+      this.spiralVbo = gl.createBuffer();
+      this.spiralIbo = gl.createBuffer();
+      if (this.spiralVao && this.spiralVbo && this.spiralIbo) {
+        const spiralStride = SPIRAL_VERTEX_STRIDE * 4;
+        gl.bindVertexArray(this.spiralVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.spiralVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, spiral.vertices, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.spiralIbo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, spiral.indices, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, spiralStride, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, spiralStride, 12);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 1, gl.FLOAT, false, spiralStride, 24);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 1, gl.FLOAT, false, spiralStride, 28);
+      }
     }
-    return { x: turn.direction === 'next' ? -turn.width - turn.gutter : 0, y: -turn.height * .08, width: turn.width * 2 + turn.gutter, height: turn.height * 1.16 };
-}
-/** Affine mapping per triangle keeps ink attached to the projected paper. */
-function triangle(ctx: CanvasRenderingContext2D, image: HTMLImageElement, points: PaperPoint[], uv: UV[]) {
-    const [a, b, c] = points, [s, t, r] = uv;
-    const sx = t.x - s.x, sy = t.y - s.y, tx = r.x - s.x, ty = r.y - s.y, det = sx * ty - tx * sy;
-    if (Math.abs(det) < .00001)
-        return;
-    const ax = b.x - a.x, ay = b.y - a.y, bx = c.x - a.x, by = c.y - a.y;
-    const m0 = (ax * ty - bx * sy) / det, m1 = (ay * ty - by * sy) / det, m2 = (bx * sx - ax * tx) / det, m3 = (by * sx - ay * tx) / det;
-    ctx.save();
-    ctx.beginPath();
-    // Offset every clip edge by the same distance, even for very thin triangles.
-    const weights = [Math.hypot(b.x - c.x, b.y - c.y), Math.hypot(a.x - c.x, a.y - c.y), Math.hypot(a.x - b.x, a.y - b.y)];
-    const perimeter = weights.reduce((sum, value) => sum + value, 0);
-    const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-    if (area < .001) { ctx.restore(); return; }
-    const center = { x: points.reduce((sum, p, i) => sum + p.x * weights[i], 0) / perimeter, y: points.reduce((sum, p, i) => sum + p.y * weights[i], 0) / perimeter };
-    const expansion = 1 + .6 * perimeter / area;
-    for (const [i, p] of points.entries()) {
-        const x = center.x + (p.x - center.x) * expansion, y = center.y + (p.y - center.y) * expansion;
-        if (i === 0)
-            ctx.moveTo(x, y);
-        else
-            ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.clip();
-    ctx.transform(m0, m1, m2, m3, a.x - m0 * s.x - m2 * s.y, a.y - m1 * s.x - m3 * s.y);
-    ctx.drawImage(image, 0, 0);
-    ctx.restore();
-}
-export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, progress: number, density: number) {
-    const bounds = sceneBounds(turn), { lift, angle } = turnPose(turn, progress);
-    ctx.setTransform(density, 0, 0, density, -bounds.x * density, -bounds.y * density);
-    ctx.clearRect(bounds.x, bounds.y, bounds.width, bounds.height);
-    if (turn.stationary)
-        ctx.drawImage(turn.stationary.image, 0, 0, turn.width, turn.height);
-    // Exact endpoint blits avoid sampling changes during the live-canvas handoff.
-    if (progress === 0 || progress === 1) {
-        const front = turn.axis === 'vertical' ? (turn.direction === 'next' ? progress === 0 : progress === 1) : progress === 0;
-        if (turn.axis === 'vertical' && !front)
-            return;
-        const x = front ? 0 : turn.direction === 'next' ? -turn.width - turn.gutter : turn.width + turn.gutter;
-        ctx.drawImage((front ? turn.front : turn.back).image, x, 0, turn.width, turn.height);
-        return;
-    }
-    const darkPaper = isDarkColor(turn.paperColor);
-    const shadowRgb = darkPaper ? '0, 0, 0' : '36, 24, 14';
-    const sheenRgb = darkPaper ? '255, 255, 255' : '255, 252, 244';
+
+    gl.bindVertexArray(null);
+
+    // One-time static GL state configuration.
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.disable(gl.CULL_FACE); // Both front and back faces are rendered via gl_FrontFacing!
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+  }
+
+  render(progress: number) {
+    if (this.disposed) return;
+    const gl = this.gl;
+    const turn = this.turn;
+    const p = Math.max(0, Math.min(1, progress));
+    const pose = turnPose(turn, p);
     const vertical = turn.axis === 'vertical';
     const scaleX = turn.width / PAGE_WIDTH;
     const scaleY = turn.height / PAGE_HEIGHT;
-    ctx.save();
-    if (vertical) {
-        const tipY = Math.max(
-            turn.height * 0.08,
-            Math.min(turn.height, Math.max(...[0.25, 0.5, 0.75, 1].map(v => projectPaper(turn, paperPoint(turn, progress, 0.5, v)).y))),
-        );
-        const reachY = Math.min(turn.height, tipY + turn.height * 0.17 * lift);
-        const shadow = ctx.createLinearGradient(0, 0, 0, Math.max(24, reachY));
-        shadow.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.36 : 0.24)).toFixed(4)})`);
-        shadow.addColorStop(0.52, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.18 : 0.11)).toFixed(4)})`);
-        shadow.addColorStop(0.84, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.05 : 0.035)).toFixed(4)})`);
-        shadow.addColorStop(1, `rgba(${shadowRgb}, 0)`);
-        ctx.fillStyle = shadow;
-    } else {
-        const samples = [0, 0.25, 0.5, 0.75, 1].map(u => projectPaper(turn, paperPoint(turn, progress, u, 0.5)).x);
-        const isNext = turn.direction === 'next';
-        const edgeX = isNext
-            ? Math.min(turn.width, Math.max(0, Math.max(...samples)))
-            : Math.min(turn.width, Math.max(0, Math.min(...samples)));
-        const tail = turn.width * 0.16 * lift;
-        const startX = isNext ? 0 : turn.width;
-        const endX = isNext
-            ? Math.max(turn.width * 0.14, Math.min(turn.width, edgeX + tail))
-            : Math.min(turn.width * 0.86, Math.max(0, edgeX - tail));
-        const shadow = ctx.createLinearGradient(startX, 0, endX, 0);
-        shadow.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.36 : 0.24)).toFixed(4)})`);
-        shadow.addColorStop(0.45, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.18 : 0.12)).toFixed(4)})`);
-        shadow.addColorStop(0.82, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.05 : 0.035)).toFixed(4)})`);
-        shadow.addColorStop(1, `rgba(${shadowRgb}, 0)`);
-        ctx.fillStyle = shadow;
-    }
-    if (vertical && turn.stationary) {
-        // Keep punched Wire-O slots transparent so the rear wire remains unobstructed.
-        ctx.globalCompositeOperation = 'source-atop';
-    }
-    ctx.fillRect(0, 0, turn.width, turn.height);
-    if (vertical && turn.stationary) {
-        // Subtle hole-aligned cast occlusion beneath each Wire-O ring on the stationary sheet.
-        const poolAlpha = lift * (darkPaper ? 0.28 : 0.14);
-        const hy = (BINDING_Y + 7.5) * scaleY;
-        const rx = BINDING_HOLE_RX * 1.45 * scaleX;
-        const ry = 8.5 * scaleY;
-        for (const rawCx of BINDING_CENTERS) {
-            const hx = rawCx * scaleX;
-            const pool = ctx.createRadialGradient(hx, hy, 0, hx, hy, Math.max(rx, ry));
-            pool.addColorStop(0, `rgba(${shadowRgb}, ${poolAlpha.toFixed(4)})`);
-            pool.addColorStop(1, `rgba(${shadowRgb}, 0)`);
-            ctx.fillStyle = pool;
-            ctx.beginPath();
-            ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-    ctx.restore();
-    const ranges: Array<[number, number]> = vertical
-        ? verticalStripRanges(PAPER_SEGMENTS)
-        : Array.from({ length: PAPER_SEGMENTS }, (_, i) => [i / PAPER_SEGMENTS, (i + 1) / PAPER_SEGMENTS]);
-    const strips = ranges.map(([a, b]) => {
-        const isVertical = turn.axis === 'vertical';
-        const source: UV[] = isVertical ? [{ x: 0, y: a }, { x: 1, y: a }, { x: 1, y: b }, { x: 0, y: b }] : [{ x: a, y: 0 }, { x: b, y: 0 }, { x: b, y: 1 }, { x: a, y: 1 }];
-        const points = source.map(p => projectPaper(turn, paperPoint(turn, progress, p.x, p.y)));
-        return { points, source, front: paperFacing(turn, progress, (a + b) / 2) >= 0, depth: points.reduce((sum, p) => sum + p.z, 0) / 4 };
-    }).sort((a, b) => a.depth - b.depth);
-    for (const strip of strips) {
-        const texture = strip.front ? turn.front : turn.back;
-        const uv = strip.source.map(p => ({ x: (turn.axis === 'horizontal' && (strip.front ? turn.direction === 'previous' : turn.direction === 'next') ? 1 - p.x : p.x) * texture.width, y: p.y * texture.height }));
-        triangle(ctx, texture.image, [strip.points[0], strip.points[1], strip.points[2]], [uv[0], uv[1], uv[2]]);
-        triangle(ctx, texture.image, [strip.points[0], strip.points[2], strip.points[3]], [uv[0], uv[2], uv[3]]);
-    }
-    // Shade the silhouette once. Separate fills leave antialias bands at shared edges.
-    const outline: PaperPoint[] = [];
-    for (const side of [0, 1]) for (let i = 0; i <= PAPER_SEGMENTS; i++) {
-        const s = (side ? PAPER_SEGMENTS - i : i) / PAPER_SEGMENTS;
-        outline.push(projectPaper(turn, paperPoint(turn, progress, turn.axis === 'vertical' ? side : s, turn.axis === 'vertical' ? s : side)));
-    }
-    const hingePt = projectPaper(turn, paperPoint(turn, progress, vertical ? 0.5 : 0, vertical ? 0 : 0.5));
-    const leadPt = projectPaper(turn, paperPoint(turn, progress, vertical ? 0.5 : 1, vertical ? 1 : 0.5));
-    const span = Math.hypot(leadPt.x - hingePt.x, leadPt.y - hingePt.y);
-    ctx.save(); ctx.beginPath();
-    outline.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
-    ctx.closePath();
-    if (span < 4) {
-        ctx.fillStyle = `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.16 : 0.095)).toFixed(4)})`;
-    } else {
-        // Dynamic curl specular crest rolling along the arched sheet as angle sweeps 0 -> PI.
-        const travelT = Math.max(0.28, Math.min(0.68, 0.34 + 0.28 * (angle / Math.PI)));
-        const sheen = ctx.createLinearGradient(hingePt.x, hingePt.y, leadPt.x, leadPt.y);
-        sheen.addColorStop(0, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.28 : 0.16)).toFixed(4)})`);
-        sheen.addColorStop(0.16, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.10 : 0.05)).toFixed(4)})`);
-        sheen.addColorStop(travelT, `rgba(${sheenRgb}, ${(lift * (darkPaper ? 0.08 : 0.20)).toFixed(4)})`);
-        sheen.addColorStop(Math.min(0.92, travelT + 0.26), `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.05 : 0.024)).toFixed(4)})`);
-        sheen.addColorStop(1, `rgba(${shadowRgb}, ${(lift * (darkPaper ? 0.16 : 0.095)).toFixed(4)})`);
-        ctx.fillStyle = sheen;
-    }
-    ctx.fill();
 
-    // Fine contact occlusion pinned around the 18 Wire-O slots on the turning sheet itself.
-    if (vertical && lift > 0.02) {
-        ctx.clip();
-        const hingeY = BINDING_Y * scaleY;
-        const ringAlpha = lift * (darkPaper ? 0.30 : 0.16);
-        const rx = BINDING_HOLE_RX * 1.18 * scaleX;
-        const ry = 7.2 * scaleY;
-        for (const rawCx of BINDING_CENTERS) {
-            const hx = rawCx * scaleX;
-            const collar = ctx.createRadialGradient(hx, hingeY, 0, hx, hingeY, Math.max(rx, ry));
-            collar.addColorStop(0, `rgba(${shadowRgb}, ${ringAlpha.toFixed(4)})`);
-            collar.addColorStop(1, `rgba(${shadowRgb}, 0)`);
-            ctx.fillStyle = collar;
-            ctx.beginPath();
-            ctx.ellipse(hx, hingeY, rx, ry, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        // Subtle crisp leading-edge rim highlight so the moving sheet reads with tangible paper thickness.
-        const edgeA = projectPaper(turn, paperPoint(turn, progress, 0, 1));
-        const edgeB = projectPaper(turn, paperPoint(turn, progress, 1, 1));
-        ctx.strokeStyle = `rgba(${sheenRgb}, ${(lift * (darkPaper ? 0.14 : 0.38)).toFixed(4)})`;
-        ctx.lineWidth = Math.max(0.8, 1.1 * scaleY);
-        ctx.beginPath();
-        ctx.moveTo(edgeA.x, edgeA.y);
-        ctx.lineTo(edgeB.x, edgeB.y);
-        ctx.stroke();
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // Compute dynamic shadow edge from the turning sheet's live curvature.
+    let turnEdge = 0;
+    if (vertical) {
+      const p1 = projectPaper(turn, paperPoint(turn, p, 0.5, 0.55));
+      const p2 = projectPaper(turn, paperPoint(turn, p, 0.5, 1.0));
+      turnEdge = Math.max(turn.height * 0.06, Math.min(turn.height, Math.max(p1.y, p2.y)));
+    } else {
+      const s0 = projectPaper(turn, paperPoint(turn, p, 0.45, 0.5)).x;
+      const s1 = projectPaper(turn, paperPoint(turn, p, 1.0, 0.5)).x;
+      turnEdge = turn.direction === 'next'
+        ? Math.max(0, Math.min(turn.width, Math.max(s0, s1)))
+        : Math.max(0, Math.min(turn.width, Math.min(s0, s1)));
     }
-    ctx.restore();
+
+    // 1. Update turning 32×16 mesh vertices (only bufferSubData per frame).
+    fillPaperMeshVertices(turn, p, this.mesh, this.turningVerts, this.scratchAlong, this.scratchZ);
+
+    // 2. Shared paper shader setup.
+    gl.useProgram(this.paperProgram);
+    gl.uniformMatrix4fv(this.uPaper.proj, false, this.proj);
+    gl.uniform1i(this.uPaper.axis, vertical ? 1 : 0);
+    gl.uniform1i(this.uPaper.dirNext, turn.direction === 'next' ? 1 : 0);
+    gl.uniform1i(this.uPaper.isSinglePage, vertical ? 1 : 0);
+    gl.uniform1i(this.uPaper.darkPaper, this.darkPaper ? 1 : 0);
+    gl.uniform2f(this.uPaper.pageSize, turn.width, turn.height);
+    gl.uniform3f(this.uPaper.paperColor, this.paperColorRgb[0], this.paperColorRgb[1], this.paperColorRgb[2]);
+    gl.uniform1f(this.uPaper.lift, pose.lift);
+    gl.uniform1f(this.uPaper.angle, pose.angle);
+    gl.uniform1f(this.uPaper.turnEdge, turnEdge);
+    gl.uniform1f(this.uPaper.hingeCoord, vertical ? BINDING_Y * scaleY : -turn.gutter * 0.5);
+    gl.uniform1f(this.uPaper.bindingY, BINDING_Y * scaleY);
+    gl.uniform1f(this.uPaper.holeRx, BINDING_HOLE_RX * scaleX);
+    gl.uniform1fv(this.uPaper.holeCenters, this.holeCenters);
+    gl.uniform1i(this.uPaper.frontTex, 0);
+    gl.uniform1i(this.uPaper.backTex, 1);
+
+    // 3. Draw stationary page at z = 0 (writes depth, punched holes discarded!).
+    if (this.stationaryTex && this.stationaryVao) {
+      gl.uniform1i(this.uPaper.mode, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.stationaryTex);
+      gl.bindVertexArray(this.stationaryVao);
+      gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // 4. Draw turning 32×16 curved leaf with real Z-buffer depth test.
+    gl.uniform1i(this.uPaper.mode, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.frontTex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.backTex);
+    gl.bindVertexArray(this.paperVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.paperVbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.turningVerts);
+    gl.drawElements(gl.TRIANGLES, this.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+
+    // 5. Draw 3D Wire-O spiral rings in the exact same Z-buffer world!
+    // Rear arc (z < 0) sits behind the stationary sheet & peeks through holes;
+    // Front arc (z > 0) physically wraps in front of the top paper edge.
+    if (vertical && this.spiralProgram && this.spiralVao && this.uSpiral && this.spiralIndexCount > 0) {
+      gl.useProgram(this.spiralProgram);
+      gl.uniformMatrix4fv(this.uSpiral.proj, false, this.proj);
+      gl.uniform3f(this.uSpiral.wireHi, this.wirePalette.hi[0], this.wirePalette.hi[1], this.wirePalette.hi[2]);
+      gl.uniform3f(this.uSpiral.wireMid, this.wirePalette.mid[0], this.wirePalette.mid[1], this.wirePalette.mid[2]);
+      gl.uniform3f(this.uSpiral.wireLo, this.wirePalette.lo[0], this.wirePalette.lo[1], this.wirePalette.lo[2]);
+      gl.bindVertexArray(this.spiralVao);
+      gl.drawElements(gl.TRIANGLES, this.spiralIndexCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    gl.bindVertexArray(null);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const gl = this.gl;
+    gl.deleteTexture(this.frontTex);
+    gl.deleteTexture(this.backTex);
+    if (this.stationaryTex) gl.deleteTexture(this.stationaryTex);
+    gl.deleteBuffer(this.paperVbo);
+    gl.deleteBuffer(this.paperIbo);
+    gl.deleteVertexArray(this.paperVao);
+    if (this.stationaryVbo) gl.deleteBuffer(this.stationaryVbo);
+    if (this.stationaryIbo) gl.deleteBuffer(this.stationaryIbo);
+    if (this.stationaryVao) gl.deleteVertexArray(this.stationaryVao);
+    if (this.spiralVbo) gl.deleteBuffer(this.spiralVbo);
+    if (this.spiralIbo) gl.deleteBuffer(this.spiralIbo);
+    if (this.spiralVao) gl.deleteVertexArray(this.spiralVao);
+    gl.deleteProgram(this.paperProgram);
+    if (this.spiralProgram) gl.deleteProgram(this.spiralProgram);
+  }
 }
+
+/* ── Retained 2D mesh fallback helper (kept for backwards compatibility) ── */
+
+type UV = { x: number; y: number };
+
+function drawAffineTriangle(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  points: PaperPoint[],
+  uv: UV[],
+) {
+  const [a, b, c] = points;
+  const [s, t, r] = uv;
+  const sx = t.x - s.x;
+  const sy = t.y - s.y;
+  const tx = r.x - s.x;
+  const ty = r.y - s.y;
+  const det = sx * ty - tx * sy;
+  if (Math.abs(det) < 0.00001) return;
+  const ax = b.x - a.x;
+  const ay = b.y - a.y;
+  const bx = c.x - a.x;
+  const by = c.y - a.y;
+  const m0 = (ax * ty - bx * sy) / det;
+  const m1 = (ay * ty - by * sy) / det;
+  const m2 = (bx * sx - ax * tx) / det;
+  const m3 = (by * sx - ay * tx) / det;
+  ctx.save();
+  ctx.beginPath();
+  const weights = [
+    Math.hypot(b.x - c.x, b.y - c.y),
+    Math.hypot(a.x - c.x, a.y - c.y),
+    Math.hypot(a.x - b.x, a.y - b.y),
+  ];
+  const perimeter = weights[0] + weights[1] + weights[2];
+  const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  if (area < 0.001) {
+    ctx.restore();
+    return;
+  }
+  const cx = (points[0].x * weights[0] + points[1].x * weights[1] + points[2].x * weights[2]) / perimeter;
+  const cy = (points[0].y * weights[0] + points[1].y * weights[1] + points[2].y * weights[2]) / perimeter;
+  const expansion = 1 + (0.6 * perimeter) / area;
+  for (let i = 0; i < 3; i++) {
+    const x = cx + (points[i].x - cx) * expansion;
+    const y = cy + (points[i].y - cy) * expansion;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(m0, m1, m2, m3, a.x - m0 * s.x - m2 * s.y, a.y - m1 * s.x - m3 * s.y);
+  ctx.drawImage(image, 0, 0);
+  ctx.restore();
+}
+
+export function paintPaper(ctx: CanvasRenderingContext2D, turn: PaperScene, progress: number, density: number) {
+  const bounds = sceneBounds(turn);
+  const { lift } = turnPose(turn, progress);
+  ctx.setTransform(density, 0, 0, density, -bounds.x * density, -bounds.y * density);
+  ctx.clearRect(bounds.x, bounds.y, bounds.width, bounds.height);
+  if (turn.stationary) ctx.drawImage(turn.stationary.source, 0, 0, turn.width, turn.height);
+  if (progress === 0 || progress === 1) {
+    const front = turn.axis === 'vertical' ? (turn.direction === 'next' ? progress === 0 : progress === 1) : progress === 0;
+    if (turn.axis === 'vertical' && !front) return;
+    const x = front ? 0 : turn.direction === 'next' ? -turn.width - turn.gutter : turn.width + turn.gutter;
+    ctx.drawImage((front ? turn.front : turn.back).source, x, 0, turn.width, turn.height);
+    return;
+  }
+  const vertical = turn.axis === 'vertical';
+  const darkPaper = isDarkColor(turn.paperColor);
+  const shadowRgb = darkPaper ? '0, 0, 0' : '36, 24, 14';
+  const ranges: Array<[number, number]> = vertical
+    ? verticalStripRanges(PAPER_SEGMENTS)
+    : Array.from({ length: PAPER_SEGMENTS }, (_, i) => [i / PAPER_SEGMENTS, (i + 1) / PAPER_SEGMENTS]);
+  const strips = ranges.map(([a, b]) => {
+    const source: UV[] = vertical
+      ? [{ x: 0, y: a }, { x: 1, y: a }, { x: 1, y: b }, { x: 0, y: b }]
+      : [{ x: a, y: 0 }, { x: b, y: 0 }, { x: b, y: 1 }, { x: a, y: 1 }];
+    const points = source.map(pt => projectPaper(turn, paperPoint(turn, progress, pt.x, pt.y)));
+    return {
+      points,
+      source,
+      front: paperFacing(turn, progress, (a + b) / 2) >= 0,
+      depth: points.reduce((sum, pt) => sum + pt.z, 0) / 4,
+    };
+  }).sort((a, b) => a.depth - b.depth);
+
+  for (const strip of strips) {
+    const texture = strip.front ? turn.front : turn.back;
+    const uv = strip.source.map(pt => ({
+      x: (turn.axis === 'horizontal' && (strip.front ? turn.direction === 'previous' : turn.direction === 'next') ? 1 - pt.x : pt.x) * texture.width,
+      y: pt.y * texture.height,
+    }));
+    drawAffineTriangle(ctx, texture.source, [strip.points[0], strip.points[1], strip.points[2]], [uv[0], uv[1], uv[2]]);
+    drawAffineTriangle(ctx, texture.source, [strip.points[0], strip.points[2], strip.points[3]], [uv[0], uv[2], uv[3]]);
+  }
+
+  ctx.save();
+  ctx.globalAlpha = lift * (darkPaper ? 0.16 : 0.08);
+  ctx.fillStyle = `rgb(${shadowRgb})`;
+  ctx.fillRect(0, 0, turn.width, turn.height);
+  ctx.restore();
+}
+
+export { PAPER_GRID_COLS, PAPER_GRID_ROWS };

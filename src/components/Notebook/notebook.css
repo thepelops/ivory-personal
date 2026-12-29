@@ -9,7 +9,36 @@
   --nb-paper-rule: var(--nb-active-rule, #d6d9e0);
   --nb-paper-dot: color-mix(in srgb, var(--nb-paper-rule) 82%, #1c1916);
   --nb-paper-edge: color-mix(in srgb, #6e5f4b 34%, transparent);
-  --nb-paper-stack: #ebe5d6;
+  --nb-paper-stack: color-mix(in srgb, var(--nb-paper-surface) 90%, var(--border-strong));
+  --nb-paper-stack-edge: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  --nb-wire-hi: color-mix(in srgb, var(--text-primary) 94%, var(--scrollbar-thumb));
+  --nb-wire-mid: color-mix(in srgb, var(--scrollbar-thumb) 62%, var(--text-primary));
+  --nb-wire-lo: color-mix(in srgb, var(--text-muted) 56%, var(--bg-main));
+  --nb-wire-outline: color-mix(in srgb, var(--bg-main) 82%, var(--text-muted));
+  --nb-wire-shadow: color-mix(in srgb, var(--bg-main) 72%, transparent);
+  --nb-wire-glint: color-mix(in srgb, var(--text-primary) 98%, var(--on-accent));
+  --nb-wire-sheen: color-mix(in srgb, var(--text-primary) 58%, var(--border-strong));
+  --nb-hole-deep: color-mix(in srgb, var(--bg-main) 88%, var(--border-strong));
+  --nb-hole-lip: color-mix(in srgb, var(--text-primary) 34%, transparent);
+  --nb-hole-rim: color-mix(in srgb, var(--border-strong) 82%, var(--bg-main));
+}
+html[data-color-mode='light'] .notebook-library,
+html[data-color-mode='light'] .notebook-reader,
+html[data-color-mode='light'] .cnb-dialog,
+html[data-color-mode='light'] .create-notebook-dialog,
+html[data-color-mode='light'] .notebook-paper-popover {
+  --nb-paper-stack: color-mix(in srgb, var(--nb-paper-surface) 92%, var(--border-strong));
+  --nb-paper-stack-edge: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  --nb-wire-hi: color-mix(in srgb, var(--bg-card) 94%, var(--scrollbar-thumb));
+  --nb-wire-mid: color-mix(in srgb, var(--scrollbar-thumb) 68%, var(--text-secondary));
+  --nb-wire-lo: color-mix(in srgb, var(--text-primary) 72%, var(--scrollbar-thumb));
+  --nb-wire-outline: color-mix(in srgb, var(--text-primary) 86%, var(--bg-main));
+  --nb-wire-shadow: color-mix(in srgb, var(--text-primary) 36%, transparent);
+  --nb-wire-glint: color-mix(in srgb, var(--bg-card) 98%, var(--bg-main));
+  --nb-wire-sheen: color-mix(in srgb, var(--bg-card) 68%, var(--border-subtle));
+  --nb-hole-deep: color-mix(in srgb, var(--text-primary) 78%, var(--bg-main));
+  --nb-hole-lip: color-mix(in srgb, var(--bg-card) 76%, transparent);
+  --nb-hole-rim: color-mix(in srgb, var(--text-primary) 42%, var(--border-strong));
 }
 .notebook-library { padding: clamp(18px,2.4vw,28px) clamp(16px,2.6vw,28px) 40px; background: radial-gradient(ellipse at 82% 5%,var(--accent-soft),transparent 45%),var(--bg-main); }
 .notebook-library-header { display:flex; justify-content:space-between; align-items:center; gap:20px; width:100%; max-width:none; margin:0 auto 28px; }
@@ -428,9 +457,9 @@
 .notebook-type-options button>span:last-child { font-size:12px; color:var(--text-muted); }
 .notebook-type-preview { position:relative; display:flex; align-items:stretch; gap:3px; height:36px; padding:3px; border-radius:var(--radius-xs); background:var(--accent-primary); isolation:isolate; }
 .notebook-type-preview i { position:relative; display:block; width:22px; height:30px; border-radius:0; background:repeating-linear-gradient(var(--nb-paper-surface) 0 6px, var(--nb-paper-rule) 6px 7px); }
-.type-single { gap:0; --nb-wire-hi:color-mix(in srgb,var(--on-accent) 92%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 72%,var(--on-accent)); --nb-wire-lo:color-mix(in srgb,var(--text-muted) 64%,var(--bg-main)); }
-html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(--on-accent) 96%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 76%,var(--on-accent)); --nb-wire-lo:color-mix(in srgb,var(--text-secondary) 74%,var(--border-strong)); }
-.type-single::before { content:''; position:absolute; z-index:2; top:0; left:50%; width:20px; height:8px; transform:translateX(-50%); background:linear-gradient(180deg,var(--nb-wire-hi),var(--nb-wire-mid) 55%,var(--nb-wire-lo)); -webkit-mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 5px); box-shadow:0 1px 0 color-mix(in srgb,var(--text-strong) 34%,transparent); pointer-events:none; }
+.type-single { gap:0; --nb-wire-hi:color-mix(in srgb,var(--text-primary) 94%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 62%,var(--text-primary)); --nb-wire-lo:color-mix(in srgb,var(--text-muted) 56%,var(--bg-main)); --nb-wire-shadow:color-mix(in srgb,var(--bg-main) 68%,transparent); }
+html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(--bg-card) 94%,var(--scrollbar-thumb)); --nb-wire-mid:color-mix(in srgb,var(--scrollbar-thumb) 68%,var(--text-secondary)); --nb-wire-lo:color-mix(in srgb,var(--text-primary) 72%,var(--scrollbar-thumb)); --nb-wire-shadow:color-mix(in srgb,var(--text-primary) 36%,transparent); }
+.type-single::before { content:''; position:absolute; z-index:2; top:0; left:50%; width:20px; height:8px; transform:translateX(-50%); background:linear-gradient(180deg,var(--nb-wire-hi),var(--nb-wire-mid) 55%,var(--nb-wire-lo)); -webkit-mask:repeating-linear-gradient(90deg,var(--text-primary) 0 2px,transparent 2px 5px); mask:repeating-linear-gradient(90deg,var(--text-primary) 0 2px,transparent 2px 5px); box-shadow:0 1px 0 var(--nb-wire-shadow); pointer-events:none; }
 .type-single i { background:linear-gradient(180deg,rgb(0 0 0 / 22%),transparent 7px),repeating-linear-gradient(var(--nb-paper-surface) 0 6px, var(--nb-paper-rule) 6px 7px); box-shadow:0 1px 0 rgb(0 0 0 / 22%); }
 .type-double { gap:2px; }
 .type-double::before { content:''; position:absolute; z-index:2; top:3px; bottom:3px; left:50%; width:2px; transform:translateX(-50%); background:linear-gradient(90deg,rgb(0 0 0 / 45%),rgb(0 0 0 / 16%)); pointer-events:none; }
@@ -472,6 +501,171 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
 .notebook-binding-rear { z-index:18; }
 .notebook-binding-front { z-index:35; }
 .notebook-open-book .canvas-controls { z-index:40; }
+
+/* GPU-composited stationary paper depth, convex spiral curve & stacked page edges.
+   Outer wrapper holds the scaled bounding box; inner scene scales via GPU transform: scale(). */
+.notebook-page-stage-outer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 11;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+  contain: layout style;
+}
+.notebook-page-stage-inner {
+  position: relative;
+  transform-origin: 0 0;
+  will-change: transform;
+  contain: layout style;
+}
+.notebook-static-sheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Tek Sayfa (spiral üstten): alttaki yaprak yığını (sağ, sol ve alt kenar kalınlığı) */
+.notebook-static-sheet.is-single {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--nb-paper-surface) 88%, transparent),
+    0 2px 0 -1px var(--nb-paper-stack),
+    0 3px 0 -1px var(--nb-paper-stack-edge),
+    0 5px 0 -2px var(--nb-paper-stack),
+    0 6px 0 -2px var(--nb-paper-stack-edge),
+    0 8px 0 -3px var(--nb-paper-stack),
+    0 9px 0 -3px var(--nb-paper-stack-edge),
+    2px 0 0 -1px var(--nb-paper-stack),
+    3px 0 0 -1px var(--nb-paper-stack-edge),
+    -2px 0 0 -1px var(--nb-paper-stack),
+    -3px 0 0 -1px var(--nb-paper-stack-edge);
+}
+/* Spiral tel sırasının hemen altında kâğıdın halkadan yükselip düzleştiğini hissettiren bombeli derinlik geçişi */
+.notebook-spiral-dome {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 76px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 92% 48% at 50% 0%, var(--nb-hole-deep) 0%, transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--nb-hole-deep) 24%, transparent) 0%,
+      color-mix(in srgb, var(--nb-hole-deep) 11%, transparent) 24%,
+      color-mix(in srgb, var(--nb-paper-surface) 14%, transparent) 54%,
+      transparent 100%
+    );
+  opacity: 0.42;
+}
+.notebook-page-stage-outer[data-paper-tone="dark"] .notebook-spiral-dome {
+  background:
+    radial-gradient(ellipse 92% 48% at 50% 0%, var(--nb-wire-shadow) 0%, transparent 72%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--nb-wire-shadow) 64%, transparent) 0%,
+      color-mix(in srgb, var(--nb-wire-shadow) 24%, transparent) 28%,
+      color-mix(in srgb, var(--text-primary) 6%, transparent) 56%,
+      transparent 100%
+    );
+  opacity: 0.68;
+}
+/* Çift Sayfa (ciltli açık defter): dış kenar ve alt kenarda zarif katmanlı yaprak yığını + orta oluk/dikiş gölgesi */
+.notebook-static-spread {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.notebook-static-sheet.is-left,
+.notebook-static-sheet.is-right {
+  width: var(--nb-page-w, 595px);
+  height: 100%;
+  flex: none;
+}
+.notebook-static-sheet.is-left {
+  box-shadow:
+    inset -1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 16%, transparent),
+    -2px 0 0 0 var(--nb-paper-stack),
+    -3px 0 0 0 var(--nb-paper-stack-edge),
+    -5px 1px 0 0 var(--nb-paper-stack),
+    -6px 1px 0 0 var(--nb-paper-stack-edge),
+    -8px 2px 0 0 var(--nb-paper-stack),
+    -9px 2px 0 0 var(--nb-paper-stack-edge),
+    0 2px 0 0 var(--nb-paper-stack),
+    0 3px 0 0 var(--nb-paper-stack-edge),
+    0 5px 0 0 var(--nb-paper-stack),
+    0 6px 0 0 var(--nb-paper-stack-edge);
+}
+.notebook-static-sheet.is-right {
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 16%, transparent),
+    2px 0 0 0 var(--nb-paper-stack),
+    3px 0 0 0 var(--nb-paper-stack-edge),
+    5px 1px 0 0 var(--nb-paper-stack),
+    6px 1px 0 0 var(--nb-paper-stack-edge),
+    8px 2px 0 0 var(--nb-paper-stack),
+    9px 2px 0 0 var(--nb-paper-stack-edge),
+    0 2px 0 0 var(--nb-paper-stack),
+    0 3px 0 0 var(--nb-paper-stack-edge),
+    0 5px 0 0 var(--nb-paper-stack),
+    0 6px 0 0 var(--nb-paper-stack-edge);
+}
+.notebook-static-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--nb-page-w, 595px) - 34px);
+  width: calc(var(--nb-page-gutter, 0px) + 68px);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--nb-hole-deep) 8%, transparent) 24%,
+    color-mix(in srgb, var(--nb-hole-deep) 24%, transparent) 44%,
+    color-mix(in srgb, var(--nb-hole-deep) 44%, transparent) 49.5%,
+    color-mix(in srgb, var(--nb-hole-lip) 24%, transparent) 50%,
+    color-mix(in srgb, var(--nb-hole-deep) 44%, transparent) 50.5%,
+    color-mix(in srgb, var(--nb-hole-deep) 24%, transparent) 56%,
+    color-mix(in srgb, var(--nb-hole-deep) 8%, transparent) 76%,
+    transparent 100%
+  );
+  opacity: 0.72;
+}
+.notebook-static-spine::after {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 28px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nb-hole-deep) 48%, transparent) 0 10px,
+    transparent 10px 32px
+  );
+  opacity: 0.55;
+}
+.notebook-page-stage-outer[data-paper-tone="dark"] .notebook-static-spine {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--nb-wire-shadow) 16%, transparent) 24%,
+    color-mix(in srgb, var(--nb-wire-shadow) 42%, transparent) 44%,
+    color-mix(in srgb, var(--nb-wire-shadow) 72%, transparent) 49.5%,
+    color-mix(in srgb, var(--text-primary) 14%, transparent) 50%,
+    color-mix(in srgb, var(--nb-wire-shadow) 72%, transparent) 50.5%,
+    color-mix(in srgb, var(--nb-wire-shadow) 42%, transparent) 56%,
+    color-mix(in srgb, var(--nb-wire-shadow) 16%, transparent) 76%,
+    transparent 100%
+  );
+  opacity: 0.85;
+}
 /* The temporary canvas contains the complete projected paper and its lighting. */
 .notebook-turn-scene { position:absolute; z-index:25; pointer-events:none; }
 .notebook-turn-paper { position:absolute; display:block; max-width:none; }

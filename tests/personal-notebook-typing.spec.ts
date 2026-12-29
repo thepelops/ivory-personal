@@ -21,11 +21,16 @@ async function createNotebook(page: Page, title = 'Klavye Test Defteri') {
   await expect(page.locator('.notebook-reader')).toBeVisible();
 }
 
+async function openMoreMenuItem(page: Page, name: string | RegExp) {
+  await page.locator('.ivory-canvas-rail').getByRole('button', { name: 'Diğer araçlar', exact: true }).click();
+  await page.getByRole('menu', { name: 'Diğer işlemler' }).getByRole('menuitem', { name }).click();
+}
+
 test('notebook opens in Yaz mode, persists Turkish typed text across reload', async ({ page }) => {
   await start(page);
   await createNotebook(page, 'Türkçe Not Defteri');
 
-  const bar = page.locator('.canvas-bar');
+  const bar = page.locator('.ivory-canvas-rail');
   const writeBtn = bar.getByRole('button', { name: 'Yaz', exact: true });
   await expect(writeBtn).toHaveAttribute('aria-pressed', 'true');
 
@@ -74,7 +79,7 @@ test('all 4 paper types align lineHeight accurately including 2-row snap at 24px
   expect(m.lineHeight).toBe('28px');
 
   // Grid & Dots -> 28px
-  await page.getByRole('button', { name: 'Defter tipi', exact: true }).click();
+  await openMoreMenuItem(page, 'Defter Tipi & Kâğıt');
   const paperPopover = page.locator('.notebook-paper-popover');
   await paperPopover.getByRole('button', { name: 'Kareli', exact: true }).click();
   m = await readMetrics();
@@ -90,7 +95,7 @@ test('all 4 paper types align lineHeight accurately including 2-row snap at 24px
   await paperPopover.getByRole('button', { name: 'Çizgili', exact: true }).click();
   await page.getByRole('button', { name: 'Defter tipi ayarlarını kapat' }).click();
 
-  await page.getByRole('button', { name: 'Yazı tipi', exact: true }).click();
+  await openMoreMenuItem(page, 'Yazı Tipi');
   const fontPopover = page.getByRole('dialog', { name: 'Defter yazı tipi ve satır ayarları' });
   await expect(fontPopover).toBeVisible();
   await fontPopover.getByRole('group', { name: 'Defter yazı boyutu' }).getByRole('button', { name: '24', exact: true }).click();
@@ -101,7 +106,7 @@ test('all 4 paper types align lineHeight accurately including 2-row snap at 24px
   expect(m.lineHeight).toBe('56px');
 
   // Switch to Blank -> natural proportional spacing (not 28px/56px)
-  await page.getByRole('button', { name: 'Defter tipi', exact: true }).click();
+  await openMoreMenuItem(page, 'Defter Tipi & Kâğıt');
   await page.locator('.notebook-paper-popover').getByRole('button', { name: 'Boş', exact: true }).click();
   m = await readMetrics();
   expect(m.paper).toBe('blank');
@@ -117,7 +122,7 @@ test('font picker switches built-in, system, and uploaded custom font files acro
   await page.keyboard.type('Yazı tipi denemesi');
 
   // Built-in font: Caveat
-  await page.getByRole('button', { name: 'Yazı tipi', exact: true }).click();
+  await openMoreMenuItem(page, 'Yazı Tipi');
   const fontPopover = page.getByRole('dialog', { name: 'Defter yazı tipi ve satır ayarları' });
   await fontPopover.getByPlaceholder('Yazı tipi ara…').fill('Caveat');
   await fontPopover.getByRole('option', { name: /Caveat/ }).click();
@@ -148,7 +153,7 @@ test('rich formatting and interactive todos preserve exact 28px line cadence', a
   await start(page);
   await createNotebook(page, 'Biçimlendirme Defteri');
 
-  const bar = page.locator('.canvas-bar');
+  const bar = page.locator('.ivory-canvas-rail');
   const page1 = page.locator('[data-notebook-page-editor="1"]');
   await page1.click();
 
@@ -247,19 +252,19 @@ test('hybrid drawing coexists with typed text and dark paper auto-contrasts ink'
   await start(page);
   await createNotebook(page, 'Hibrit Defter');
 
-  const bar = page.locator('.canvas-bar');
+  const bar = page.locator('.ivory-canvas-rail');
   const page1 = page.locator('[data-notebook-page-editor="1"]');
   await page1.click();
   await page.keyboard.type('Çizimle birlikte yazı');
 
   // Switch paper to dark Koyu (#1E2022) and verify ink auto-adapts to light
-  await page.getByRole('button', { name: 'Defter tipi', exact: true }).click();
+  await openMoreMenuItem(page, 'Defter Tipi & Kâğıt');
   await page.locator('.notebook-paper-popover').getByRole('button', { name: 'Kâğıt rengi: Koyu' }).click();
   await page.getByRole('button', { name: 'Defter tipi ayarlarını kapat' }).click();
   await expect(page1).toHaveCSS('color', 'rgb(236, 233, 226)');
 
   // Switch to Pen tool and draw over the page
-  await bar.getByRole('button', { name: 'Kalem', exact: true }).click();
+  await bar.getByRole('button', { name: 'Çizim moduna geç', exact: true }).click();
   const box = await page1.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.move(box!.x + 40, box!.y + 40);
@@ -271,7 +276,7 @@ test('hybrid drawing coexists with typed text and dark paper auto-contrasts ink'
   await expect(page1).toContainText('Çizimle birlikte yazı');
 
   // Switch to page 3–4 and ensure no page errors during turn/thumbnail rendering
-  await page.getByRole('button', { name: '2 sayfa ekle' }).click();
+  await bar.getByRole('button', { name: 'Yeni 2 sayfa ekle' }).click();
   await page.waitForTimeout(400);
   expect(errors).toEqual([]);
 });

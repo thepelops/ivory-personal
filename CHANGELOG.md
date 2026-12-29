@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Faz 4 (Defter Sayfa Tasarımı & WebGL2 3D Z-Buffer Sayfa Çevirme Motoru) — 29 Aralık 2026
+
+- **Duran defter sayfası tasarımı ve GPU katman ölçeklemesi:** `NotebookBinding.tsx` içindeki tüm sabit hex/rgb/rgba renkler kaldırılıp CSS tokenlarına (`--nb-wire-*`, `--nb-hole-*`) bağlandı; spiral delik çevresine temas gölgesi ve zımba kenar kalınlığı eklendi. `NotebookReader.tsx` ve `notebook.css` ile Tek Sayfa yaprak yığını/bombeli spiral derinliği, Çift Sayfa dış yığın ve orta oluk/dikiş gölgesi ile GPU `transform: scale(zoom)` ölçeklemesi eklendi.
+- **WebGL2 3D Z-buffer sayfa çevirme motoru:** `pageTurnTexture.ts` PNG encode/decode yükü kaldırılıp doğrudan `HTMLCanvasElement` → GPU dokusuna geçildi. `pageTurnGeometry.ts` (`32×16` vertex grid, yay uzunluğu korumalı kıvrım, `hingeZ = 0` menteşe sabitleme ve twin-loop 3D spiral tel mesh), `pageTurnRenderer.ts` (`WebGLPaperTurnRenderer`, `DEPTH_TEST` / `gl.LEQUAL`, `gl_FrontFacing` ön/arka yüz, `discard` delik şeffaflığı, `N·L` kâğıt ışığı, temas gölgesi) ve `PageTurn.tsx` (CSS 3D fallback destekli) yenilendi.
+- **Doğrulama:** `npm run build`, `tsc -b --noEmit`, `test:unit` (**53/53**), tüm Playwright E2E spec'leri (**35/35**; `personal-notebook-typing.spec.ts` **7/7**) geçti.
+
 ## 1.0.0 — Faz 3 (Bağlantılar Merkezi, Profil Yenilemesi & Tuval Toolbar) — 29 Aralık 2026
 
 - **Bağlantılar Merkezi:** `MindNetworkView.tsx` + yeni `mind-network.css` ve `LinksDialog.tsx` yenilendi. Üstte `Liste / Zihin Ağı` çift mod geçişi (`SegmentedControl`), gerçek `{totalNodes} düğüm · {totalLinks} bağlantı` başlığı, `SearchInput` + canlı adet rozetli tür filtre çipleri (`Tümü`, `Not`, `Defter`, `Tuval`, `PDF`), Liste modunda `EntityCombobox` ile hızlı bağ kurma / kaynak rozetli satırlar, Zihin Ağı modunda boş durum (`İlk Bağlantıyı Kur`) ve kenar türü lejantı eklendi.

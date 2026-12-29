@@ -13,6 +13,7 @@ import { BINDING_Y, bindingStripMask, punchPageCanvas } from './spiralGeometry';
 import { NotebookFontPopover } from './NotebookFontPopover';
 import { NotebookPaperPopover } from './NotebookPaperPopover';
 import { mergeOverflowHtml } from './notebookRichText';
+import { isDarkPaper } from './notebookTypography';
 import { ensureAllCustomFontsLoaded, ensureCustomFontLoaded } from '../../utils/customFonts';
 import { ensureFont } from '../../utils/fonts';
 import { soundEngine } from '../../utils/soundEngine';
@@ -623,9 +624,12 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
   const activePaperLayout = notebook.notebookPaper || 'ruled';
   const activePaperColor = notebook.notebookPaperColor || '#FFFEFA';
   const activeRuleColor = notebook.notebookRuleColor || '#D6D9E0';
+  const darkPaper = isDarkPaper(activePaperColor);
+  const spreadNaturalWidth = singlePage ? PAGE_WIDTH : PAGE_OFFSET + PAGE_WIDTH;
   return <section
     className="notebook-reader flex flex-col flex-1 min-h-0"
     aria-label={`${notebook.title} defteri`}
+    data-paper-tone={darkPaper ? 'dark' : 'light'}
     style={{
       '--nb-active-paper': activePaperColor,
       '--nb-active-rule': activeRuleColor,
@@ -656,7 +660,43 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     />
     <div className="notebook-reader-body">
       {showPages && <aside className="notebook-page-list" aria-label="Defter sayfa listesi"><header><strong>{count} sayfa</strong><button aria-label="Sayfa listesini kapat" onClick={() => setShowPages(false)}><X /></button></header><div className="notebook-thumbnails">{Array.from({ length: count }, (_, i) => <PageThumbnail key={i + 1} number={i + 1} page={pages.get(i + 1)} book={notebook} active={page === i + 1} fontVersion={fontVersion} onSelect={() => goTo(i + 1)} cache={thumbnailCache} />)}</div></aside>}
-      <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} aria-busy={disabled}>
+      <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-paper-tone={darkPaper ? 'dark' : 'light'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} aria-busy={disabled}>
+        {viewport.zoom > 0 && (
+          <div
+            className="notebook-page-stage-outer"
+            data-notebook-type={singlePage ? 'single' : 'double'}
+            data-paper-tone={darkPaper ? 'dark' : 'light'}
+            aria-hidden="true"
+            style={{
+              width: spreadNaturalWidth * viewport.zoom,
+              height: PAGE_HEIGHT * viewport.zoom,
+              transform: `translate3d(${viewport.panX}px, ${viewport.panY}px, 0)`,
+            }}
+          >
+            <div
+              className="notebook-page-stage-inner"
+              style={{
+                width: spreadNaturalWidth,
+                height: PAGE_HEIGHT,
+                transform: `scale(${viewport.zoom})`,
+                '--nb-page-w': `${PAGE_WIDTH}px`,
+                '--nb-page-gutter': `${PAGE_GUTTER}px`,
+              } as CSSProperties}
+            >
+              {singlePage ? (
+                <div className="notebook-static-sheet is-single">
+                  <span className="notebook-spiral-dome" />
+                </div>
+              ) : (
+                <div className="notebook-static-spread">
+                  <div className="notebook-static-sheet is-left" />
+                  <div className="notebook-static-spine" />
+                  <div className="notebook-static-sheet is-right" />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         <InfiniteCanvas
           notebookOverlay={
             riffle
