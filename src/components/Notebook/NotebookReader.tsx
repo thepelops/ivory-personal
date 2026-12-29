@@ -11,6 +11,7 @@ import { PageTurn, type PageTurnState } from './PageTurn';
 import { pageTurnTexture, pageTurnSize, PAGE_TURN_DURATION, VERTICAL_PAGE_TURN_DURATION, type PageTurnTexture } from './pageTurnTexture';
 import { BINDING_Y, bindingStripMask, punchPageCanvas } from './spiralGeometry';
 import { NotebookFontPopover } from './NotebookFontPopover';
+import { NotebookPaperPopover } from './NotebookPaperPopover';
 import { mergeOverflowHtml } from './notebookRichText';
 import { ensureAllCustomFontsLoaded, ensureCustomFontLoaded } from '../../utils/customFonts';
 import { ensureFont } from '../../utils/fonts';
@@ -160,11 +161,8 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     : notebook.notebookPageLayout ? notebook.notebookPageLayout === 'single' : compactLayout;
   const [showPages, setShowPages] = useState(false);
   const [showPaper, setShowPaper] = useState(false);
+  const [paperAnchorRect, setPaperAnchorRect] = useState<DOMRect | null>(null);
   const [showFont, setShowFont] = useState(false);
-  const [showCustomPaperColor, setShowCustomPaperColor] = useState(false);
-  const [showCustomRuleColor, setShowCustomRuleColor] = useState(false);
-  const [customPaperDraft, setCustomPaperDraft] = useState('');
-  const [customRuleDraft, setCustomRuleDraft] = useState('');
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -543,16 +541,15 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     finishTurn(); onClose();
   };
   useEffect(() => {
-    if (!showPaper && !showFont) return;
+    if (!showFont) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setShowPaper(false);
         setShowFont(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showPaper, showFont]);
+  }, [showFont]);
   const handlePageOverflow = (fromPageNumber: number, overflowHtml: string, moveFocus: boolean) => {
     const targetPage = fromPageNumber + 1;
     const existingTarget = pages.get(targetPage);
@@ -595,7 +592,18 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
   const handleToolbarAddPages = useCallback(() => { addPageRef.current(); }, []);
   const handleToolbarTogglePages = useCallback(() => { canvasRef.current?.finish(); setShowPages(v => !v); }, []);
   const handleToolbarOpenFont = useCallback(() => { setShowPaper(false); setShowFont(v => !v); }, []);
-  const handleToolbarOpenPaper = useCallback(() => { setShowFont(false); setShowPaper(v => !v); }, []);
+  const handleToolbarOpenPaper = useCallback(() => {
+    setShowFont(false);
+    setShowPaper(v => {
+      if (!v) {
+        const trigger = document.querySelector<HTMLElement>(
+          '.notebook-reader [data-canvas-ui] button[aria-haspopup="menu"][aria-expanded="true"], .notebook-reader .canvas-bar-more, .notebook-reader [aria-label="Daha fazla seçenek"]',
+        );
+        setPaperAnchorRect(trigger?.getBoundingClientRect() ?? null);
+      }
+      return !v;
+    });
+  }, []);
   const notebookToolbarNav = useMemo<NotebookToolbarNav>(() => ({
     pageLabel: visibleCount === 1 ? `${page}/${count}` : `${start}–${Math.min(start + 1, count)}/${count}`,
     currentPage: page,
@@ -631,144 +639,21 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       onClose={() => setShowFont(false)}
       onUpdateNotebook={updateNotebook}
     />
-    {showPaper && <div data-viewport-aware-menu className="notebook-paper-popover" role="region" aria-label="Defter tipi ayarları">
-      <div className="notebook-paper-popover-title"><strong>Defter tipi</strong><button type="button" aria-label="Defter tipi ayarlarını kapat" onClick={() => setShowPaper(false)}><X /></button></div>
-      <div className="notebook-type-options" role="group" aria-label="Defter tipi seçimi">
-        <button type="button" aria-pressed={singlePage} onClick={() => changeLayout('single')}><span className="notebook-type-preview type-single" aria-hidden="true"><i /></span><strong>Tek sayfa</strong><span>Dikey defter</span></button>
-        <button type="button" aria-pressed={!singlePage} onClick={() => changeLayout('double')}><span className="notebook-type-preview type-double" aria-hidden="true"><i /><i /></span><strong>Çift sayfa</strong><span>Açık defter</span></button>
-      </div>
-      <p className="notebook-type-note">{singlePage ? 'Sayfalar üstten arkaya katlanır.' : 'Sayfalar yana doğru çevrilir.'}</p>
-      <div className="notebook-paper-section">
-        <span className="notebook-paper-section-label">Kâğıt düzeni</span>
-        <div className="notebook-paper-layout-grid" role="group" aria-label="Defter kâğıt düzeni">
-          {PAPER_LAYOUTS.map(item => (
-            <button key={item.id} type="button" aria-pressed={activePaperLayout === item.id} onClick={() => updateNotebook({ notebookPaper: item.id })}>
-              <span className={`notebook-paper-mini paper-${item.id}`} aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="notebook-paper-section">
-        <div className="notebook-paper-section-head">
-          <span className="notebook-paper-section-label">Kâğıt rengi</span>
-          <button
-            type="button"
-            className="notebook-custom-toggle"
-            aria-expanded={showCustomPaperColor}
-            onClick={() => {
-              setCustomPaperDraft(activePaperColor.toUpperCase());
-              setShowCustomPaperColor(v => !v);
-            }}
-          >
-            Özel renk
-          </button>
-        </div>
-        <div className="notebook-swatch-row">
-          {PAPER_COLOR_PRESETS.map(preset => (
-            <button key={preset.color} type="button" className="notebook-swatch-btn" aria-label={`Kâğıt rengi: ${preset.label}`} aria-pressed={activePaperColor.toLowerCase() === preset.color.toLowerCase()} title={preset.label} style={{ backgroundColor: preset.color }} onClick={() => updateNotebook({ notebookPaperColor: preset.color })} />
-          ))}
-          <label className="notebook-swatch-custom" title="Özel kâğıt rengi" style={{ '--swatch-custom': activePaperColor } as CSSProperties}>
-            <input aria-label="Defter kâğıt rengi" type="color" value={activePaperColor} onChange={e => updateNotebook({ notebookPaperColor: e.target.value })} />
-            <span>+</span>
-          </label>
-        </div>
-        {showCustomPaperColor && (
-          <div className="notebook-custom-hex-row">
-            <label className="notebook-custom-hex-picker" style={{ backgroundColor: activePaperColor }}>
-              <input
-                type="color"
-                aria-label="Özel kâğıt renk seçici"
-                value={activePaperColor}
-                onChange={e => {
-                  setCustomPaperDraft(e.target.value.toUpperCase());
-                  updateNotebook({ notebookPaperColor: e.target.value });
-                }}
-              />
-            </label>
-            <input
-              type="text"
-              className="notebook-custom-hex-input"
-              aria-label="Kâğıt renk kodu"
-              placeholder="#FFFEFA"
-              maxLength={7}
-              value={customPaperDraft}
-              onChange={e => {
-                const value = e.target.value;
-                setCustomPaperDraft(value);
-                if (/^#[0-9a-f]{6}$/i.test(value.trim())) updateNotebook({ notebookPaperColor: value.trim() });
-              }}
-            />
-          </div>
-        )}
-      </div>
-      <div className="notebook-paper-section">
-        <div className="notebook-paper-section-head">
-          <span className="notebook-paper-section-label">Çizgi rengi</span>
-          <button
-            type="button"
-            className="notebook-custom-toggle"
-            aria-expanded={showCustomRuleColor}
-            onClick={() => {
-              setCustomRuleDraft(activeRuleColor.toUpperCase());
-              setShowCustomRuleColor(v => !v);
-            }}
-          >
-            Özel renk
-          </button>
-        </div>
-        <div className="notebook-swatch-row">
-          {RULE_COLOR_PRESETS.map(preset => (
-            <button key={preset.color} type="button" className="notebook-swatch-btn" aria-label={`Çizgi rengi: ${preset.label}`} aria-pressed={activeRuleColor.toLowerCase() === preset.color.toLowerCase()} title={preset.label} style={{ backgroundColor: preset.color }} onClick={() => updateNotebook({ notebookRuleColor: preset.color })} />
-          ))}
-          <label className="notebook-swatch-custom" title="Özel çizgi rengi" style={{ '--swatch-custom': activeRuleColor } as CSSProperties}>
-            <input aria-label="Defter Çizgi rengi" type="color" value={activeRuleColor} onChange={e => updateNotebook({ notebookRuleColor: e.target.value })} />
-            <span>+</span>
-          </label>
-        </div>
-        {showCustomRuleColor && (
-          <div className="notebook-custom-hex-row">
-            <label className="notebook-custom-hex-picker" style={{ backgroundColor: activeRuleColor }}>
-              <input
-                type="color"
-                aria-label="Özel çizgi renk seçici"
-                value={activeRuleColor}
-                onChange={e => {
-                  setCustomRuleDraft(e.target.value.toUpperCase());
-                  updateNotebook({ notebookRuleColor: e.target.value });
-                }}
-              />
-            </label>
-            <input
-              type="text"
-              className="notebook-custom-hex-input"
-              aria-label="Çizgi renk kodu"
-              placeholder="#D6D9E0"
-              maxLength={7}
-              value={customRuleDraft}
-              onChange={e => {
-                const value = e.target.value;
-                setCustomRuleDraft(value);
-                if (/^#[0-9a-f]{6}$/i.test(value.trim())) updateNotebook({ notebookRuleColor: value.trim() });
-              }}
-            />
-          </div>
-        )}
-      </div>
-      <div className="notebook-motion-setting">
-        <span id="notebook-motion-label">Sayfa animasyonu</span>
-        <button
-          type="button"
-          role="switch"
-          aria-labelledby="notebook-motion-label"
-          aria-checked={pageTurnAnimation}
-          className="notebook-switch"
-          onClick={() => updateNotebook({ notebookPageTurnAnimation: !pageTurnAnimation })}
-        >
-          <span className="notebook-switch-thumb" aria-hidden="true" />
-        </button>
-      </div>
-    </div>}
+    <NotebookPaperPopover
+      open={showPaper}
+      onClose={() => setShowPaper(false)}
+      anchorRect={paperAnchorRect}
+      singlePage={singlePage}
+      onChangeLayout={changeLayout}
+      paperLayouts={PAPER_LAYOUTS}
+      paperColors={PAPER_COLOR_PRESETS}
+      ruleColors={RULE_COLOR_PRESETS}
+      activePaper={activePaperLayout}
+      activePaperColor={activePaperColor}
+      activeRuleColor={activeRuleColor}
+      pageTurnAnimation={pageTurnAnimation}
+      onUpdateNotebook={updateNotebook}
+    />
     <div className="notebook-reader-body">
       {showPages && <aside className="notebook-page-list" aria-label="Defter sayfa listesi"><header><strong>{count} sayfa</strong><button aria-label="Sayfa listesini kapat" onClick={() => setShowPages(false)}><X /></button></header><div className="notebook-thumbnails">{Array.from({ length: count }, (_, i) => <PageThumbnail key={i + 1} number={i + 1} page={pages.get(i + 1)} book={notebook} active={page === i + 1} fontVersion={fontVersion} onSelect={() => goTo(i + 1)} cache={thumbnailCache} />)}</div></aside>}
       <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} aria-busy={disabled}>

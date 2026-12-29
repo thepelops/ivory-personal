@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Headphones, Home, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
-import { DEFAULT_PAYMENT_PREFERENCES, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
+import { DEFAULT_PAYMENT_PREFERENCES, type CurrencyCode, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
 import { ACCENT_PRESETS, getAccentPreset, getThemePreference, resolveColorMode } from '../utils/themeMode';
 import { defaultSettings } from '../utils/storage';
@@ -37,7 +37,7 @@ import { chooseDirectory, hasAndroidBridge, isNative, saveAndroidBackup } from '
 import { readPreference, writePreference } from './workspace/local';
 import { decode, readManifest, type Payload } from './workspace/model';
 import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
-import type { TaskRecord } from '../utils/tasks';
+import { extractTasks, type TaskRecord } from '../utils/tasks';
 import {
   computePairSyncKey,
   computeWorkspaceFingerprint,
@@ -72,6 +72,8 @@ import { IvoryLogo } from '../components/IvoryLogo';
 import { CreateLinkPairDialog, LinksDialog } from './LinksDialog';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { isGraphFeatureEnabled } from './featureFlags';
+import { CreateNotebookDialog, type NotebookSpreadKind } from '../components/Notebook/CreateNotebookDialog';
+import { AddPdfDialog } from '../components/Pdf/AddPdfDialog';
 
 const NoteEditor = lazy(() => import('../components/Editor/NoteEditor').then(m => ({ default: m.NoteEditor })));
 const NoteInspector = lazy(() => import('../components/Editor/NoteInspector').then(m => ({ default: m.NoteInspector })));
@@ -414,7 +416,7 @@ export function PersonalApp() {
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [createPrompt, setCreatePrompt] = useState<{ mode: 'document' | 'canvas'; title: string; folderId: string | null } | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
-  const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string; title: string; paper: NonNullable<Note['notebookPaper']> } | null>(null);
+  const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string } | null>(null);
   const [folderPdfFiles, setFolderPdfFiles] = useState<{ files: (File | { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string })[]; folderId: string } | null>(null);
   const folderPdfInputRef = useRef<HTMLInputElement>(null);
   const [unlocked, setUnlocked] = useState(new Map<string, { password: string; note: Note; revisionId: string }>());
@@ -1511,14 +1513,14 @@ export function PersonalApp() {
     else { setActiveId(id); setView(note.mode === 'canvas' ? 'canvas' : 'notes'); setMobileEditor(true); }
     setNavOpen(false);
   };
-  const handleUploadPdf = async (file: File, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null) => {
+  const handleUploadPdf = async (file: File, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null, titleOverride?: string) => {
     setBusy(true);
     try {
       await ws.drain();
       const { importPdfFileToStore } = await import('../components/Pdf/PdfStudyWorkspace');
       const { title, localPdf } = await importPdfFileToStore(file);
       const pdfNote: Note = {
-        ...makeNote('canvas', title, settings.defaultFont),
+        ...makeNote('canvas', titleOverride?.trim() || title, settings.defaultFont),
         kind: 'pdf',
         folderId: targetFolderId !== undefined ? targetFolderId : folderId,
         localPdfs: [localPdf],
@@ -1538,14 +1540,14 @@ export function PersonalApp() {
       setBusy(false);
     }
   };
-  const handleUploadPreparedPdf = async (prepared: { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string }, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null) => {
+  const handleUploadPreparedPdf = async (prepared: { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string }, pdfMode: 'reading' | 'study' = 'study', targetFolderId?: string | null, titleOverride?: string) => {
     setBusy(true);
     try {
       await ws.drain();
       const { importPreparedPdfToStore } = await import('../components/Pdf/PdfStudyWorkspace');
       const { title, localPdf } = await importPreparedPdfToStore(prepared);
       const pdfNote: Note = {
-        ...makeNote('canvas', title, settings.defaultFont),
+        ...makeNote('canvas', titleOverride?.trim() || title, settings.defaultFont),
         kind: 'pdf',
         folderId: targetFolderId !== undefined ? targetFolderId : folderId,
         localPdfs: [localPdf],
@@ -1886,14 +1888,28 @@ export function PersonalApp() {
     >
       {isPdfOpen ? (
         <>
-          <div ref={setPdfTopbarLeft} className="personal-topbar-ctx-left" />
+          <div className="personal-top-left">
+            <button
+              type="button"
+              className="personal-brand personal-brand-ctx"
+              onClick={() => protect(selectView('home'))}
+              aria-label="Ana sayfaya dön"
+              title="Ivory Personal"
+            >
+              <IvoryLogo size={19} className="personal-mark" />
+              <span>Ivory Personal</span>
+            </button>
+            <i className="personal-workspace-divider personal-ctx-divider" aria-hidden="true" />
+            <div ref={setPdfTopbarLeft} className="personal-topbar-ctx-left" />
+          </div>
           <div className="personal-topbar-drag-spacer" />
           <div className="personal-top-right">
             <div ref={setPdfTopbarRight} className="personal-topbar-ctx-right" />
             <span className="personal-top-divider" aria-hidden="true" />
             <div className="personal-top-actions">
-              <div className="personal-top-group" role="group" aria-label="Kayıt">
+              <div className="personal-top-group" role="group" aria-label="Kayıt ve araçlar">
                 {topbarSaveButton}
+                <Suspense fallback={<button type="button" className="app-system-button studio-sound-trigger" style={{ opacity: 0.5 }} title="Ortam sesleri" aria-label="Ortam sesleri"><Headphones size={15} strokeWidth={1.75} /></button>}><FocusSounds settings={settings} onUpdateSettings={updateSettings} /></Suspense>
               </div>
               <div className="personal-top-group personal-top-more-group" role="group" aria-label="Diğer araçlar">
                 <button type="button" className="personal-mobile-more-btn" aria-label="Diğer araçlar" aria-haspopup="menu" aria-expanded={mobileTopMenuOpen} onClick={() => setMobileTopMenuOpen(o => !o)}><MoreHorizontal size={17} /></button>
@@ -1906,6 +1922,17 @@ export function PersonalApp() {
         <>
           <div className="personal-top-left">
             <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
+            <button
+              type="button"
+              className="personal-brand personal-brand-ctx"
+              onClick={() => protect(selectView('home'))}
+              aria-label="Ana sayfaya dön"
+              title="Ivory Personal"
+            >
+              <IvoryLogo size={19} className="personal-mark" />
+              <span>Ivory Personal</span>
+            </button>
+            <i className="personal-workspace-divider personal-ctx-divider" aria-hidden="true" />
             <button
               type="button"
               className="personal-topbar-back-btn"
@@ -1938,6 +1965,17 @@ export function PersonalApp() {
         <>
           <div className="personal-top-left">
             <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
+            <button
+              type="button"
+              className="personal-brand personal-brand-ctx"
+              onClick={() => protect(selectView('home'))}
+              aria-label="Ana sayfaya dön"
+              title="Ivory Personal"
+            >
+              <IvoryLogo size={19} className="personal-mark" />
+              <span>Ivory Personal</span>
+            </button>
+            <i className="personal-workspace-divider personal-ctx-divider" aria-hidden="true" />
             <button
               type="button"
               className="personal-topbar-back-btn"
@@ -2013,13 +2051,13 @@ export function PersonalApp() {
           <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); triggerManualSave(); }}>
             <Save size={15} aria-hidden="true" /><span>Kaydet</span>
           </button>
+          <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); window.dispatchEvent(new CustomEvent('ivory:open-focus-sounds')); }}>
+            <Headphones size={15} aria-hidden="true" /><span>Ortam sesleri</span>
+          </button>
           {!isPdfOpen && (
             <>
-              <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); window.dispatchEvent(new CustomEvent('ivory:open-focus-sounds')); }}>
-                <Headphones size={15} aria-hidden="true" /><span>Ortam sesleri</span>
-              </button>
               <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setLanSyncOpen(true); }}>
-                <Wifi size={15} aria-hidden="true" /><span>Yerel Wi-Fi eşitleme</span>
+                <Wifi size={15} aria-hidden="true" /><span>Yerel Wi-Fi Eşitleme</span>
               </button>
               <button type="button" role="menuitem" onClick={() => { setMobileTopMenuOpen(false); setFocused(!focused); }}>
                 {focused ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
@@ -2124,9 +2162,9 @@ export function PersonalApp() {
         {!ws.folders.length && <p>Henüz klasör yok.</p>}
       </div>
       <div className="personal-nav-system">
-        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi eşitleme" aria-pressed={lanSyncOpen} onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
+        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
           <Wifi size={16} />
-          <span>Yerel Wi-Fi eşitleme</span>
+          <span>Yerel Wi-Fi Eşitleme</span>
         </button>
         <button type="button" className="personal-nav-utility" aria-label="Ayarlar" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
           <Settings size={16} />
@@ -2210,7 +2248,18 @@ export function PersonalApp() {
       <Suspense fallback={<div className="personal-opening" role="status">Çalışma açılıyor…</div>}>
       {navigating ? <div className='personal-opening' role='status'>Açılıyor…</div> : view === 'home' ? (() => {
         const sortedLive = [...live].sort((a, b) => b.updatedAt - a.updatedAt);
-        const recentItems = sortedLive.slice(0, 14);
+        const lastItem = sortedLive.find(n => !n.isLocked) ?? null;
+        const recentItems = sortedLive.filter(n => n.id !== lastItem?.id).slice(0, 14);
+        const openTasks = ws.tasks.filter(t => !t.deleted && t.status !== 'completed');
+        const embeddedOpenTasks = extractTasks(regular).filter(t => t.status !== 'completed');
+        const homeOpenTaskCount = {
+          total: openTasks.length + embeddedOpenTasks.length,
+          due: openTasks.filter(t => t.dueDate && t.dueDate <= currentTodayIso).length,
+          overdue: openTasks.filter(t => t.dueDate && t.dueDate < currentTodayIso).length,
+        };
+        const alertTotals = new Map<CurrencyCode, number>();
+        for (const plan of homeAlertPlans) alertTotals.set(plan.currency, (alertTotals.get(plan.currency) || 0) + plan.amountMinor);
+        const homeAlertAmountLabel = Array.from(alertTotals.entries()).map(([cur, amt]) => formatMinor(amt, cur)).join(' + ');
         return (
           <div className="personal-home">
             <header className="personal-home-header">
@@ -2219,6 +2268,34 @@ export function PersonalApp() {
               </div>
               <h1>{getHomeGreeting(today)}.</h1>
             </header>
+
+            {lastItem && (
+              <button type="button" className="personal-continue-card" onClick={() => protect(select(lastItem.id))}>
+                <span className="personal-continue-icon" aria-hidden="true">{lastItem.kind === 'notebook' ? <BookOpen size={18} /> : lastItem.kind === 'pdf' ? <FileUp size={18} /> : lastItem.mode === 'canvas' ? <PenTool size={18} /> : <FileText size={18} />}</span>
+                <span className="personal-continue-body">
+                  <strong>{lastItem.title || 'Başlıksız'}</strong>
+                  <small>Kaldığın yerden devam et · {lastItem.kind === 'notebook' ? 'Defter' : lastItem.kind === 'pdf' ? 'PDF' : lastItem.mode === 'canvas' ? 'Tuval' : 'Not'} · {formatRelativeDate(lastItem.updatedAt)}</small>
+                </span>
+                <ArrowUpRight size={16} className="personal-continue-arrow" aria-hidden="true" />
+              </button>
+            )}
+
+            <div className="personal-today-bar" role="group" aria-label="Bugün">
+              <strong>Bugün</strong>
+              <span className="personal-today-sep" aria-hidden="true">·</span>
+              <button type="button" className={homeOpenTaskCount.overdue > 0 ? 'is-alert' : ''} onClick={() => protect(selectView('kanban'))}>
+                {homeOpenTaskCount.due > 0
+                  ? `${homeOpenTaskCount.due.toLocaleString('tr-TR')} görev bugün veya gecikmiş`
+                  : homeOpenTaskCount.total > 0
+                    ? `${homeOpenTaskCount.total.toLocaleString('tr-TR')} açık görev`
+                    : 'Bekleyen görev yok'}
+              </button>
+              <span className="personal-today-sep" aria-hidden="true">·</span>
+              <button type="button" className={hasUrgentPaymentAlert ? 'is-alert' : ''} onClick={() => protect(selectView('payments'))}>
+                {homeAlertPlans.length > 0 ? `${homeAlertPlans.length.toLocaleString('tr-TR')} yaklaşan ödeme${homeAlertAmountLabel ? ` · ${homeAlertAmountLabel}` : ''}` : 'Yaklaşan ödeme yok'}
+              </button>
+              <button type="button" className="personal-today-focus" onClick={() => { if (lastItem) { setFocused(true); protect(select(lastItem.id)); } else if (homeOpenTaskCount.total > 0) { protect(selectView('kanban')); } else { requestCreateWithFolder('document'); } }}>Odak Başlat</button>
+            </div>
 
             <div className="personal-quick-create">
               <button type="button" onClick={() => requestCreateWithFolder('document')}><FileText size={18} /><span>Yeni not</span><Plus size={15} /></button>
@@ -2239,24 +2316,28 @@ export function PersonalApp() {
               onOpenPayments={() => protect(selectView('payments'))}
             />
 
-            <div className="personal-section-heading"><h2>Son çalışmalar</h2><span>{live.length}</span></div>
             {live.length ? (
-              <div className="personal-recent">
-                {recentItems.map(n => {
-                  const kindLabel = n.kind === 'notebook' ? 'Defter' : n.kind === 'pdf' ? 'PDF' : n.mode === 'canvas' ? 'Tuval' : 'Not';
-                  return (
-                    <button key={n.id} type="button" onClick={() => protect(select(n.id))}>
-                      {n.kind === 'notebook' ? <BookOpen /> : n.kind === 'pdf' ? <FileUp /> : n.mode === 'canvas' ? <PenTool /> : <FileText />}
-                      <span>
-                        <strong>{n.title || 'Başlıksız'}</strong>
-                        <small>{kindLabel}{n.isLocked ? ' · Kilitli' : ''} <em className="personal-recent-inline-date">· {formatRelativeDate(n.updatedAt)}</em></small>
-                      </span>
-                      <time>{formatRelativeDate(n.updatedAt)}</time>
-                      <ChevronRight size={16} />
-                    </button>
-                  );
-                })}
-              </div>
+              recentItems.length > 0 && (
+                <>
+                  <div className="personal-section-heading"><h2>Son çalışmalar</h2><span>{recentItems.length}</span></div>
+                  <div className="personal-recent">
+                    {recentItems.map(n => {
+                      const kindLabel = n.kind === 'notebook' ? 'Defter' : n.kind === 'pdf' ? 'PDF' : n.mode === 'canvas' ? 'Tuval' : 'Not';
+                      return (
+                        <button key={n.id} type="button" onClick={() => protect(select(n.id))}>
+                          {n.kind === 'notebook' ? <BookOpen /> : n.kind === 'pdf' ? <FileUp /> : n.mode === 'canvas' ? <PenTool /> : <FileText />}
+                          <span>
+                            <strong>{n.title || 'Başlıksız'}</strong>
+                            <small>{kindLabel}{n.isLocked ? ' · Kilitli' : ''} <em className="personal-recent-inline-date">· {formatRelativeDate(n.updatedAt)}</em></small>
+                          </span>
+                          <time>{formatRelativeDate(n.updatedAt)}</time>
+                          <ChevronRight size={16} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )
             ) : (
               <div className="personal-empty"><span className="personal-empty-symbol" aria-hidden="true">·</span><h2>Henüz bir şey yok</h2><p>İlk notunu veya tuvalini oluşturarak başlayabilirsin.</p><button onClick={() => requestCreateWithFolder('document')}><Plus size={15} />Yeni not</button></div>
             )}
@@ -2271,7 +2352,7 @@ export function PersonalApp() {
           onOpenItem={id => protect(select(id))}
           onCreateNote={() => protect(create('document', '', '', activeFolder.id))}
           onCreateCanvas={() => protect(create('canvas', '', '', activeFolder.id))}
-          onCreateNotebook={() => setFolderNotebookPrompt({ folderId: activeFolder.id, title: 'Yeni defter', paper: 'ruled' })}
+          onCreateNotebook={() => setFolderNotebookPrompt({ folderId: activeFolder.id })}
           onUploadPdf={() => {
             if (!folderId) return;
             const targetFolder = folderId;
@@ -2308,7 +2389,7 @@ export function PersonalApp() {
           onSelectNote={id => protect(select(id))}
         />
       )
-      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId) => protect(run(async () => { const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2 }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
+      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId, layout?: NotebookSpreadKind) => protect(run(async () => { const isSingle = layout === 'single'; const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2, ...(layout ? { notebookVisiblePageCount: isSingle ? 1 : 2, notebookPageLayout: isSingle ? 'single' : 'double' } : {}) }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
       : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
       : view === 'kanban' ? (
         <TasksKanban
@@ -2697,7 +2778,6 @@ export function PersonalApp() {
     {folderModal && (
       <PersonalDialog
         title={folderModal.mode === 'edit' ? 'Klasörü düzenle' : 'Yeni klasör'}
-        icon={<FolderOpen size={17} style={folderDraftColor ? { color: folderDraftColor } : undefined} />}
         size="sm"
         onClose={() => setFolderModal(null)}
       >
@@ -2781,7 +2861,6 @@ export function PersonalApp() {
     {deleteFolderTarget && (
       <PersonalDialog
         title="Klasörü sil"
-        icon={<Trash2 size={17} />}
         size="sm"
         onClose={() => setDeleteFolderTarget(null)}
       >
@@ -2813,7 +2892,6 @@ export function PersonalApp() {
     {createPrompt && (
       <PersonalDialog
         title={createPrompt.mode === 'canvas' ? 'Yeni tuval nereye kaydedilsin?' : 'Yeni not nereye kaydedilsin?'}
-        icon={createPrompt.mode === 'canvas' ? <PenTool size={17} /> : <FileText size={17} />}
         size="sm"
         onClose={() => setCreatePrompt(null)}
       >
@@ -2886,126 +2964,60 @@ export function PersonalApp() {
       </PersonalDialog>
     )}
     {folderNotebookPrompt && (
-      <PersonalDialog
-        title="Klasörde yeni defter"
-        icon={<BookOpen size={17} />}
-        size="sm"
+      <CreateNotebookDialog
+        folders={ws.folders}
+        lockedFolderId={folderNotebookPrompt.folderId}
+        defaultCoverColor={getActiveAccentHex(resolvedColorMode)}
         onClose={() => setFolderNotebookPrompt(null)}
-      >
-        <form
-          className="personal-folder-form"
-          onSubmit={e => {
-            e.preventDefault();
-            const pending = folderNotebookPrompt;
-            if (!pending.title.trim()) return;
-            setFolderNotebookPrompt(null);
-            protect(run(async () => {
-              const book: Note = {
-                ...makeNote('canvas', pending.title.trim(), settings.defaultFont),
-                kind: 'notebook',
-                folderId: pending.folderId,
-                notebookCoverColor: getActiveAccentHex(resolvedColorMode),
-                notebookPaper: pending.paper,
-                notebookPageCount: 2,
-              };
-              await ws.save(book);
-              await ws.save(makePage(book, 1));
-              await ws.save(makePage(book, 2));
-              setBookId(book.id);
-              setView('notebooks');
-            }));
-          }}
-        >
-          <label>
-            Defter adı
-            <input
-              autoFocus
-              value={folderNotebookPrompt.title}
-              onChange={e => setFolderNotebookPrompt(prev => prev ? { ...prev, title: e.target.value } : null)}
-              maxLength={80}
-              required
-            />
-          </label>
-          <div className="personal-folder-paper-row" role="group" aria-label="Sayfa düzeni">
-            {([
-              { id: 'ruled', label: 'Çizgili' },
-              { id: 'grid', label: 'Kareli' },
-              { id: 'dots', label: 'Noktalı' },
-              { id: 'blank', label: 'Boş' },
-            ] as const).map(opt => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={folderNotebookPrompt.paper === opt.id}
-                className={folderNotebookPrompt.paper === opt.id ? 'is-selected' : ''}
-                onClick={() => setFolderNotebookPrompt(prev => prev ? { ...prev, paper: opt.id } : null)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <div className="personal-dialog-form-actions">
-            <button type="button" onClick={() => setFolderNotebookPrompt(null)}>Vazgeç</button>
-            <button type="submit" className="personal-btn-primary" disabled={!folderNotebookPrompt.title.trim()}>Oluştur</button>
-          </div>
-        </form>
-      </PersonalDialog>
+        onSubmit={({ title, cover, paper, layout, folderId: targetFolderId }) => {
+          setFolderNotebookPrompt(null);
+          const isSingle = layout === 'single';
+          protect(run(async () => {
+            const book: Note = {
+              ...makeNote('canvas', title.trim(), settings.defaultFont),
+              kind: 'notebook',
+              folderId: targetFolderId,
+              notebookCoverColor: cover,
+              notebookPaper: paper,
+              notebookPageCount: 2,
+              notebookVisiblePageCount: isSingle ? 1 : 2,
+              notebookPageLayout: isSingle ? 'single' : 'double',
+            };
+            await ws.save(book);
+            await ws.save(makePage(book, 1));
+            await ws.save(makePage(book, 2));
+            setBookId(book.id);
+            setView('notebooks');
+          }));
+        }}
+      />
     )}
     {folderPdfFiles && (
-      <PersonalDialog
-        title="PDF'i hangi modda açmak istersiniz?"
-        subtitle={folderPdfFiles.files.length === 1 ? folderPdfFiles.files[0].name : `${folderPdfFiles.files.length} PDF dosyası seçildi`}
-        icon={<FileUp size={17} />}
-        size="sm"
+      <AddPdfDialog
+        initialFiles={folderPdfFiles.files}
+        folders={ws.folders}
+        defaultFolderId={folderPdfFiles.folderId}
+        lockedFolderId={folderPdfFiles.folderId}
+        busy={busy}
+        onPickNativeFiles={() =>
+          import('../components/Canvas/pdfStore').then(({ pickNativePdfFiles }) => pickNativePdfFiles(true))
+        }
         onClose={() => setFolderPdfFiles(null)}
-      >
-        <div className="pdf-mode-picker">
-          <button
-            type="button"
-            className="pdf-mode-option"
-            onClick={() => {
-              const payload = folderPdfFiles;
-              setFolderPdfFiles(null);
-              protect(run(async () => {
-                for (const item of payload.files) {
-                  if (item instanceof File) await handleUploadPdf(item, 'reading', payload.folderId);
-                  else await handleUploadPreparedPdf(item, 'reading', payload.folderId);
-                }
-              }));
-            }}
-          >
-            <span className="pdf-mode-option-icon" aria-hidden="true"><BookOpen className="w-5 h-5" /></span>
-            <span className="pdf-mode-option-copy">
-              <strong>Kitap Okuma Modu</strong>
-              <small>Yalın, dikkat dağıtmayan kitap okuma deneyimi.</small>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="pdf-mode-option"
-            onClick={() => {
-              const payload = folderPdfFiles;
-              setFolderPdfFiles(null);
-              protect(run(async () => {
-                for (const item of payload.files) {
-                  if (item instanceof File) await handleUploadPdf(item, 'study', payload.folderId);
-                  else await handleUploadPreparedPdf(item, 'study', payload.folderId);
-                }
-              }));
-            }}
-          >
-            <span className="pdf-mode-option-icon" aria-hidden="true"><PenTool className="w-5 h-5" /></span>
-            <span className="pdf-mode-option-copy">
-              <strong>Test Kitabı / Çalışma Modu</strong>
-              <small>Kalem, fosforlu, silgi ve çalışma araçlarıyla test çözme &amp; not alma.</small>
-            </span>
-          </button>
-        </div>
-      </PersonalDialog>
+        onSubmit={({ files, title, mode, folderId: targetFolderId }) => {
+          setFolderPdfFiles(null);
+          protect(run(async () => {
+            const customTitle = files.length === 1 ? title : undefined;
+            for (const item of files) {
+              if (item instanceof File) await handleUploadPdf(item, mode, targetFolderId, customTitle);
+              else await handleUploadPreparedPdf(item, mode, targetFolderId, customTitle);
+            }
+          }));
+        }}
+      />
     )}
     {conflict && <PersonalDialog title="Sürüm çakışması" subtitle="Bir sürüm seçtiğinde bütün sürümler geçmişte korunur." size="lg" onClose={() => setConflictId(null)}><div className="personal-versions">{conflict.heads.map(r => <article key={r.revisionId}><strong>{r.deleted ? 'Kalıcı silme' : describeConflictTitle(r.payload)}</strong><small>{new Date(r.timestamp).toLocaleString('tr-TR')} / {r.deviceId.slice(0, 8)}</small><pre>{r.deleted ? 'Bu sürümde kayıt kalıcı olarak silindi.' : describeConflictPreview(r.payload)}</pre><div className="personal-versions-actions"><button className="personal-btn-primary" onClick={() => protect(run(async () => { await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>Bu sürümü kullan</button>{!r.deleted && r.payload.kind === 'note' && conflict.heads.length > 1 && <button onClick={() => protect(run(async () => { const others = conflict.heads.filter(h => h.revisionId !== r.revisionId && !h.deleted && h.payload.kind === 'note'); for (const other of others) { if (other.payload.kind === 'note') { const copy: Note = { ...other.payload.value, id: crypto.randomUUID(), title: `${other.payload.value.title || 'Başlıksız not'} (Kopya - ${other.deviceId.slice(0, 6)})`, updatedAt: Date.now() }; await ws.save(copy); } } await ws.resolve(conflictId!, r, conflict.heads.map(head => head.revisionId)); setConflictId(null); }))}>İki kopyayı da koru</button>}</div></article>)}</div></PersonalDialog>}
     {permanentIds && permanentIds.length > 0 && (
-      <PersonalDialog title={permanentIds.length > 1 ? 'Toplu kalıcı silme' : 'Kalıcı silme'} icon={<Trash2 size={17} />} size="sm" onClose={() => setPermanentIds(null)}>
+      <PersonalDialog title={permanentIds.length > 1 ? 'Toplu kalıcı silme' : 'Kalıcı silme'} size="sm" onClose={() => setPermanentIds(null)}>
         <p>
           {permanentIds.length > 1
             ? `${permanentIds.length} çalışma listeden kalıcı olarak kaldırılacak. Eşitlemede tekrar görünmemesi için silme kayıtları ve eski sürümler korunur.`

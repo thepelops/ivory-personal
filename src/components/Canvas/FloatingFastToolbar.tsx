@@ -45,7 +45,6 @@ export const ShapeAssistIcon: React.FC<{ className?: string }> = ({ className = 
 export interface FloatingFastToolbarProps {
   tool: CanvasTool;
   activeColor: string;
-  activeHue: number;
   penWidth: number;
   highlighterWidth: number;
   shapeAssistEnabled: boolean;
@@ -129,15 +128,14 @@ function readInitialPos(): { x: number; y: number } {
 }
 
 /** Ensures ink colors that blend into the active Mora/Fildişi surface still have a visible border ring. */
-function visibleRingColor(hex: string): string {
+function visibleRingColor(hex: string, colorMode: string): string {
   if (!/^#[\da-f]{6}$/i.test(hex)) return 'var(--accent-primary)';
   const clean = hex.slice(1);
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  const isLight = typeof document !== 'undefined' && document.documentElement.dataset.colorMode === 'light';
-  if (isLight) return lum > 0.85 ? 'var(--accent-primary)' : `#${clean}`;
+  if (colorMode === 'light') return lum > 0.85 ? 'var(--accent-primary)' : `#${clean}`;
   return lum < 0.18 ? 'var(--accent-primary)' : `#${clean}`;
 }
 
@@ -159,10 +157,12 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
   onOpenFullColorPicker,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragRafRef = useRef<number | null>(null);
   const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
-  const posRef = useRef<{ x: number; y: number }>(readInitialPos());
+  const [pos, setPos] = useState<{ x: number; y: number }>(readInitialPos);
+  const posRef = useRef<{ x: number; y: number }>(pos);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -175,14 +175,22 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     wasOpen: boolean;
   } | null>(null);
 
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => posRef.current);
   const [isCompact, setIsCompact] = useState<boolean>(() => (typeof window !== 'undefined' ? window.innerWidth < 480 : false));
+  const [colorMode, setColorMode] = useState<string>(() => (typeof document !== 'undefined' ? document.documentElement.dataset.colorMode || 'dark' : 'dark'));
   const [isOpen, setIsOpen] = useState(false);
   const [colorArcOpen, setColorArcOpen] = useState(false);
   const isOpenRef = useRef(isOpen);
   const colorArcOpenRef = useRef(colorArcOpen);
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
   useEffect(() => { colorArcOpenRef.current = colorArcOpen; }, [colorArcOpen]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const sync = () => setColorMode(document.documentElement.dataset.colorMode || 'dark');
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    return () => observer.disconnect();
+  }, []);
 
   // Clamp position on mount, parent resize (ResizeObserver), and window resize/orientationchange
   useEffect(() => {
@@ -253,11 +261,29 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     return merged;
   }, [presetSlots, savedColors, recentColors]);
 
+  const clearOpenTimer = () => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+  };
+
   const clearCloseTimer = () => {
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+  };
+
+  const scheduleOpen = () => {
+    clearCloseTimer();
+    if (dragRef.current || isOpenRef.current || openTimerRef.current) return;
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null;
+      if (!dragRef.current && !isOpenRef.current) {
+        setIsOpen(true);
+      }
+    }, 140);
   };
 
   const cancelDragRaf = () => {
@@ -269,6 +295,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
   };
 
   useEffect(() => () => {
+    clearOpenTimer();
     clearCloseTimer();
     cancelDragRaf();
   }, []);
@@ -276,11 +303,11 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
   const openOnPenHover = (event: React.PointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'pen' || event.buttons !== 0 || dragRef.current) return;
     event.stopPropagation();
-    clearCloseTimer();
-    if (!isOpenRef.current) setIsOpen(true);
+    scheduleOpen();
   };
 
   const handleCorePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    clearOpenTimer();
     clearCloseTimer();
     cancelDragRaf();
     event.stopPropagation();
@@ -325,7 +352,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     }
     if (!drag.moved) return;
     event.preventDefault();
-    const next = clampCoords(drag.originX + dx, drag.originY + dy, drag.vw, drag.vh, false, true);
+    const next = clampCoords(drag.originX + dx, drag.originY + dy, drag.vw, drag.vh, false, false);
     posRef.current = next;
     pendingDragPosRef.current = next;
     if (dragRafRef.current === null) {
@@ -407,7 +434,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
             : PenTool;
 
   const normalizedActiveColor = activeColor.toUpperCase();
-  const ringBorderColor = visibleRingColor(activeColor);
+  const ringBorderColor = visibleRingColor(activeColor, colorMode);
 
   // If the radial menu is near the top edge of the canvas, open the color swatch arc downward
   const flipArcDown = pos.y < (isCompact ? 140 : 155);
@@ -435,12 +462,12 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       }
       onPointerEnter={event => {
         if (event.pointerType === 'touch' || event.buttons !== 0) return;
-        clearCloseTimer();
-        if (!dragRef.current) setIsOpen(true);
+        scheduleOpen();
       }}
       onPointerMove={openOnPenHover}
       onPointerLeave={event => {
         if (event.pointerType === 'touch') return;
+        clearOpenTimer();
         if (!dragRef.current) {
           clearCloseTimer();
           closeTimerRef.current = setTimeout(() => {

@@ -49,7 +49,40 @@ class FocusAudioEngine {
   private tempo = 60;
   private tone: MetronomeTone = 'woodblock';
   private listeners = new Set<() => void>();
+  private refCount = 0;
+  private pageHideRegistered = false;
   private state: AudioState = { ambient: null, ambientPlaying: false, loading: false, metronomePlaying: false, metronomeLoading: false, metronomeTone: null, interrupted: false, error: '' };
+
+  private handlePageHide = () => {
+    this.dispose();
+  };
+
+  private ensurePageHideListener() {
+    if (this.pageHideRegistered || typeof window === 'undefined') return;
+    this.pageHideRegistered = true;
+    window.addEventListener('pagehide', this.handlePageHide);
+  }
+
+  public acquire = (): (() => void) => {
+    this.ensurePageHideListener();
+    this.refCount += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.release();
+    };
+  };
+
+  public release = () => {
+    if (this.refCount > 0) this.refCount -= 1;
+    // Never dispose on component unmount so active playback persists across workspace navigation.
+    if (this.refCount === 0) {
+      this.releaseContextIfIdle(0);
+    }
+  };
+
+  public getRefCount = () => this.refCount;
 
   public subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -92,6 +125,7 @@ class FocusAudioEngine {
   }
 
   private async unlock() {
+    this.ensurePageHideListener();
     this.clearReleaseTimer();
     if (!this.context || this.context.state === 'closed') {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -227,6 +261,10 @@ class FocusAudioEngine {
 
   private replaceMetronome(tick: AudioBuffer) {
     const context = this.context!;
+    for (const retiring of this.retiringTicks) {
+      this.fadeStop(retiring, true);
+    }
+    this.retiringTicks.clear();
     const previous = this.metronome;
     if (!previous) { this.metronome = this.createMetronomePlayback(tick, context.currentTime + 0.03); return; }
     const startedAt = previous.startedAt!;

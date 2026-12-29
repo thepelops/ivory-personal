@@ -20,7 +20,7 @@ export interface AccentPresetOption {
 
 export const ACCENT_PRESETS: readonly AccentPresetOption[] = [
   { id: 'lavender', label: 'Lavanta', swatchDark: '#6d59b8', swatchLight: '#5e4b9c' },
-  { id: 'crimson', label: 'Bordo', swatchDark: '#942c3b', swatchLight: '#8b2232' },
+  { id: 'crimson', label: 'Bordo', swatchDark: '#bf2439', swatchLight: '#8b2232' },
   { id: 'terracotta', label: 'Kiremit', swatchDark: '#9c4b22', swatchLight: '#8f411b' },
   { id: 'ochre', label: 'Eskitme Altın', swatchDark: '#8a651c', swatchLight: '#7a5814' },
   { id: 'forest', label: 'Orman', swatchDark: '#296b47', swatchLight: '#1f5939' },

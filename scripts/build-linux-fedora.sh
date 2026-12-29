@@ -31,7 +31,7 @@ missing_deps=()
 if ! command -v pkg-config >/dev/null 2>&1; then
   missing_deps+=("pkg-config")
 else
-  for pc in webkit2gtk-4.1 gtk+-3.0 librsvg-2.0 dbus-1; do
+  for pc in webkit2gtk-4.1 gtk+-3.0 librsvg-2.0 dbus-1 openssl; do
     if ! pkg-config --exists "$pc"; then
       missing_deps+=("$pc")
     fi
@@ -42,6 +42,21 @@ if ! command -v rpmbuild >/dev/null 2>&1; then
   missing_deps+=("rpmbuild")
 fi
 
+if (( BUILD_APPIMAGE == 1 )); then
+  if [[ "${APPIMAGE_EXTRACT_AND_RUN:-0}" != "1" ]] && ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+    missing_deps+=("fuse3/fusermount (veya APPIMAGE_EXTRACT_AND_RUN=1)")
+  fi
+  has_linuxdeploy=0
+  if command -v linuxdeploy >/dev/null 2>&1 || command -v appimagetool >/dev/null 2>&1; then
+    has_linuxdeploy=1
+  elif compgen -G "$HOME/.cache/tauri/linuxdeploy*" >/dev/null 2>&1; then
+    has_linuxdeploy=1
+  fi
+  if (( has_linuxdeploy == 0 )) && ! command -v curl >/dev/null 2>&1; then
+    missing_deps+=("linuxdeploy/appimagetool (veya curl)")
+  fi
+fi
+
 if (( ${#missing_deps[@]} > 0 )); then
   echo "HATA: Eksik Fedora Tauri derleme bağımlılıkları: ${missing_deps[*]}" >&2
   echo "Kurmak için aşağıdaki komutu çalıştırın:" >&2
@@ -49,33 +64,88 @@ if (( ${#missing_deps[@]} > 0 )); then
   exit 1
 fi
 
+VERSION="$(node -e '
+const fs = require("node:fs");
+const semverRe = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+const tauri = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+const cargoLines = fs.readFileSync("src-tauri/Cargo.toml", "utf8").split(/\r?\n/);
+let inPkg = false, cargoVer = "";
+for (const line of cargoLines) {
+  const t = line.trim();
+  if (t.startsWith("[")) { inPkg = t === "[package]"; continue; }
+  if (inPkg) { const m = t.match(/^version\s*=\s*"([^"]+)"/); if (m) { cargoVer = m[1].trim(); break; } }
+}
+const pkgVer = typeof pkg.version === "string" ? pkg.version.trim() : "";
+const tauriVer = typeof tauri.version === "string" ? tauri.version.trim() : "";
+const entries = [["package.json", pkgVer], ["src-tauri/tauri.conf.json", tauriVer], ["src-tauri/Cargo.toml", cargoVer]];
+for (const [f, v] of entries) {
+  if (!v || v === "undefined" || !semverRe.test(v)) {
+    console.error(`HATA: ${f} içinden geçerli semver sürüm okunamadı: "${v}"`);
+    process.exit(1);
+  }
+}
+if (pkgVer !== tauriVer || pkgVer !== cargoVer) {
+  console.error("HATA: Sürüm uyumsuzluğu:\n" + entries.map(([f, v]) => `  - ${f}: ${v}`).join("\n"));
+  process.exit(1);
+}
+process.stdout.write(pkgVer);
+')"
+if [[ -z "$VERSION" ]]; then
+  echo "HATA: Sürüm numarası doğrulanamadı." >&2
+  exit 1
+fi
+
 if (( BUILD_APPIMAGE == 1 )); then
-  echo "==> Linux RPM ve AppImage paketleri derleniyor..."
+  echo "==> Linux RPM ve AppImage paketleri derleniyor (v${VERSION})..."
   npm run desktop:build:linux
 else
-  echo "==> Linux RPM paketi derleniyor..."
+  echo "==> Linux RPM paketi derleniyor (v${VERSION})..."
   npm run desktop:build:rpm
 fi
 
 RELEASE_DIR="$ROOT_DIR/dist-releases"
 SETUP_APPS_DIR="$ROOT_DIR/setup apps"
+RPM_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/release/bundle/rpm"
+APPIMAGE_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/release/bundle/appimage"
 mkdir -p "$RELEASE_DIR" "$SETUP_APPS_DIR"
 
-copied=0
+rpm_copied=0
+appimage_copied=0
 shopt -s nullglob
-for rpm in "$ROOT_DIR"/src-tauri/target/release/bundle/rpm/*.rpm; do
+rpm_matches=("$RPM_BUNDLE_DIR"/*-"${VERSION}"-*.rpm)
+appimage_matches=()
+if (( BUILD_APPIMAGE == 1 )); then
+  appimage_matches=("$APPIMAGE_BUNDLE_DIR"/*_"${VERSION}"_*.AppImage)
+fi
+shopt -u nullglob
+
+if (( ${#rpm_matches[@]} > 1 )); then
+  echo "HATA: v${VERSION} sürümü için birden fazla RPM dosyası bulundu; belirsizlik nedeniyle durduruldu:" >&2
+  printf '  - %s\n' "${rpm_matches[@]}" >&2
+  exit 1
+fi
+
+if (( BUILD_APPIMAGE == 1 && ${#appimage_matches[@]} > 1 )); then
+  echo "HATA: v${VERSION} sürümü için birden fazla AppImage dosyası bulundu; belirsizlik nedeniyle durduruldu:" >&2
+  printf '  - %s\n' "${appimage_matches[@]}" >&2
+  exit 1
+fi
+
+if (( ${#rpm_matches[@]} == 1 )); then
+  rpm="${rpm_matches[0]}"
   cp -f "$rpm" "$RELEASE_DIR/"
   cp -f "$rpm" "$SETUP_APPS_DIR/"
-  echo "Kopyalandı: dist-releases/$(basename "$rpm") ve setup apps/$(basename "$rpm")"
-  copied=$((copied + 1))
-done
-for appimage in "$ROOT_DIR"/src-tauri/target/release/bundle/appimage/*.AppImage; do
+  echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$rpm") ve setup apps/$(basename "$rpm")"
+  rpm_copied=1
+fi
+if (( BUILD_APPIMAGE == 1 && ${#appimage_matches[@]} == 1 )); then
+  appimage="${appimage_matches[0]}"
   cp -f "$appimage" "$RELEASE_DIR/"
   cp -f "$appimage" "$SETUP_APPS_DIR/"
-  echo "Kopyalandı: dist-releases/$(basename "$appimage") ve setup apps/$(basename "$appimage")"
-  copied=$((copied + 1))
-done
-shopt -u nullglob
+  echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$appimage") ve setup apps/$(basename "$appimage")"
+  appimage_copied=1
+fi
 
 KDE_INSTALLER="$RELEASE_DIR/install-kde-user.sh"
 cat > "$KDE_INSTALLER" <<'EOF'
@@ -169,7 +239,11 @@ chmod +x "$KDE_INSTALLER"
 cp -f "$KDE_INSTALLER" "$SETUP_APPS_DIR/install-kde-user.sh"
 
 echo "Oluşturuldu: dist-releases/install-kde-user.sh ve setup apps/install-kde-user.sh (root gerektirmeyen KDE Plasma kurulum betiği)"
-if (( copied == 0 )); then
-  echo "UYARI: Beklenen .rpm/.AppImage çıktısı bulunamadı." >&2
+if (( rpm_copied == 0 )); then
+  echo "HATA: v${VERSION} sürümüyle eşleşen .rpm çıktısı bulunamadı: $RPM_BUNDLE_DIR/*-${VERSION}-*.rpm" >&2
+  exit 1
+fi
+if (( BUILD_APPIMAGE == 1 && appimage_copied == 0 )); then
+  echo "HATA: v${VERSION} sürümüyle eşleşen .AppImage çıktısı bulunamadı: $APPIMAGE_BUNDLE_DIR/*_${VERSION}_*.AppImage" >&2
   exit 1
 fi

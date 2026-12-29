@@ -3,7 +3,7 @@
    Only CSS variables from src/personal/theme-tokens.css are used.
    ========================================================================== */
 
-button.personal-select-trigger {
+:where(button.personal-select-trigger) {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;

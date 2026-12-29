@@ -15,7 +15,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4180 --open /personal.html",
     "test": "playwright test personal- --project=chromium --project=webkit",
-    "test:unit": "node --test tests/payment-*.test.ts tests/pdf-*.test.ts",
+    "test:unit": "node --test tests/payment-*.test.ts tests/pdf-*.test.ts tests/notebook-audio-invariants.test.ts tests/tasks-model-sync.test.ts",
     "check": "node scripts/check-personal-environment.mjs",
     "lint": "oxlint",
     "tauri": "tauri",

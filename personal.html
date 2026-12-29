@@ -17,20 +17,34 @@
           var root = document.documentElement;
           root.dataset.colorMode = resolved;
           root.style.colorScheme = resolved;
+          var validAccents = {
+            lavender: true,
+            crimson: true,
+            terracotta: true,
+            ochre: true,
+            forest: true,
+            teal: true,
+            cobalt: true,
+            plum: true,
+            slate: true
+          };
+          var savedAccent = localStorage.getItem('ivory:accent-preset');
+          root.dataset.accent =
+            savedAccent && Object.prototype.hasOwnProperty.call(validAccents, savedAccent)
+              ? savedAccent
+              : 'lavender';
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', resolved === 'light' ? '#f5f2ec' : '#09090b');
         } catch (e) {
-          document.documentElement.dataset.colorMode = 'dark';
-          document.documentElement.style.colorScheme = 'dark';
+          var fallbackRoot = document.documentElement;
+          fallbackRoot.dataset.colorMode = 'dark';
+          fallbackRoot.style.colorScheme = 'dark';
+          fallbackRoot.dataset.accent = 'lavender';
         }
       })();
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap"
-    />
+    <link rel="preload" href="/fonts/DMSans-Normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMSans-Normal-latin-ext.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/IosevkaExtended.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/brand/ivory-logo.png" />

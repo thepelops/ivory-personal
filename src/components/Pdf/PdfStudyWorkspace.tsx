@@ -476,6 +476,11 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
     }
   }, [note.id, pdfPageLayout]);
 
+  // Register with the app-level ref-counted focus audio singleton
+  useEffect(() => {
+    return focusAudio.acquire();
+  }, []);
+
   // Sync focus audio volume & persist preferences
   useEffect(() => {
     focusAudio.configure(ambientVolume, 0.2, 60, 'woodblock');

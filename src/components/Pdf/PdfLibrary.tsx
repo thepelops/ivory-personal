@@ -1,19 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Bookmark, FileText, FileUp, FolderOpen, Loader2, PenTool, X } from 'lucide-react';
+import { ArrowRight, Bookmark, FileText, FileUp, FolderOpen, Loader2, X } from 'lucide-react';
 import type { Folder, Note } from '../../types/note';
-import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { getFolderColor, IVORY_DRAG_ITEM_MIME } from '../../personal/folderColors';
-import { FolderPicker } from '../../personal/FolderPicker';
 import { ItemActionMenu } from '../../personal/ItemActionMenu';
 import { pickNativePdfFiles, readLocalPdfPreview, type PreparedLocalPdfWithPath } from '../Canvas/pdfStore';
+import { AddPdfDialog, type AddPdfDialogSubmitPayload } from './AddPdfDialog';
 import './pdf-study.css';
 
 export interface PdfLibraryProps {
   pdfNotes: Note[];
   folders?: Folder[];
   defaultFolderId?: string | null;
-  onUploadPdf: (file: File, pdfMode?: 'reading' | 'study', folderId?: string | null) => Promise<void> | void;
-  onUploadPreparedPdf?: (prepared: PreparedLocalPdfWithPath, pdfMode?: 'reading' | 'study', folderId?: string | null) => Promise<void> | void;
+  onUploadPdf: (file: File, pdfMode?: 'reading' | 'study', folderId?: string | null, titleOverride?: string) => Promise<void> | void;
+  onUploadPreparedPdf?: (prepared: PreparedLocalPdfWithPath, pdfMode?: 'reading' | 'study', folderId?: string | null, titleOverride?: string) => Promise<void> | void;
   onOpenPdf: (id: string) => void;
   onUpdatePdf?: (id: string, changes: Partial<Note>) => void;
   onManageLinks?: (note: Note) => void;
@@ -89,7 +88,6 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
   const [uploadingLocal, setUploadingLocal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [pendingPdfFiles, setPendingPdfFiles] = useState<(File | PreparedLocalPdfWithPath)[] | null>(null);
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(defaultFolderId);
 
   const isBusy = busy || uploadingLocal;
   const folderMap = useMemo(() => new Map(folders.map(f => [f.id, f])), [folders]);
@@ -111,30 +109,26 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
       return;
     }
     setErrorMessage('');
-    setSelectedFolderId(defaultFolderId);
     setPendingPdfFiles(valid);
   };
 
-  const confirmUploadWithMode = async (mode: 'reading' | 'study') => {
-    if (!pendingPdfFiles?.length || isBusy) return;
-    const filesToUpload = pendingPdfFiles;
-    const targetFolder = selectedFolderId;
-    setPendingPdfFiles(null);
+  const confirmUpload = async ({ files: filesToUpload, title, mode, folderId: targetFolder }: AddPdfDialogSubmitPayload) => {
+    if (!filesToUpload.length || isBusy) return;
     setErrorMessage('');
     setUploadingLocal(true);
+    const titleOverride = filesToUpload.length === 1 ? title?.trim() || undefined : undefined;
     try {
       for (const item of filesToUpload) {
         if (item instanceof File) {
-          await onUploadPdf(item, mode, targetFolder);
+          await onUploadPdf(item, mode, targetFolder, titleOverride);
         } else if (onUploadPreparedPdf) {
-          await onUploadPreparedPdf(item, mode, targetFolder);
+          await onUploadPreparedPdf(item, mode, targetFolder, titleOverride);
         } else {
           const fallbackFile = new File([item.bytes], item.name, { type: 'application/pdf' });
-          await onUploadPdf(fallbackFile, mode, targetFolder);
+          await onUploadPdf(fallbackFile, mode, targetFolder, titleOverride);
         }
       }
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'PDF yüklenemedi.');
+      setPendingPdfFiles(null);
     } finally {
       setUploadingLocal(false);
     }
@@ -151,7 +145,6 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
             return;
           }
           if (nativeFiles.length > 0) {
-            setSelectedFolderId(defaultFolderId);
             setPendingPdfFiles(nativeFiles);
           }
         })
@@ -338,60 +331,16 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
       </div>
 
       {pendingPdfFiles && pendingPdfFiles.length > 0 && (
-        <PersonalDialog
-          title="PDF'i hangi modda açmak istersiniz?"
-          subtitle={
-            pendingPdfFiles.length === 1
-              ? pendingPdfFiles[0].name
-              : `${pendingPdfFiles.length} PDF dosyası seçildi`
-          }
-          icon={<FileUp size={17} />}
-          size="sm"
+        <AddPdfDialog
+          initialFiles={pendingPdfFiles}
+          folders={folders}
+          defaultFolderId={defaultFolderId}
+          lockedFolderId={defaultFolderId || undefined}
+          onPickNativeFiles={onUploadPreparedPdf ? () => pickNativePdfFiles(true) : undefined}
+          busy={isBusy}
+          onSubmit={confirmUpload}
           onClose={() => setPendingPdfFiles(null)}
-        >
-          {folders.length > 0 && !defaultFolderId && (
-            <div style={{ marginBottom: 14 }}>
-              <FolderPicker
-                folders={folders}
-                value={selectedFolderId}
-                onChange={setSelectedFolderId}
-                label="Kaydedilecek klasör"
-              />
-            </div>
-          )}
-          <div className="pdf-mode-picker">
-            <button
-              type="button"
-              className="pdf-mode-option"
-              onClick={() => void confirmUploadWithMode('reading')}
-            >
-              <span className="pdf-mode-option-icon" aria-hidden="true">
-                <BookOpen className="w-5 h-5" />
-              </span>
-              <span className="pdf-mode-option-copy">
-                <strong>Kitap Okuma Modu</strong>
-                <small>Yalın, dikkat dağıtmayan kitap okuma deneyimi. Araç çubukları gizlenir.</small>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="pdf-mode-option"
-              onClick={() => void confirmUploadWithMode('study')}
-            >
-              <span className="pdf-mode-option-icon" aria-hidden="true">
-                <PenTool className="w-5 h-5" />
-              </span>
-              <span className="pdf-mode-option-copy">
-                <strong>Test Kitabı / Çalışma Modu</strong>
-                <small>Kalem, fosforlu, silgi ve çalışma araçlarıyla test çözme &amp; not alma.</small>
-              </span>
-            </button>
-          </div>
-          <p className="pdf-mode-picker-hint">
-            Bu seçimi daha sonra üst çubuktaki Görünüm menüsünden istediğiniz zaman değiştirebilirsiniz.
-          </p>
-        </PersonalDialog>
+        />
       )}
     </section>
   );

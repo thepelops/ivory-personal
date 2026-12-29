@@ -2194,7 +2194,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   title={`Yazı tipi: ${activeFontOption.label} (${currentFontSize}px)`}
                 >
                   <Type className="studio-editor-font-icon" />
-                  <span className="studio-editor-control-kicker">Font</span>
                   <span className="studio-editor-font-name" style={{ fontFamily: activeFontOption.family }}>
                     {activeFontOption.label}
                   </span>

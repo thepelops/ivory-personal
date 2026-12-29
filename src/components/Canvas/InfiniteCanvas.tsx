@@ -2497,7 +2497,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const themeObserver = typeof MutationObserver !== 'undefined'
       ? new MutationObserver(() => { syncContainerMetrics(); layerKeysRef.current = { background: '', pdf: '' }; contentCacheRef.current = null; requestDraw(); })
       : null;
-    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-personal-theme', 'data-theme', 'data-color-mode'] });
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode'] });
     const orientation = () => {
       actionsRef.current.cancel();
       layerKeysRef.current = { background: '', pdf: '' };
@@ -2952,7 +2952,6 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         <FloatingFastToolbar
           tool={tool}
           activeColor={pickerColor}
-          activeHue={hexToHsv(pickerColor).hue}
           penWidth={penWidth}
           highlighterWidth={highlighterWidth}
           shapeAssistEnabled={shapeAssistEnabled}

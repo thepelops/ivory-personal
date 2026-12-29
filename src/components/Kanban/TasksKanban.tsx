@@ -25,6 +25,7 @@ import {
 import { soundEngine } from '../../utils/soundEngine';
 import { IvoryLogo } from '../IvoryLogo';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
+import { PersonalSelect } from '../PersonalSelect';
 import {
   mergeUnifiedTasks,
   MAX_TASK_TITLE_LENGTH,
@@ -1590,33 +1591,37 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <label htmlFor="task-dialog-status" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                   Durum
                 </label>
-                <select
+                <PersonalSelect
                   id="task-dialog-status"
+                  ariaLabel="Durum"
                   value={dialog.status}
-                  onChange={(e) => setDialog((prev) => prev ? { ...prev, status: e.target.value as TaskStatus } : null)}
-                  className="w-full min-h-[44px] px-3 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)]"
-                >
-                  <option value="todo">Yapılacaklar</option>
-                  <option value="inprogress">Üzerinde Çalışılan</option>
-                  <option value="completed">Tamamlandı</option>
-                </select>
+                  onChange={(value) => setDialog((prev) => prev ? { ...prev, status: value as TaskStatus } : null)}
+                  className="w-full min-h-[44px]"
+                  options={[
+                    { value: 'todo', label: 'Yapılacaklar' },
+                    { value: 'inprogress', label: 'Üzerinde Çalışılan' },
+                    { value: 'completed', label: 'Tamamlandı' },
+                  ]}
+                />
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="task-dialog-priority" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                   Öncelik
                 </label>
-                <select
+                <PersonalSelect
                   id="task-dialog-priority"
+                  ariaLabel="Öncelik"
                   value={dialog.priority}
-                  onChange={(e) => setDialog((prev) => prev ? { ...prev, priority: e.target.value as '' | TaskPriority } : null)}
-                  className="w-full min-h-[44px] px-3 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)]"
-                >
-                  <option value="">Belirtilmedi</option>
-                  <option value="low">Düşük</option>
-                  <option value="medium">Orta</option>
-                  <option value="high">Yüksek</option>
-                </select>
+                  onChange={(value) => setDialog((prev) => prev ? { ...prev, priority: value as '' | TaskPriority } : null)}
+                  className="w-full min-h-[44px]"
+                  options={[
+                    { value: '', label: 'Belirtilmedi' },
+                    { value: 'low', label: 'Düşük' },
+                    { value: 'medium', label: 'Orta' },
+                    { value: 'high', label: 'Yüksek' },
+                  ]}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -1637,19 +1642,20 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
               <label htmlFor="task-dialog-note" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                 İlişkili not <span className="font-normal text-[var(--text-muted)]">(isteğe bağlı)</span>
               </label>
-              <select
+              <PersonalSelect
                 id="task-dialog-note"
+                ariaLabel="İlişkili not"
                 value={dialog.linkedNoteId}
-                onChange={(e) => setDialog((prev) => prev ? { ...prev, linkedNoteId: e.target.value } : null)}
-                className="w-full min-h-[44px] px-3 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)]"
-              >
-                <option value="">Bağlantı yok</option>
-                {linkableNotes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.title || 'Başlıksız not'}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setDialog((prev) => prev ? { ...prev, linkedNoteId: value } : null)}
+                className="w-full min-h-[44px]"
+                options={[
+                  { value: '', label: 'Bağlantı yok' },
+                  ...linkableNotes.map((n) => ({
+                    value: n.id,
+                    label: n.title || 'Başlıksız not',
+                  })),
+                ]}
+              />
             </div>
 
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)]">

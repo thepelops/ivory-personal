@@ -1215,6 +1215,9 @@ mod app_updater {
         release_url: Option<String>,
         android: Option<ReleaseAsset>,
         linux: Option<ReleaseAsset>,
+        #[serde(rename = "linuxAppImage", default)]
+        #[allow(dead_code)]
+        linux_app_image: Option<ReleaseAsset>,
         windows: Option<ReleaseAsset>,
     }
 

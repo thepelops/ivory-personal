@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { ArrowRight, BookOpen, FolderOpen, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, FolderOpen, Plus } from 'lucide-react';
 import { ensureFont } from '../../utils/fonts';
-import { useDialog } from '../../utils/useDialog';
 import type { Folder, Note } from '../../types/note';
 import { getFolderColor, IVORY_DRAG_ITEM_MIME } from '../../personal/folderColors';
-import { FolderPicker } from '../../personal/FolderPicker';
+import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { ItemActionMenu } from '../../personal/ItemActionMenu';
 import { BookCover } from './BookCover';
+import { CreateNotebookDialog, type NotebookSpreadKind } from './CreateNotebookDialog';
 import { covers } from './notebookModel';
 
 interface Props {
@@ -15,7 +15,13 @@ interface Props {
   folders?: Folder[];
   defaultFolderId?: string | null;
   defaultCoverColor?: string;
-  onCreate: (title: string, cover: string, paper: NonNullable<Note['notebookPaper']>, folderId?: string | null) => void;
+  onCreate: (
+    title: string,
+    cover: string,
+    paper: NonNullable<Note['notebookPaper']>,
+    folderId?: string | null,
+    layout?: NotebookSpreadKind,
+  ) => void;
   onOpen: (id: string) => void;
   onUpdate: (id: string, changes: Partial<Note>) => void;
   onManageLinks?: (note: Note) => void;
@@ -23,13 +29,6 @@ interface Props {
 }
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'delete'; book: Note };
-
-const papers = [
-  { id: 'ruled', name: 'Çizgili' },
-  { id: 'grid', name: 'Kareli' },
-  { id: 'dots', name: 'Noktalı' },
-  { id: 'blank', name: 'Boş' },
-] as const;
 
 export function NotebookLibrary({
   notebooks,
@@ -44,12 +43,6 @@ export function NotebookLibrary({
   onDelete,
 }: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [title, setTitle] = useState('Yeni defter');
-  const [cover, setCover] = useState(covers[0].color);
-  const [paper, setPaper] = useState<NonNullable<Note['notebookPaper']>>('ruled');
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(defaultFolderId);
-  const ref = useRef<HTMLFormElement>(null);
-  useDialog(!!dialog, ref, () => setDialog(null));
 
   useEffect(() => {
     ensureFont('serif');
@@ -65,37 +58,8 @@ export function NotebookLibrary({
   );
   const folderMap = useMemo(() => new Map(folders.map(f => [f.id, f])), [folders]);
 
-  const create = () => {
-    setTitle('Yeni defter');
-    setCover(defaultCoverColor);
-    setPaper('ruled');
-    setSelectedFolderId(defaultFolderId);
-    setDialog({ kind: 'create' });
-  };
-
-  const edit = (book: Note) => {
-    setTitle(book.title);
-    setCover(book.notebookCoverColor || defaultCoverColor);
-    setPaper(book.notebookPaper || 'ruled');
-    setSelectedFolderId(book.folderId || null);
-    setDialog({ kind: 'edit', book });
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!dialog) return;
-    if (dialog.kind === 'delete') {
-      onDelete(dialog.book.id);
-    } else {
-      if (!title.trim()) return;
-      if (dialog.kind === 'create') {
-        onCreate(title.trim(), cover, paper, selectedFolderId);
-      } else {
-        onUpdate(dialog.book.id, { title: title.trim(), notebookCoverColor: cover, notebookPaper: paper, folderId: selectedFolderId });
-      }
-    }
-    setDialog(null);
-  };
+  const openCreate = () => setDialog({ kind: 'create' });
+  const openEdit = (book: Note) => setDialog({ kind: 'edit', book });
 
   return (
     <section className="notebook-library flex-1 min-h-0 overflow-y-auto" aria-label="Defterler">
@@ -108,7 +72,7 @@ export function NotebookLibrary({
           </h1>
           <p>Her kapakta bir fikir. Her sayfada yeni bir başlangıç.</p>
         </div>
-        <button className="notebook-create-button" onClick={create}>
+        <button className="notebook-create-button" onClick={openCreate}>
           <Plus />
           Yeni defter
         </button>
@@ -124,61 +88,64 @@ export function NotebookLibrary({
               const assignedFolder = book.folderId ? folderMap.get(book.folderId) : undefined;
               const folderColor = getFolderColor(assignedFolder);
               return (
-              <article
-                key={book.id}
-                className="notebook-card"
-                draggable
-                onDragStart={event => {
-                  event.dataTransfer.setData(IVORY_DRAG_ITEM_MIME, book.id);
-                  event.dataTransfer.setData('text/plain', book.id);
-                  event.dataTransfer.effectAllowed = 'move';
-                }}
-              >
-                <button
-                  className="notebook-cover"
-                  onClick={() => onOpen(book.id)}
-                  aria-label={`${book.title} defterini aç`}
+                <article
+                  key={book.id}
+                  className="notebook-card"
+                  draggable
+                  onDragStart={event => {
+                    event.dataTransfer.setData(IVORY_DRAG_ITEM_MIME, book.id);
+                    event.dataTransfer.setData('text/plain', book.id);
+                    event.dataTransfer.effectAllowed = 'move';
+                  }}
                 >
-                  <BookCover
-                    title={book.title}
-                    color={book.notebookCoverColor || covers[0].color}
-                    paper={book.notebookPaper}
-                  />
-                </button>
-                <div className="notebook-card-meta">
-                  <div>
-                    <strong title={book.title}>{book.title}</strong>
-                    <span>
-                      {sources.get(book.sourceNoteId || '')
-                        ? `Not: ${sources.get(book.sourceNoteId!)}`
-                        : `${book.notebookPageCount || 2} sayfa`}
-                    </span>
-                    {assignedFolder && (
-                      <span className="personal-item-folder-chip" style={folderColor ? { ['--folder-accent' as string]: folderColor } : undefined}>
-                        <FolderOpen size={11} style={folderColor ? { color: folderColor } : undefined} />
-                        <span>{assignedFolder.name}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="notebook-card-actions">
-                    <ItemActionMenu
-                      itemTitle={book.title}
-                      folders={folders}
-                      currentFolderId={book.folderId || null}
-                      onMoveToFolder={nextFolderId => onUpdate(book.id, { folderId: nextFolderId })}
-                      onManageLinks={onManageLinks ? () => onManageLinks(book) : undefined}
-                      onRename={() => edit(book)}
-                      onOpenSettings={() => edit(book)}
-                      settingsLabel="Kapak ve düzen"
-                      onDelete={() => setDialog({ kind: 'delete', book })}
+                  <button
+                    className="notebook-cover"
+                    onClick={() => onOpen(book.id)}
+                    aria-label={`${book.title} defterini aç`}
+                  >
+                    <BookCover
+                      title={book.title}
+                      color={book.notebookCoverColor || covers[0].color}
+                      paper={book.notebookPaper}
                     />
+                  </button>
+                  <div className="notebook-card-meta">
+                    <div>
+                      <strong title={book.title}>{book.title}</strong>
+                      <span>
+                        {sources.get(book.sourceNoteId || '')
+                          ? `Not: ${sources.get(book.sourceNoteId!)}`
+                          : `${book.notebookPageCount || 2} sayfa`}
+                      </span>
+                      {assignedFolder && (
+                        <span
+                          className="personal-item-folder-chip"
+                          style={folderColor ? { ['--folder-accent' as string]: folderColor } : undefined}
+                        >
+                          <FolderOpen size={11} style={folderColor ? { color: folderColor } : undefined} />
+                          <span>{assignedFolder.name}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="notebook-card-actions">
+                      <ItemActionMenu
+                        itemTitle={book.title}
+                        folders={folders}
+                        currentFolderId={book.folderId || null}
+                        onMoveToFolder={nextFolderId => onUpdate(book.id, { folderId: nextFolderId })}
+                        onManageLinks={onManageLinks ? () => onManageLinks(book) : undefined}
+                        onRename={() => openEdit(book)}
+                        onOpenSettings={() => openEdit(book)}
+                        settingsLabel="Kapak ve düzen"
+                        onDelete={() => setDialog({ kind: 'delete', book })}
+                      />
+                    </div>
                   </div>
-                </div>
-                <button className="notebook-read-link" onClick={() => onOpen(book.id)}>
-                  Defteri aç
-                  <ArrowRight size={15} />
-                </button>
-              </article>
+                  <button className="notebook-read-link" onClick={() => onOpen(book.id)}>
+                    Defteri aç
+                    <ArrowRight size={15} />
+                  </button>
+                </article>
               );
             })}
           </div>
@@ -190,159 +157,80 @@ export function NotebookLibrary({
           </div>
           <h2>İlk defterini oluştur</h2>
           <p>Çizgili, kareli, noktalı ya da boş sayfalar. Fikirlerin için kendine ait bir yer.</p>
-          <button className="notebook-create-button" onClick={create}>
+          <button className="notebook-create-button" onClick={openCreate}>
             <Plus />
             Defter oluştur
           </button>
         </div>
       )}
 
-      {dialog && (
-        <div
-          className="notebook-modal-backdrop"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget) setDialog(null);
+      {dialog?.kind === 'create' && (
+        <CreateNotebookDialog
+          mode="create"
+          folders={folders}
+          defaultCoverColor={defaultCoverColor}
+          initial={{ folderId: defaultFolderId }}
+          onClose={() => setDialog(null)}
+          onSubmit={({ title, cover, paper, layout, folderId }) => {
+            onCreate(title, cover, paper, folderId, layout);
+            setDialog(null);
           }}
-        >
-          <form
-            ref={ref}
-            role="dialog"
-            aria-modal="true"
-            tabIndex={-1}
-            className="notebook-create-modal"
-            onSubmit={submit}
-            aria-label={
-              dialog.kind === 'create'
-                ? 'Yeni defter oluştur'
-                : dialog.kind === 'edit'
-                  ? 'Defteri düzenle'
-                  : 'Defteri Çöp kutusuna taşı'
-            }
-          >
-            <header>
-              <div>
-                <span className="notebook-eyebrow">Defter</span>
-                <h2>
-                  {dialog.kind === 'create'
-                    ? 'Yeni defter'
-                    : dialog.kind === 'edit'
-                      ? 'Defteri düzenle'
-                      : 'Defteri kaldır'}
-                </h2>
-              </div>
-              <button type="button" onClick={() => setDialog(null)} aria-label="Pencereyi kapat">
-                <X />
-              </button>
-            </header>
+        />
+      )}
 
-            {dialog.kind === 'delete' ? (
-              <p>
-                “{dialog.book.title}” ve bütün sayfaları çöp kutusuna taşınacak. Daha sonra geri yükleyebilirsin.
-              </p>
-            ) : (
-              <>
-                <div className="notebook-live-preview">
-                  <BookCover title={title} color={cover} paper={paper} />
-                  <span className={`notebook-paper-sample paper-${paper}`} aria-hidden="true" />
-                </div>
+      {dialog?.kind === 'edit' && (
+        <CreateNotebookDialog
+          mode="edit"
+          folders={folders}
+          defaultCoverColor={defaultCoverColor}
+          initial={{
+            title: dialog.book.title,
+            cover: dialog.book.notebookCoverColor || defaultCoverColor,
+            paper: dialog.book.notebookPaper || 'ruled',
+            layout: dialog.book.notebookVisiblePageCount === 1 || dialog.book.notebookPageLayout === 'single' ? 'single' : 'spread',
+            folderId: dialog.book.folderId || null,
+          }}
+          onClose={() => setDialog(null)}
+          onSubmit={({ title, cover, paper, folderId }) => {
+            onUpdate(dialog.book.id, {
+              title,
+              notebookCoverColor: cover,
+              notebookPaper: paper,
+              folderId,
+            });
+            setDialog(null);
+          }}
+        />
+      )}
 
-                <label className="notebook-form-label">
-                  <span>Defter adı</span>
-                  <input
-                    autoFocus
-                    value={title}
-                    onChange={event => setTitle(event.target.value)}
-                    maxLength={80}
-                    placeholder="Örn. Biyoloji ders notları"
-                    required
-                  />
-                </label>
-
-                <fieldset>
-                  <legend>Kapak rengi</legend>
-                  <div className="notebook-cover-swatches">
-                    {[
-                      { name: 'Tema rengi', color: defaultCoverColor },
-                      ...covers.filter(item => item.color !== defaultCoverColor),
-                    ].map(item => (
-                      <button
-                        key={item.color}
-                        type="button"
-                        aria-label={item.name}
-                        aria-pressed={cover === item.color}
-                        title={item.name}
-                        style={{ backgroundColor: item.color }}
-                        onClick={() => setCover(item.color)}
-                      />
-                    ))}
-                    <label
-                      className="notebook-custom-color-swatch"
-                      data-active={!covers.some(item => item.color === cover) && cover !== defaultCoverColor}
-                      title="Özel renk seç"
-                      style={{ '--custom-color': cover } as CSSProperties}
-                    >
-                      <span aria-hidden="true">+</span>
-                      <input
-                        type="color"
-                        aria-label="Özel kapak rengi"
-                        value={/^#[0-9a-f]{6}$/i.test(cover) ? cover : defaultCoverColor}
-                        onChange={event => setCover(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                </fieldset>
-
-                <fieldset>
-                  <legend>Sayfa düzeni</legend>
-                  <div className="notebook-paper-options">
-                    {papers.map(item => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-pressed={paper === item.id}
-                        onClick={() => setPaper(item.id)}
-                      >
-                        <span className={`notebook-paper-option-preview paper-${item.id}`} aria-hidden="true" />
-                        <strong>{item.name}</strong>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                {folders.length > 0 && (
-                  <FolderPicker
-                    folders={folders}
-                    value={selectedFolderId}
-                    onChange={setSelectedFolderId}
-                    label="Klasör"
-                  />
-                )}
-              </>
-            )}
-
-            <footer>
-              <button type="button" onClick={() => setDialog(null)}>
-                Vazgeç
+      {dialog?.kind === 'delete' && (
+        <PersonalDialog
+          title="Defteri kaldır"
+          subtitle={dialog.book.title}
+          size="sm"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <button type="button" className="personal-btn-secondary" onClick={() => setDialog(null)}>
+                İptal
               </button>
               <button
-                className={dialog.kind === 'delete' ? 'notebook-danger-button' : 'notebook-create-button'}
-                type="submit"
-                disabled={dialog.kind !== 'delete' && !title.trim()}
+                type="button"
+                className="personal-btn-danger"
+                onClick={() => {
+                  onDelete(dialog.book.id);
+                  setDialog(null);
+                }}
               >
-                {dialog.kind === 'create' ? (
-                  <>
-                    <BookOpen />
-                    Defteri oluştur
-                  </>
-                ) : dialog.kind === 'edit' ? (
-                  'Değişiklikleri kaydet'
-                ) : (
-                  'Çöp kutusuna taşı'
-                )}
+                Çöp kutusuna taşı
               </button>
-            </footer>
-          </form>
-        </div>
+            </>
+          }
+        >
+          <p className="personal-dialog-copy">
+            “{dialog.book.title}” ve bütün sayfaları çöp kutusuna taşınacak. Daha sonra geri yükleyebilirsin.
+          </p>
+        </PersonalDialog>
       )}
     </section>
   );

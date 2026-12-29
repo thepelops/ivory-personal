@@ -302,7 +302,8 @@ test('clicking Öde toggles to Ödendi and clicking Ödendi again rolls back pay
   await page.getByRole('button', { name: 'Kartlar' }).click();
   await expect(page.locator('.payments-grid .payment-card').filter({ hasText: 'Netflix' })).toBeVisible();
 
-  await page.getByLabel('Sıralama').selectOption('name');
+  await page.getByRole('combobox', { name: 'Sıralama' }).click();
+  await page.getByRole('option', { name: 'Ada göre (A–Z)' }).click();
   await page.getByRole('button', { name: 'Liste' }).click();
   await expect(page.locator('.payment-row').filter({ hasText: 'Netflix' })).toBeVisible();
 });
@@ -310,8 +311,8 @@ test('clicking Öde toggles to Ödendi and clicking Ödendi again rolls back pay
 test('window settings tabs, manual save toast auto-hide, profile SVG chart, and canvas HUD zoom work', async ({ page }) => {
   await start(page);
 
-  // 1. Sidebar bottom-left "Pencere ayarları" opens tabbed settings dialog
-  await page.getByRole('button', { name: 'Pencere ayarları' }).click();
+  // 1. Sidebar bottom-left "Ayarlar" opens tabbed settings dialog
+  await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
   const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' });
   await expect(settingsDialog).toBeVisible();
   await expect(settingsDialog.getByRole('tab', { name: 'Genel' })).toBeVisible();
@@ -322,8 +323,8 @@ test('window settings tabs, manual save toast auto-hide, profile SVG chart, and 
   await settingsDialog.getByRole('button', { name: 'Pencereyi kapat' }).click();
   await expect(settingsDialog).toBeHidden();
 
-  // 2. Topbar "Şimdi kaydet" triggers toast and auto-hides cleanly (never stuck on "dosya yazılıyor")
-  await page.getByRole('button', { name: 'Şimdi kaydet' }).click();
+  // 2. Topbar "Kaydet" triggers toast and auto-hides cleanly (never stuck on "dosya yazılıyor")
+  await page.getByRole('banner').getByRole('button', { name: 'Kaydet', exact: true }).click();
   const saveToast = page.locator('.personal-save-toast').first();
   await expect(saveToast).toContainText('Cihaza kaydedildi');
   await expect(saveToast).not.toContainText('dosya yazılıyor');

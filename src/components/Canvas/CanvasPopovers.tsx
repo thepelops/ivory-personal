@@ -50,7 +50,7 @@ export const STUDIO_COLOR_PALETTES: readonly { id: StudioPaletteId; label: strin
   },
   {
     id: 'dark',
-    label: 'Koyu Tuval',
+    label: 'Koyu',
     colors: ['#F4F2EE', '#E2E8F0', '#93C5FD', '#7DD3FC', '#6EE7B7', '#86EFAC', '#FDE68A', '#FDBA74', '#FCA5A5', '#F9A8D4', '#C4B5FD', '#CBD5E1'],
   },
   {
@@ -60,7 +60,7 @@ export const STUDIO_COLOR_PALETTES: readonly { id: StudioPaletteId; label: strin
   },
   {
     id: 'highlighter',
-    label: 'Fosforlu',
+    label: 'Fosfor',
     colors: ['#FEF08A', '#FDE047', '#FED7AA', '#FECACA', '#FBCFE8', '#E9D5FF', '#DDD6FE', '#BFDBFE', '#BAE6FD', '#A7F3D0', '#BBF7D0', '#D9F99D'],
   },
 ];
@@ -265,6 +265,7 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
   }));
   const [lastSyncedHex, setLastSyncedHex] = useState(() => pickerColor.toUpperCase());
   const defaultPaletteForTool: StudioPaletteId = tool === 'highlighter' ? 'highlighter' : 'dark';
+  const [pickerMode, setPickerMode] = useState<'palettes' | 'custom'>('palettes');
   const [activePaletteId, setActivePaletteId] = useState<StudioPaletteId>(defaultPaletteForTool);
   const [lastPaletteTool, setLastPaletteTool] = useState<CanvasTool>(tool);
   const [lastPickerOpen, setLastPickerOpen] = useState(showColorPicker);
@@ -273,10 +274,37 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
     setLastPaletteTool(tool);
     setLastPickerOpen(showColorPicker);
     setActivePaletteId(tool === 'highlighter' ? 'highlighter' : 'dark');
+    if (showColorPicker && !lastPickerOpen) setPickerMode('palettes');
   } else if (showColorPicker !== lastPickerOpen) {
     setLastPickerOpen(showColorPicker);
   }
   const activePalette = STUDIO_COLOR_PALETTES.find(p => p.id === activePaletteId) ?? STUDIO_COLOR_PALETTES[1];
+  const visibleRecentColors = recentColors.slice(0, 8);
+
+  const handleModeTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const order: readonly ('palettes' | 'custom')[] = ['palettes', 'custom'];
+    const currentIdx = order.indexOf(pickerMode);
+    const nextIdx =
+      event.key === 'Home' ? 0 : event.key === 'End' ? order.length - 1 : (currentIdx + (event.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
+    const nextMode = order[nextIdx];
+    setPickerMode(nextMode);
+    const targetId = nextMode === 'palettes' ? 'studio-color-tab-palettes' : 'studio-color-tab-custom';
+    document.getElementById(targetId)?.focus();
+  };
+
+  const handlePaletteTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const currentIdx = STUDIO_COLOR_PALETTES.findIndex(p => p.id === activePalette.id);
+    const count = STUDIO_COLOR_PALETTES.length;
+    const nextIdx =
+      event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : (currentIdx + (event.key === 'ArrowRight' ? 1 : -1) + count) % count;
+    const nextPalette = STUDIO_COLOR_PALETTES[nextIdx];
+    setActivePaletteId(nextPalette.id);
+    document.getElementById(`studio-palette-tab-${nextPalette.id}`)?.focus();
+  };
 
   const showStickySection = tool === 'sticky' || activeStickyPicker;
   const normalizedHex = pickerColor.toUpperCase();
@@ -412,140 +440,191 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
             </div>
           </div>
 
-          {/* 2D Saturation / Brightness Spectrum Field (Slide across millions of colors) */}
-          <div className="studio-color-spectrum-wrap">
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label="Renk doygunluk ve parlaklık alanı"
-              aria-valuetext={normalizedHex}
-              className="studio-color-spectrum"
-              style={{
-                backgroundColor: `hsl(${Math.round(liveHsv.h)}, 100%, 50%)`,
-              }}
-              onPointerDown={event => {
-                event.preventDefault();
-                event.stopPropagation();
-                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-                applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, false);
-              }}
-              onPointerMove={event => {
-                if (!event.currentTarget.hasPointerCapture(event.pointerId) && event.buttons === 0) return;
-                applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, false);
-              }}
-              onPointerUp={event => {
-                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                  applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, true);
-                  try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
-                }
-              }}
+          {/* Top Studio Mode Switcher: Paletler | Özel */}
+          <div className="studio-mode-tabs" role="tablist" aria-label="Renk seçici görünümü" onKeyDown={handleModeTabKeyDown}>
+            <button
+              id="studio-color-tab-palettes"
+              type="button"
+              role="tab"
+              aria-selected={pickerMode === 'palettes'}
+              aria-controls="studio-color-panel-palettes"
+              tabIndex={pickerMode === 'palettes' ? 0 : -1}
+              className={pickerMode === 'palettes' ? 'is-active' : undefined}
+              onClick={() => setPickerMode('palettes')}
             >
-              <span
-                className="studio-color-spectrum-cursor"
-                style={{
-                  left: `${Math.round(liveHsv.s * 100)}%`,
-                  top: `${Math.round((1 - liveHsv.v) * 100)}%`,
-                  backgroundColor: pickerColor,
-                }}
-                aria-hidden="true"
-              />
-            </div>
-
-            {/* 360° Rainbow Hue Slider Track */}
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label="Renk tonu kaydırıcısı"
-              aria-valuemin={0}
-              aria-valuemax={360}
-              aria-valuenow={Math.round(liveHsv.h)}
-              className="studio-color-hue-track"
-              onPointerDown={event => {
-                event.preventDefault();
-                event.stopPropagation();
-                try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-                applyHuePointer(event.currentTarget, event.clientX, false);
-              }}
-              onPointerMove={event => {
-                if (!event.currentTarget.hasPointerCapture(event.pointerId) && event.buttons === 0) return;
-                applyHuePointer(event.currentTarget, event.clientX, false);
-              }}
-              onPointerUp={event => {
-                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                  applyHuePointer(event.currentTarget, event.clientX, true);
-                  try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
-                }
-              }}
+              Paletler
+            </button>
+            <button
+              id="studio-color-tab-custom"
+              type="button"
+              role="tab"
+              aria-selected={pickerMode === 'custom'}
+              aria-controls="studio-color-panel-custom"
+              tabIndex={pickerMode === 'custom' ? 0 : -1}
+              className={pickerMode === 'custom' ? 'is-active' : undefined}
+              onClick={() => setPickerMode('custom')}
             >
-              <span
-                className="studio-color-hue-thumb"
-                style={{
-                  left: `${Math.min(100, Math.max(0, (liveHsv.h / 360) * 100))}%`,
-                  backgroundColor: `hsl(${Math.round(liveHsv.h)}, 100%, 50%)`,
-                }}
-                aria-hidden="true"
-              />
-            </div>
+              Özel
+            </button>
           </div>
 
-          {/* Curated Studio Swatches (4 tabs, 6x2 grid) */}
-          <section className="studio-color-section">
-            <div className="studio-color-section-head">
-              <span>Stüdyo Paleti</span>
-            </div>
-            <div className="studio-palette-tabs" role="tablist" aria-label="Renk paleti koleksiyonları">
-              {STUDIO_COLOR_PALETTES.map(palette => {
-                const isSelected = palette.id === activePalette.id;
-                return (
-                  <button
-                    key={palette.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={isSelected ? 'is-active' : undefined}
-                    onClick={() => setActivePaletteId(palette.id)}
-                  >
-                    {palette.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="studio-color-grid">
-              {activePalette.colors.map(color => {
-                const isSelected = normalizedHex === color.toUpperCase();
-                return (
-                  <button
-                    key={`${activePalette.id}-${color}`}
-                    type="button"
-                    data-active={isSelected ? 'true' : undefined}
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setHexDraft(color);
-                      applyPickedColor(color, true);
+          {pickerMode === 'custom' ? (
+            <div id="studio-color-panel-custom" role="tabpanel" aria-labelledby="studio-color-tab-custom">
+              {/* 2D Saturation / Brightness Spectrum Field */}
+              <div className="studio-color-spectrum-wrap">
+                <div
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Renk doygunluk ve parlaklık alanı"
+                  aria-valuetext={normalizedHex}
+                  className="studio-color-spectrum"
+                  style={{
+                    backgroundColor: `hsl(${Math.round(liveHsv.h)}, 100%, 50%)`,
+                  }}
+                  onPointerDown={event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+                    applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, false);
+                  }}
+                  onPointerMove={event => {
+                    if (!event.currentTarget.hasPointerCapture(event.pointerId) && event.buttons === 0) return;
+                    applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, false);
+                  }}
+                  onPointerUp={event => {
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                      applySpectrumPointer(event.currentTarget, event.clientX, event.clientY, true);
+                      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+                    }
+                  }}
+                >
+                  <span
+                    className="studio-color-spectrum-cursor"
+                    style={{
+                      left: `${Math.round(liveHsv.s * 100)}%`,
+                      top: `${Math.round((1 - liveHsv.v) * 100)}%`,
+                      backgroundColor: pickerColor,
                     }}
-                    className="studio-color-swatch"
-                    style={{ backgroundColor: color }}
-                    title={color}
-                    aria-label={`Renk ${color}`}
+                    aria-hidden="true"
                   />
-                );
-              })}
-            </div>
-          </section>
+                </div>
 
-          {/* Saved Favorites */}
-          <section className="studio-color-section">
-            <div className="studio-color-section-head">
-              <span>Kayıtlı Renkler</span>
-              <small>{savedColors.length}/16</small>
+                {/* 360° Rainbow Hue Slider Track */}
+                <div
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Renk tonu kaydırıcısı"
+                  aria-valuemin={0}
+                  aria-valuemax={360}
+                  aria-valuenow={Math.round(liveHsv.h)}
+                  className="studio-color-hue-track"
+                  onPointerDown={event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+                    applyHuePointer(event.currentTarget, event.clientX, false);
+                  }}
+                  onPointerMove={event => {
+                    if (!event.currentTarget.hasPointerCapture(event.pointerId) && event.buttons === 0) return;
+                    applyHuePointer(event.currentTarget, event.clientX, false);
+                  }}
+                  onPointerUp={event => {
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                      applyHuePointer(event.currentTarget, event.clientX, true);
+                      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+                    }
+                  }}
+                >
+                  <span
+                    className="studio-color-hue-thumb"
+                    style={{
+                      left: `${Math.min(100, Math.max(0, (liveHsv.h / 360) * 100))}%`,
+                      backgroundColor: `hsl(${Math.round(liveHsv.h)}, 100%, 50%)`,
+                    }}
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
+
+              {visibleRecentColors.length > 0 ? (
+                <section className="studio-color-section">
+                  <div className="studio-color-section-head">
+                    <span>Son Kullanılanlar</span>
+                    <small>{visibleRecentColors.length}</small>
+                  </div>
+                  <div className="studio-color-grid studio-color-grid-compact">
+                    {visibleRecentColors.map(color => {
+                      const isSelected = normalizedHex === color.toUpperCase();
+                      return (
+                        <div key={color} className="studio-color-swatch-cell">
+                          <button
+                            type="button"
+                            data-active={isSelected ? 'true' : undefined}
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setHexDraft(color);
+                              applyPickedColor(color, true);
+                            }}
+                            className="studio-color-swatch studio-color-swatch-sm"
+                            style={{ backgroundColor: color }}
+                            title={color}
+                            aria-label={`Son kullanılan renk ${color}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onRemoveRecentColor(color)}
+                            className="swatch-remove-btn"
+                            aria-label={`Son kullanılan rengi sil ${color}`}
+                            title="Geçmişten kaldır"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : (
+                <div className="studio-color-empty">
+                  Henüz son kullanılan renk yok. Alandan ton seçip <strong>Kaydet</strong> ile favorilere ekleyebilirsiniz.
+                </div>
+              )}
             </div>
-            {savedColors.length > 0 ? (
-              <div className="studio-color-grid">
-                {savedColors.map(color => {
-                  const isSelected = normalizedHex === color.toUpperCase();
-                  return (
-                    <div key={color} className="studio-color-swatch-cell">
+          ) : (
+            <div id="studio-color-panel-palettes" role="tabpanel" aria-labelledby="studio-color-tab-palettes">
+              {/* Curated Studio Swatches (4 short tabs, 6x2 compact grid) */}
+              <section className="studio-color-section is-first">
+                <div className="studio-palette-tabs" role="tablist" aria-label="Renk paleti koleksiyonları" onKeyDown={handlePaletteTabKeyDown}>
+                  {STUDIO_COLOR_PALETTES.map(palette => {
+                    const isSelected = palette.id === activePalette.id;
+                    return (
                       <button
+                        key={palette.id}
+                        id={`studio-palette-tab-${palette.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        aria-controls={`studio-palette-panel-${palette.id}`}
+                        tabIndex={isSelected ? 0 : -1}
+                        className={isSelected ? 'is-active' : undefined}
+                        onClick={() => setActivePaletteId(palette.id)}
+                      >
+                        {palette.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div
+                  id={`studio-palette-panel-${activePalette.id}`}
+                  role="tabpanel"
+                  aria-labelledby={`studio-palette-tab-${activePalette.id}`}
+                  className="studio-color-grid"
+                >
+                  {activePalette.colors.map(color => {
+                    const isSelected = normalizedHex === color.toUpperCase();
+                    return (
+                      <button
+                        key={`${activePalette.id}-${color}`}
                         type="button"
                         data-active={isSelected ? 'true' : undefined}
                         aria-pressed={isSelected}
@@ -555,97 +634,129 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
                         }}
                         className="studio-color-swatch"
                         style={{ backgroundColor: color }}
-                        aria-label={`Favori renk ${color}`}
                         title={color}
+                        aria-label={`Renk ${color}`}
                       />
-                      <button
-                        type="button"
-                        onClick={() => onRemoveSavedColor(color)}
-                        className="swatch-remove-btn"
-                        aria-label={`Favori rengi sil ${color}`}
-                        title="Favoriyi sil"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="studio-color-empty">
-                Üstteki <strong>Kaydet</strong> tuşuyla özel renklerinizi buraya sabitleyebilirsiniz.
-              </div>
-            )}
-          </section>
+                    );
+                  })}
+                </div>
+              </section>
 
-          {/* Recent Colors History */}
-          {recentColors.length > 0 && (
-            <section className="studio-color-section">
-              <div className="studio-color-section-head">
-                <span>Son Kullanılanlar</span>
-                <small>{recentColors.length}</small>
-              </div>
-              <div className="studio-color-grid">
-                {recentColors.map(color => {
-                  const isSelected = normalizedHex === color.toUpperCase();
-                  return (
-                    <div key={color} className="studio-color-swatch-cell">
-                      <button
-                        type="button"
-                        data-active={isSelected ? 'true' : undefined}
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setHexDraft(color);
-                          applyPickedColor(color, true);
-                        }}
-                        className="studio-color-swatch"
-                        style={{ backgroundColor: color }}
-                        title={color}
-                        aria-label={`Son kullanılan renk ${color}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => onRemoveRecentColor(color)}
-                        className="swatch-remove-btn"
-                        aria-label={`Son kullanılan rengi sil ${color}`}
-                        title="Geçmişten kaldır"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+              {/* Saved Favorites */}
+              <section className="studio-color-section">
+                <div className="studio-color-section-head">
+                  <span>Kayıtlı Renkler</span>
+                  <small>{savedColors.length}/16</small>
+                </div>
+                {savedColors.length > 0 ? (
+                  <div className="studio-color-grid studio-color-grid-compact">
+                    {savedColors.map(color => {
+                      const isSelected = normalizedHex === color.toUpperCase();
+                      return (
+                        <div key={color} className="studio-color-swatch-cell">
+                          <button
+                            type="button"
+                            data-active={isSelected ? 'true' : undefined}
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setHexDraft(color);
+                              applyPickedColor(color, true);
+                            }}
+                            className="studio-color-swatch studio-color-swatch-sm"
+                            style={{ backgroundColor: color }}
+                            aria-label={`Favori renk ${color}`}
+                            title={color}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onRemoveSavedColor(color)}
+                            className="swatch-remove-btn"
+                            aria-label={`Favori rengi sil ${color}`}
+                            title="Favoriyi sil"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="studio-color-empty">
+                    Üstteki <strong>Kaydet</strong> tuşuyla özel renklerinizi sabitleyin.
+                  </div>
+                )}
+              </section>
 
-          {showStickySection && (
-            <section className="studio-color-section">
-              <div className="studio-color-section-head">
-                <span>Not Kağıdı Tonları</span>
-              </div>
-              <div className="studio-color-grid">
-                {STICKY_COLORS.map(color => {
-                  const isSelected = normalizedHex === color.bg.toUpperCase();
-                  return (
-                    <button
-                      key={color.bg}
-                      type="button"
-                      data-active={isSelected ? 'true' : undefined}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        setHexDraft(color.bg);
-                        applyPickedColor(color.bg, true);
-                      }}
-                      className="studio-color-swatch"
-                      style={{ backgroundColor: color.bg }}
-                      title={color.label}
-                      aria-label={`${color.label} not kartı rengi`}
-                    />
-                  );
-                })}
-              </div>
-            </section>
+              {/* Recent Colors History (single compact row) */}
+              {visibleRecentColors.length > 0 && (
+                <section className="studio-color-section">
+                  <div className="studio-color-section-head">
+                    <span>Son Kullanılanlar</span>
+                    <small>{visibleRecentColors.length}</small>
+                  </div>
+                  <div className="studio-color-grid studio-color-grid-compact">
+                    {visibleRecentColors.map(color => {
+                      const isSelected = normalizedHex === color.toUpperCase();
+                      return (
+                        <div key={color} className="studio-color-swatch-cell">
+                          <button
+                            type="button"
+                            data-active={isSelected ? 'true' : undefined}
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setHexDraft(color);
+                              applyPickedColor(color, true);
+                            }}
+                            className="studio-color-swatch studio-color-swatch-sm"
+                            style={{ backgroundColor: color }}
+                            title={color}
+                            aria-label={`Son kullanılan renk ${color}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onRemoveRecentColor(color)}
+                            className="swatch-remove-btn"
+                            aria-label={`Son kullanılan rengi sil ${color}`}
+                            title="Geçmişten kaldır"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {showStickySection && (
+                <section className="studio-color-section">
+                  <div className="studio-color-section-head">
+                    <span>Not Kağıdı Tonları</span>
+                  </div>
+                  <div className="studio-color-grid">
+                    {STICKY_COLORS.map(color => {
+                      const isSelected = normalizedHex === color.bg.toUpperCase();
+                      return (
+                        <button
+                          key={color.bg}
+                          type="button"
+                          data-active={isSelected ? 'true' : undefined}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setHexDraft(color.bg);
+                            applyPickedColor(color.bg, true);
+                          }}
+                          className="studio-color-swatch studio-color-swatch-sm"
+                          style={{ backgroundColor: color.bg }}
+                          title={color.label}
+                          aria-label={`${color.label} not kartı rengi`}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
         </div>,
         document.body

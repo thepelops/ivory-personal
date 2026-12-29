@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü
 
+## 0.3.11 (Düzeltme & Doğrulama) — 29 Aralık 2026
+
+- **Yayın güvenliği ve betikler:** Windows `0.3.11` paketi gerçek `Ivory Personal_0.3.11_x64-setup.exe` (`7fbf7bd49672...`) ile yenilendi; `prepare-github-release.mjs` içindeki sürümsüz `fallback: true` kaldırıldı, 3 dosya sürüm eşitlik/semver doğrulaması ve stream tabanlı SHA-256 eklendi, `latest.json` (`linuxAppImage` dahil) ve `ReleaseManifest` eşitlendi. Linux/Windows build betiklerine ön-kontroller eklendi.
+- **PDF ve Defterler:** PDF özel başlık aktarımı (`titleOverride`), 4 MB `slice()` bellek koruması, `isBusy` kapanma kilidi ve dokunma hedefi düzeltildi. Portal edilen defter pencerelerine `--nb-paper-*` / `--nb-active-*` tokenları aktarıldı; `NotebookPaperPopover` dış-tıklama, odak yönetimi, tetikleyici hizalama ve mobil perde (`z-index: 259`) sorunları giderildi. `CreateNotebookDialog` önizleme ölçeği ve `+` rozet kontrastı düzeltildi.
+- **Kabuk, Profil, Odak Sesleri ve Tuval:** `FocusSounds` aktif kontrolleri `--accent-button` (WCAG AA) ve tasarım radius tokenlarına çekildi, masaüstü dış-tıklama/odak dönüşü eklendi ve metronom `retiringTicks` üst üste binmesi giderildi. `ProfileView` maskotsuz hibrit düzen (7 günlük grafik + *Kaldığın yerden devam et* + birleşik odak KPI) olarak toparlandı. `personal.css` dialog label özgüllüğü, sürüm çakışması ikincil düğme kenarlığı, PDF modunda `<FocusSounds />`, ana sayfa sayaçları, `"Yerel Wi-Fi Eşitleme"` metin birliği, `PersonalSelect` `44px` yüksekliği, `CanvasPopovers` son renkler/a11y ve `.studio-palette` radius tokenları düzeltildi.
+- **Çevrimdışı fontlar ve paket temizliği:** `DM Sans` ve `Newsreader` (`latin` + `latin-ext`, normal + italic) `.woff2` dosyaları `public/fonts/` altına eklenerek `personal.html` Google Fonts CDN bağlantıları kaldırıldı. `dist-releases/` (`940 MB → 321 MB`) ve `setup apps/` (`673 MB → 161 MB`) içindeki eski `0.3.4–0.3.10` paketleri temizlendi (~1,13 GB kazanıldı).
+- **Test ve doğrulama:** `test:unit` **53/53**, Playwright Chromium E2E (**`personal-ui` 15/15 + `personal-payments` 8/8 = 23/23**), `oxlint` **0 hata** (177 uyarı), `tsc -b && vite build` **0 hata**, `cargo check` ve `bash -n` geçti.
+
 ## 0.3.11 — 28 Aralık 2026
 
 - **Genel ve ölçekleme:** Kök yazı boyutu `15px` (`1920px+` ekranlarda `16px`) olarak güncellendi, içerik alanları genişletildi ve küçük etiketler büyütüldü. Global animasyon kilidi kaldırılıp `prefers-reduced-motion` desteğine geçildi.
