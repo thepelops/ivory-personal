@@ -1,520 +1,766 @@
-/* CreateNotebookDialog — yüksek işçilikli canlı defter önizlemesi & semantik tokenlar */
+/* ==========================================================================
+   CreateNotebookDialog — Editoryal Defter Atölyesi (Kutusuz 2 Bölmeli Yüzey)
+   ========================================================================== */
 
+.personal-dialog.create-notebook-dialog.is-lg {
+  width: min(820px, calc(100vw - 32px));
+}
+
+.personal-dialog.create-notebook-dialog .personal-dialog-body.cnb-body-flush {
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cnb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* İki bölmeli ana yüzey — yalnız tek 1px dikey saç kılı ayraç */
 .cnb-layout {
   display: grid;
-  grid-template-columns: minmax(220px, 268px) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.cnb-preview {
-  position: sticky;
-  top: 0;
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px 18px 18px;
-  background: var(--bg-main);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-
-.cnb-preview-stage {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 210px;
+  grid-template-columns: 310px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
 }
 
 /* ==========================================================================
-   Tek Sayfa — Üstten spiral telli defter
+   Sol Bölme — Editoryal Atölye Sahnesi (kutusuz, kart yok)
    ========================================================================== */
 
-.cnb-spiral-preview {
-  position: relative;
-  width: 158px;
-  padding-top: 10px;
+.cnb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 28px 24px 22px;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+  min-width: 0;
 }
 
-.cnb-spiral-back {
+.cnb-stage-canvas {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 234px;
+}
+
+.cnb-colophon {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--ui);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-align: center;
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   Çift Sayfa — Lay-Flat Smyth-Sewn İplik Dikişli Defter (~256×182px)
+   ========================================================================== */
+
+.cnb-spread-book {
+  position: relative;
+  width: 256px;
+  max-width: 100%;
+  transition: transform var(--dur-med, 220ms) var(--ease-editorial, ease);
+}
+
+.cnb-spread-cover {
+  position: relative;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 4%) 0 1px,
+      transparent 1px 3px
+    ),
+    var(--cnb-cover);
+  box-shadow:
+    0 14px 28px rgb(0 0 0 / 22%),
+    0 3px 7px rgb(0 0 0 / 14%),
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    inset 0 -1px 0 rgb(0 0 0 / 18%);
+  transition: background-color var(--dur-med, 220ms) ease;
+}
+
+/* Dış yaprak yığını katmanı (yalnız sol/sağ kenarlarda 2px) */
+.cnb-spread-stack {
+  position: relative;
+  padding: 0 2px;
+  border-radius: 1.5px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--cnb-paper) 84%, #000 16%) 0 1px,
+      var(--cnb-paper) 1px 2px
+    );
+  box-shadow: 0 1px 2px rgb(0 0 0 / 16%);
+}
+
+.cnb-spread-pages {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 180px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: var(--cnb-paper);
+  transition: background-color var(--dur-med, 220ms) ease;
+}
+
+.cnb-spread-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--cnb-paper);
+  transition: background-color var(--dur-med, 220ms) ease;
+}
+
+.cnb-spread-page.is-left {
+  background: linear-gradient(
+    to right,
+    var(--cnb-paper) 86%,
+    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
+  );
+}
+
+.cnb-spread-page.is-right {
+  background: linear-gradient(
+    to left,
+    var(--cnb-paper) 86%,
+    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
+  );
+}
+
+.cnb-spread-head {
+  display: flex;
+  align-items: baseline;
+  min-height: 22px;
+  padding: 7px 10px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--cnb-rule) 72%, transparent);
+}
+
+.cnb-spread-head.is-right {
+  justify-content: flex-end;
+}
+
+.cnb-spread-field {
+  position: relative;
+  flex: 1;
+  margin: 4px 8px 18px;
+  overflow: hidden;
+}
+
+.cnb-sewn-gutter-svg {
   position: absolute;
-  inset: 14px -4px -5px 4px;
-  border-radius: 6px;
-  background: var(--cnb-cover);
-  opacity: 0.92;
-  box-shadow: 0 10px 22px rgb(0 0 0 / 20%);
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 14px;
+  height: 100%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+  display: block;
+}
+
+/* ==========================================================================
+   Tek Sayfa — Wire-O Çift Halkalı Spiral Defter (~172×224px)
+   ========================================================================== */
+
+.cnb-spiral-book {
+  position: relative;
+  width: 172px;
+  padding-top: 10px;
+  transition: transform var(--dur-med, 220ms) var(--ease-editorial, ease);
+}
+
+.cnb-spiral-board {
+  position: absolute;
+  inset: 15px -3px -4px 4px;
+  border-radius: 3px 3px 5px 5px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 4%) 0 1px,
+      transparent 1px 3px
+    ),
+    var(--cnb-cover);
+  box-shadow:
+    0 12px 24px rgb(0 0 0 / 22%),
+    0 3px 6px rgb(0 0 0 / 12%);
+  transition: background-color var(--dur-med, 220ms) ease;
 }
 
 .cnb-spiral-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 204px;
-  border-radius: 4px 4px 6px 6px;
+  height: 214px;
+  border-radius: 2px 2px 4px 4px;
   background: var(--cnb-paper);
-  border: 1px solid rgb(0 0 0 / 10%);
+  border: 1px solid rgb(0 0 0 / 9%);
   box-shadow:
-    0 2px 0 rgb(0 0 0 / 6%),
-    0 12px 24px rgb(0 0 0 / 16%);
+    0 1px 0 rgb(0 0 0 / 6%),
+    0 10px 22px rgb(0 0 0 / 16%);
   overflow: visible;
+  transition: background-color var(--dur-med, 220ms) ease;
 }
 
-.cnb-spiral-preview.is-dark-paper .cnb-spiral-sheet {
-  border-color: rgb(255 255 255 / 12%);
+.cnb-spiral-book.is-dark-paper .cnb-spiral-sheet {
+  border-color: rgb(255 255 255 / 11%);
 }
 
-.cnb-spiral-holes {
+.cnb-wire-svg {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  right: 10px;
-  display: flex;
-  justify-content: space-between;
+  top: -10px;
+  left: 0;
+  width: 100%;
+  height: 28px;
   pointer-events: none;
-  z-index: 1;
+  z-index: 3;
+  display: block;
 }
 
-.cnb-spiral-hole {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg-main);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 35%);
+.cnb-spiral-perf {
+  margin: 18px 8px 0;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--cnb-rule) 85%, transparent);
+  opacity: 0.78;
 }
 
-.cnb-spiral-rings {
-  position: absolute;
-  top: -8px;
-  left: 10px;
-  right: 10px;
-  display: flex;
-  justify-content: space-between;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.cnb-spiral-ring {
-  width: 6px;
-  height: 20px;
-  border-radius: 999px;
-  border: 2px solid #8c9199;
-  border-bottom-color: transparent;
-  background: linear-gradient(90deg, #b8bec8 0%, #6f747c 55%, #aeb4be 100%);
-  box-shadow: 0 2px 3px rgb(0 0 0 / 28%);
-  clip-path: inset(0 0 18% 0);
-}
-
-.cnb-spiral-header {
+.cnb-sheet-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 20px;
   padding: 6px 12px 5px;
-  border-bottom: 1px solid var(--cnb-rule);
+  border-bottom: 1px solid color-mix(in srgb, var(--cnb-rule) 75%, transparent);
 }
 
-.cnb-spiral-content {
+.cnb-sheet-field {
   position: relative;
   flex: 1;
-  overflow: hidden;
-  border-radius: 0 0 6px 6px;
-}
-
-/* ==========================================================================
-   Çift Sayfa — Açık ciltli kitap
-   ========================================================================== */
-
-.cnb-book-preview {
-  position: relative;
-  width: 100%;
-  max-width: 232px;
-}
-
-.cnb-book-board {
-  position: relative;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--cnb-cover);
-  box-shadow:
-    0 8px 18px rgb(0 0 0 / 16%),
-    0 2px 5px rgb(0 0 0 / 12%),
-    inset 0 1px 0 rgb(255 255 255 / 12%);
-}
-
-.cnb-book-pages {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 4px minmax(0, 1fr);
-  height: 158px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--cnb-paper);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
-}
-
-.cnb-book-page {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  background: var(--cnb-paper);
-  min-width: 0;
-}
-
-.cnb-book-page.is-left {
-  background: linear-gradient(
-    to right,
-    var(--cnb-paper) 88%,
-    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
-  );
-}
-
-.cnb-book-page.is-right {
-  background: linear-gradient(
-    to left,
-    var(--cnb-paper) 88%,
-    color-mix(in srgb, var(--cnb-paper) 94%, #000 6%) 100%
-  );
-}
-
-.cnb-book-gutter {
-  position: relative;
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0 3px,
-      color-mix(in srgb, var(--cnb-paper) 64%, #3a2d20 36%) 3px 6.5px,
-      transparent 6.5px 9px
-    ),
-    linear-gradient(
-      to right,
-      rgb(44 34 24 / 10%),
-      rgb(44 34 24 / 20%) 50%,
-      rgb(44 34 24 / 10%)
-    );
-  z-index: 2;
-}
-
-.cnb-book-preview.is-dark-paper .cnb-book-gutter {
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0 3px,
-      rgb(220 224 230 / 28%) 3px 6.5px,
-      transparent 6.5px 9px
-    ),
-    linear-gradient(
-      to right,
-      rgb(0 0 0 / 22%),
-      rgb(0 0 0 / 38%) 50%,
-      rgb(0 0 0 / 22%)
-    );
-}
-
-.cnb-book-page-head {
-  display: flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 5px 8px 3px;
-  border-bottom: 1px solid var(--cnb-rule);
-}
-
-.cnb-book-page-head.is-right {
-  justify-content: flex-end;
-}
-
-.cnb-book-page-body {
-  position: relative;
-  flex: 1;
+  margin: 4px 10px 18px;
   overflow: hidden;
 }
 
-.cnb-book-page-num {
-  position: absolute;
-  bottom: 4px;
-  font-size: 7.5px;
-  font-weight: 500;
-  color: #6b6862;
-  opacity: 0.72;
-  font-variant-numeric: tabular-nums;
-}
-
-.cnb-book-page.is-left .cnb-book-page-num {
-  left: 7px;
-}
-
-.cnb-book-page.is-right .cnb-book-page-num {
-  right: 7px;
-}
-
-/* Shared Preview Typography */
+/* Ortak Önizleme Kâğıt Detayları & Tipografi */
 .cnb-paper-svg {
-  display: block;
   position: absolute;
   inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.cnb-preview-title {
-  font-size: 9px;
-  font-weight: 600;
-  color: #2b2926;
+.cnb-margin-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  width: 1px;
+  background: var(--cnb-margin);
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cnb-sheet-title {
+  font-family: 'Newsreader', var(--heading), Georgia, serif;
+  font-size: 9.8px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #292622;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
 }
 
-.cnb-preview-date {
-  font-size: 7.5px;
-  color: #706b63;
+.cnb-sheet-date {
+  font-family: var(--mono);
+  font-size: 7.2px;
+  color: #777167;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.is-dark-paper .cnb-preview-title {
-  color: #ebe9e4;
-}
-
-.is-dark-paper .cnb-preview-date,
-.is-dark-paper .cnb-book-page-num {
-  color: #a6a39c;
-}
-
-.cnb-preview-meta {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
+.cnb-sheet-folio {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
   text-align: center;
+  font-family: 'Newsreader', var(--heading), Georgia, serif;
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  color: #7c756b;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
-.cnb-preview-caption {
-  font-size: var(--text-xs, 12px);
-  font-weight: 600;
-  color: var(--text-primary);
+.is-dark-paper .cnb-sheet-title {
+  color: #ece9e2;
 }
 
-.cnb-preview-subcaption {
-  font-size: 11px;
-  color: var(--text-muted);
+.is-dark-paper .cnb-sheet-date,
+.is-dark-paper .cnb-sheet-folio {
+  color: #9f9c94;
 }
 
 /* ==========================================================================
-   Form Columns & Controls
+   Sağ Bölme — Editoryal Belge Yüzeyi (Notlar tarzı başlık + saç kılı satırlar)
    ========================================================================== */
 
-.cnb-fields {
-  display: grid;
-  gap: 16px;
+.cnb-editor-pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  padding: 26px 28px 20px;
   min-width: 0;
 }
 
-.cnb-title-input {
-  width: 100%;
+.cnb-doc-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.cnb-choice-row {
+.cnb-doc-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cnb-doc-date {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-title-input {
+  width: 100%;
+  margin: 0;
+  padding: 6px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--heading);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--text-strong);
+  outline: none;
+  transition: border-color var(--dur-fast, 150ms) ease;
+}
+
+.personal-dialog.create-notebook-dialog .cnb-title-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+.personal-dialog.create-notebook-dialog .cnb-title-input:focus {
+  border-bottom-color: var(--accent-primary);
+  outline: none;
+}
+
+/* Özellik Satırları — tek ritimli 2 sütun + ince yatay saç kılı ayraç */
+.cnb-prop-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+}
+
+.cnb-prop-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.cnb-prop-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.cnb-prop-row.is-folder {
+  align-items: start;
+}
+
+.cnb-prop-row.is-folder .cnb-prop-label {
+  padding-top: 6px;
+}
+
+.cnb-prop-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+/* Yüksek özgüllük: personal.css:2943 `.personal-dialog button svg` (15×15) ezmesini engelle */
+.personal-dialog.create-notebook-dialog button svg.cnb-opt-svg.is-layout {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.personal-dialog.create-notebook-dialog button svg.cnb-opt-svg.is-paper {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* 1. Yapı (Tek Sayfa / Çift Sayfa) — çerçeve yığını olmadan sakin editoryal seçim */
+.cnb-layout-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.cnb-choice-row button {
+.personal-dialog.create-notebook-dialog .cnb-layout-opt {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--text-secondary);
   text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur-fast, 120ms) ease, background-color var(--dur-fast, 120ms) ease;
+  transition:
+    background-color var(--dur-fast, 150ms) ease,
+    color var(--dur-fast, 150ms) ease,
+    border-color var(--dur-fast, 150ms) ease;
 }
 
-.cnb-choice-row button:hover {
-  border-color: var(--border-strong);
+.personal-dialog.create-notebook-dialog .cnb-layout-opt:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.cnb-choice-row button[aria-checked='true'] {
-  border-color: var(--accent-primary);
+.personal-dialog.create-notebook-dialog .cnb-layout-opt.is-selected {
   background: var(--accent-soft);
-  color: var(--text-primary);
+  border-bottom-color: var(--accent-primary);
+  color: var(--text-strong);
 }
 
-.cnb-choice-copy {
-  display: grid;
-  gap: 2px;
+.personal-dialog.create-notebook-dialog .cnb-layout-opt.is-selected svg.cnb-opt-svg {
+  color: var(--accent-primary);
+}
+
+.cnb-layout-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 
-.cnb-choice-copy strong {
-  font-size: 13px;
+.cnb-layout-copy strong {
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1.25;
+  color: inherit;
 }
 
-.cnb-choice-copy small {
+.cnb-layout-copy small {
   font-size: 11px;
-  color: var(--text-muted);
   line-height: 1.25;
+  color: var(--text-muted);
 }
 
-.cnb-layout-icon {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 28px;
-  flex-shrink: 0;
+/* 2. Kâğıt Türü — tek satırda 4 temiz sekme (border yığını yok) */
+.cnb-paper-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
 }
 
-.cnb-layout-icon i {
-  display: block;
-  width: 18px;
-  border: 1.5px solid currentColor;
-  border-radius: 2px;
-  opacity: 0.78;
+.personal-dialog.create-notebook-dialog .cnb-paper-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast, 150ms) ease,
+    color var(--dur-fast, 150ms) ease,
+    border-color var(--dur-fast, 150ms) ease;
 }
 
-.cnb-layout-icon.is-single {
-  padding-top: 3px;
+.personal-dialog.create-notebook-dialog .cnb-paper-opt:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
-.cnb-mini-coil {
-  position: absolute;
-  top: 0;
-  left: 3px;
-  right: 3px;
-  height: 4px;
-  border-top: 2px dotted currentColor;
-  opacity: 0.9;
+.personal-dialog.create-notebook-dialog .cnb-paper-opt.is-selected {
+  background: var(--accent-soft);
+  border-bottom-color: var(--accent-primary);
+  color: var(--text-strong);
+  font-weight: 600;
 }
 
-.cnb-layout-icon.is-spread i {
-  width: 15px;
+.personal-dialog.create-notebook-dialog .cnb-paper-opt.is-selected svg.cnb-opt-svg {
+  color: var(--accent-primary);
 }
 
-.cnb-layout-icon.is-spread i:first-child {
-  border-radius: 2px 0 0 2px;
-}
-
-.cnb-layout-icon.is-spread i:last-child {
-  border-radius: 0 2px 2px 0;
-  border-left-width: 0;
-}
-
-/* Paper Color Chips */
-.cnb-paper-colors {
+/* 3. Ton — 5 gerçekçi minik kâğıt kartelası örneği (28×20px yaprak + 2 satır çizgisi) */
+.cnb-tone-group {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 
-.cnb-paper-color-chip {
-  display: inline-flex;
+.personal-dialog.create-notebook-dialog .cnb-tone-opt {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  padding: 6px 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 12px;
+  min-height: 46px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  transition: color var(--dur-fast, 150ms) ease;
+}
+
+.personal-dialog.create-notebook-dialog .cnb-tone-opt:hover {
+  color: var(--text-primary);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-tone-opt.is-selected {
+  color: var(--text-strong);
+}
+
+.cnb-tone-sheet {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 20px;
+  border-radius: 3px;
+  background-color: var(--cnb-swatch-bg);
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 6px,
+      var(--cnb-swatch-rule) 6px,
+      var(--cnb-swatch-rule) 7px,
+      transparent 7px,
+      transparent 12px,
+      var(--cnb-swatch-rule) 12px,
+      var(--cnb-swatch-rule) 13px,
+      transparent 13px
+    );
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: box-shadow var(--dur-fast, 150ms) ease, transform var(--dur-fast, 150ms) ease;
+}
+
+.cnb-tone-sheet.is-dark {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 22%);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-tone-opt:hover .cnb-tone-sheet {
+  transform: translateY(-1px);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-tone-opt.is-selected .cnb-tone-sheet {
+  box-shadow:
+    0 0 0 1.5px var(--accent-primary),
+    0 0 0 4px var(--accent-soft);
+}
+
+.cnb-tone-name {
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1.1;
   white-space: nowrap;
-  cursor: pointer;
 }
 
-.cnb-paper-color-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.cnb-paper-color-chip.is-selected {
-  border-color: var(--accent-primary);
-  background: var(--accent-soft);
-  color: var(--text-primary);
+.personal-dialog.create-notebook-dialog .cnb-tone-opt.is-selected .cnb-tone-name {
   font-weight: 600;
 }
 
-.cnb-paper-color-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  flex-shrink: 0;
+/* 4. Kapak — 22×22px kusursuz dikey ortalanmış daireler + özel + sağda canlı ad */
+.cnb-cover-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
 
-/* Cover Swatches */
-.cnb-swatches {
+.cnb-cover-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
-.cnb-swatches > button,
-.cnb-swatch-custom {
+.personal-dialog.create-notebook-dialog .cnb-cover-dot,
+.personal-dialog.create-notebook-dialog .cnb-cover-custom {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
   margin: 0;
   padding: 0;
-  border: 3px solid var(--bg-card);
+  border: 2px solid var(--bg-card);
   border-radius: 999px;
   box-shadow: 0 0 0 1px var(--border-strong);
-  vertical-align: middle;
   cursor: pointer;
+  transition: box-shadow var(--dur-fast, 150ms) ease, transform var(--dur-fast, 150ms) ease;
 }
 
-.cnb-swatches > button[aria-pressed='true'],
-.cnb-swatch-custom[data-active='true'] {
-  box-shadow: 0 0 0 2px var(--accent-primary), 0 0 0 5px var(--accent-soft);
+.personal-dialog.create-notebook-dialog .cnb-cover-dot:hover,
+.personal-dialog.create-notebook-dialog .cnb-cover-custom:hover {
+  transform: scale(1.08);
 }
 
-.cnb-swatch-custom {
+.personal-dialog.create-notebook-dialog .cnb-cover-dot.is-selected,
+.personal-dialog.create-notebook-dialog .cnb-cover-custom.is-selected {
+  box-shadow:
+    0 0 0 1.5px var(--accent-primary),
+    0 0 0 4px var(--accent-soft);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-cover-custom {
   position: relative;
   overflow: hidden;
   background: var(--cnb-custom, transparent);
-  border-style: dashed;
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 700;
+  border: 1.5px dashed var(--border-strong);
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
 }
 
-.cnb-swatch-custom > span {
+.personal-dialog.create-notebook-dialog .cnb-cover-custom > span {
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-card) 86%, transparent);
+  background: color-mix(in srgb, var(--bg-card) 84%, transparent);
   color: var(--text-primary);
-  box-shadow: 0 0 0 1px var(--border-subtle);
   pointer-events: none;
 }
 
-.cnb-swatch-custom input {
+.personal-dialog.create-notebook-dialog .cnb-cover-custom input {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+.cnb-cover-name {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 5. Klasör — aynı 2 sütunlu satır ritminde kompakt FolderPicker */
+.cnb-folder-wrap {
+  min-width: 0;
+}
+
+.cnb-folder-wrap .personal-folder-picker {
+  gap: 0;
+}
+
+.cnb-folder-wrap .personal-folder-picker-head {
+  display: none;
+}
+
+.cnb-folder-wrap .personal-folder-picker-list {
+  max-height: 116px;
+  padding: 2px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.cnb-folder-wrap .personal-folder-picker-option {
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+/* Footer kısayol ipucu */
+.cnb-footer-hint {
+  margin-right: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
 }
 
 .create-notebook-dialog .personal-dialog-footer button:focus-visible {
@@ -522,53 +768,103 @@
   outline-offset: 2px;
 }
 
-@media (pointer: coarse) {
-  .cnb-swatches > button,
-  .cnb-swatch-custom {
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    min-height: 38px;
+/* Hareket hassasiyeti */
+@media (prefers-reduced-motion: reduce) {
+  .cnb-spread-book,
+  .cnb-spread-cover,
+  .cnb-spread-pages,
+  .cnb-spread-page,
+  .cnb-spiral-book,
+  .cnb-spiral-board,
+  .cnb-spiral-sheet,
+  .personal-dialog.create-notebook-dialog .cnb-title-input,
+  .personal-dialog.create-notebook-dialog .cnb-layout-opt,
+  .personal-dialog.create-notebook-dialog .cnb-paper-opt,
+  .personal-dialog.create-notebook-dialog .cnb-tone-opt,
+  .cnb-tone-sheet,
+  .personal-dialog.create-notebook-dialog .cnb-cover-dot,
+  .personal-dialog.create-notebook-dialog .cnb-cover-custom {
+    transition: none;
   }
 }
 
+/* Dokunmatik ekran ergonomisi */
+@media (pointer: coarse) {
+  .personal-dialog.create-notebook-dialog .cnb-cover-dot,
+  .personal-dialog.create-notebook-dialog .cnb-cover-custom {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+}
+
+/* Mobil (<=680px) */
 @media (max-width: 680px) {
   .cnb-layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
   }
 
-  .cnb-preview {
-    position: static;
-    padding: 16px 14px 14px;
+  .cnb-stage {
+    padding: 18px 16px 14px;
+    gap: 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
   }
 
-  .cnb-preview-stage {
-    min-height: 170px;
+  .cnb-stage-canvas {
+    min-height: 174px;
   }
 
-  .cnb-spiral-preview {
-    width: 126px;
+  .cnb-spread-book {
+    width: 224px;
+  }
+
+  .cnb-spread-pages {
+    height: 156px;
+  }
+
+  .cnb-spiral-book {
+    width: 146px;
   }
 
   .cnb-spiral-sheet {
-    height: 164px;
+    height: 182px;
   }
 
-  .cnb-book-preview {
-    max-width: 204px;
+  .cnb-editor-pane {
+    padding: 18px 18px 16px;
   }
 
-  .cnb-book-pages {
-    height: 132px;
+  .personal-dialog.create-notebook-dialog .cnb-title-input {
+    font-size: 20px;
   }
 
-  .cnb-choice-row {
+  .cnb-prop-row {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+    padding: 11px 0;
+  }
+
+  .cnb-layout-group {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cnb-paper-colors {
-    display: flex;
+  .cnb-paper-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cnb-tone-group {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .cnb-cover-wrap {
     flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cnb-footer-hint {
+    display: none;
   }
 }

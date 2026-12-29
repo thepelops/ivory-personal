@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Yeni Defter Editöryal Atölye Diyaloğu — 30 Aralık 2026
+
+- **Notlar tarzı kutusuz yeniden tasarım (`CreateNotebookDialog.tsx` & `create-notebook-dialog.css`):** Kutu/kart yığını kaldırılıp `PersonalDialog` (`size="lg"`, `min(820px, calc(100vw - 32px))`) içinde tek `1px` dikey ayraçlı 2 bölmeli yüzeye geçildi. Sağ bölmede küçük üst-bilgi + canlı tarih, çerçevesiz `24px` bold editoryal başlık inputu ve saç kılı ayraçlarla hizalı özellik satırları (`Yapı`, `Kâğıt`, mini kâğıt kartelalı `Ton`, tek satır `Kapak` + canlı ad, `Klasör`) kuruldu.
+- **Yüksek işçilikli canlı SVG önizlemeler:** Çift Sayfa için 5 düğümlü SVG iplik dikişi + `Newsreader` canlı başlık + `— 1 —`/`— 2 —` folio; Tek Sayfa için `linearGradient` fırçalanmış çelik tonlu 10'lu SVG çift-halkalı Wire-O spiral + delik gölgeleri + mikro perforasyon. Altında kesilmesiz 2 satırlı editoryal künye ve footer solunda kısayol ipucu (`Enter ile oluştur · Esc ile kapat`).
+- **Doğrulama:** `npm run build` exit 0 (`2.23s`), Playwright Chromium (`personal-ui` **15/15**, `personal-notebook-typing` **7/7**), açık/koyu/Tek/Çift/mobil (`MOBILE_OVERFLOW: false`, `console.error: 0`, `pageerror: 0`) canlı ekran görüntüleri doğrulandı.
+
 ## 1.0.0 — Çift Sayfa Lay-Flat Smyth-Sewn İplik Dikişli Tasarım & 620ms Yatay WebGL2 Fiziği — 30 Aralık 2026
 
 - **Jüri kararı & düz `z=0` mimari:** 4 `Gemini Helium (High)` jüri üyesinin oy birliğiyle (35.0/40) Aday 1 (`Lay-Flat Smyth-Sewn`) seçildi. `spreadCurve.ts` silindi; `InfiniteCanvas.tsx`, `canvasScene.ts`, `NotebookReader.tsx` ve `notebook.css` üzerindeki tüm eğri/skew/`rotateY`/`.notebook-spread-lighting` yükü temizlendi (çift sayfada incremental `liveInk` ve `predictedStrokeTail` geri açıldı).
