@@ -619,3 +619,117 @@ export function buildSpiralMesh(
 
   return { vertices, indices, indexCount: iCursor };
 }
+
+export interface SceneBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type RgbVec3 = [number, number, number];
+
+export interface WirePalette {
+  hi: RgbVec3;
+  mid: RgbVec3;
+  lo: RgbVec3;
+  outline: RgbVec3;
+  glint: RgbVec3;
+  shadow: RgbVec3;
+}
+
+/** Camera distance factor shared by WebGL2 projection, static spiral, and CSS 3D fallback. */
+export const CAMERA_DISTANCE_FACTOR = 4.2;
+
+export const DEFAULT_WIRE_PALETTE: WirePalette = {
+  hi: [252 / 255, 250 / 255, 244 / 255],
+  mid: [167 / 255, 175 / 255, 176 / 255],
+  lo: [77 / 255, 85 / 255, 88 / 255],
+  outline: [42 / 255, 47 / 255, 50 / 255],
+  glint: [255 / 255, 254 / 255, 250 / 255],
+  shadow: [24 / 255, 28 / 255, 34 / 255],
+};
+
+/**
+ * Reserves generous screen-space padding so perspective-magnified corners of the
+ * turning 3D sheet never clip at the canvas edges during the 90° pass.
+ */
+export function sceneBounds(turn: TurnGeometry): SceneBounds {
+  if (turn.axis === 'vertical') {
+    // Generous top clearance so the 180° folding leaf never hard-clips against the upper canvas edge.
+    const topPad = Math.max(180, turn.height * 0.62);
+    const sidePad = turn.width * 0.26;
+    const bottomPad = turn.height * 0.22;
+    return {
+      x: -sidePad,
+      y: -topPad,
+      width: turn.width + sidePad * 2,
+      height: turn.height + topPad + bottomPad,
+    };
+  }
+  const sidePad = turn.width * 0.14;
+  const topPad = turn.height * 0.18;
+  return {
+    x: turn.direction === 'next' ? -turn.width - turn.gutter - sidePad : -sidePad,
+    y: -topPad,
+    width: turn.width * 2 + turn.gutter + sidePad * 2,
+    height: turn.height + topPad * 2,
+  };
+}
+
+/** Builds a WebGL2 column-major matrix mapping page-local (px, py, pz) to clip space. */
+export function buildProjectionMatrix(bounds: SceneBounds, camDist: number, out: Float32Array) {
+  const cx = bounds.x + bounds.width * 0.5;
+  const cy = bounds.y + bounds.height * 0.5;
+  const sx = camDist / (bounds.width * 0.5);
+  const sy = camDist / (bounds.height * 0.5);
+  const near = Math.max(20, camDist * 0.22);
+  const far = camDist * 2.8;
+  const A = -(far + near) / (far - near);
+  const B = -(2 * far * near) / (far - near);
+
+  out.fill(0);
+  out[0] = sx;
+  out[5] = -sy;
+  out[10] = A;
+  out[11] = -1;
+  out[12] = -sx * cx;
+  out[13] = sy * cy;
+  out[14] = -A * camDist + B;
+  out[15] = camDist;
+}
+
+/**
+ * Builds an off-center sub-viewport projection matrix so a small strip canvas
+ * covering `stripRect` projects every 3D point to the exact same screen pixel
+ * as `buildProjectionMatrix(fullBounds, camDist)`.
+ */
+export function buildSubRectProjectionMatrix(
+  fullBounds: SceneBounds,
+  stripRect: SceneBounds,
+  camDist: number,
+  out: Float32Array,
+) {
+  const cx = fullBounds.x + fullBounds.width * 0.5;
+  const cy = fullBounds.y + fullBounds.height * 0.5;
+  const stripCx = stripRect.x + stripRect.width * 0.5;
+  const stripCy = stripRect.y + stripRect.height * 0.5;
+  const halfW = stripRect.width * 0.5;
+  const halfH = stripRect.height * 0.5;
+  const near = Math.max(20, camDist * 0.22);
+  const far = camDist * 2.8;
+  const A = -(far + near) / (far - near);
+  const B = -(2 * far * near) / (far - near);
+
+  out.fill(0);
+  out[0] = camDist / halfW;
+  out[5] = -camDist / halfH;
+  out[8] = -(cx - stripCx) / halfW;
+  out[9] = -(stripCy - cy) / halfH;
+  out[10] = A;
+  out[11] = -1;
+  out[12] = (-stripCx * camDist) / halfW;
+  out[13] = (stripCy * camDist) / halfH;
+  out[14] = -A * camDist + B;
+  out[15] = camDist;
+}

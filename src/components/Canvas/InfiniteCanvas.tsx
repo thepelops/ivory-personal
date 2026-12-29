@@ -592,9 +592,9 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const editingFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const keyboardRestoreRef = useRef<Viewport | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null), backgroundCanvasRef = useRef<HTMLCanvasElement | null>(null), pdfCanvasRef = useRef<HTMLCanvasElement | null>(null), canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const bindingRearRef = useRef<SVGSVGElement | null>(null), bindingFrontRef = useRef<SVGSVGElement | null>(null);
+  const bindingRearRef = useRef<SVGSVGElement | null>(null), bindingFrontRef = useRef<HTMLElement | SVGSVGElement | null>(null);
   const setBindingRear = useCallback((node: SVGSVGElement | null) => { bindingRearRef.current = node; }, []);
-  const setBindingFront = useCallback((node: SVGSVGElement | null) => { bindingFrontRef.current = node; }, []);
+  const setBindingFront = useCallback((node: HTMLElement | SVGSVGElement | null) => { bindingFrontRef.current = node; }, []);
   const stickyDragRef = useRef<{ id: string; startX: number; startY: number; button: HTMLButtonElement; element: CanvasElement } | null>(null);
   const stickyResizeRef = useRef<{ id: string; startX: number; startY: number; width: number; height: number; zoom: number; button: HTMLButtonElement; before: CanvasElement[]; moved: boolean } | null>(null);
   const pdfLongPressRef = useRef<{ timer: number; pointerId: number; x: number; y: number } | null>(null);

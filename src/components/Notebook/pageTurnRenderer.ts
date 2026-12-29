@@ -1,22 +1,40 @@
 import { isDarkColor } from './notebookPaperRenderer';
 import {
+  CAMERA_DISTANCE_FACTOR,
+  DEFAULT_WIRE_PALETTE,
   PAPER_GRID_COLS,
   PAPER_GRID_ROWS,
   PAPER_SEGMENTS,
   PAPER_VERTEX_STRIDE,
   SPIRAL_VERTEX_STRIDE,
+  buildProjectionMatrix,
   buildSpiralMesh,
+  buildSubRectProjectionMatrix,
   createPaperMeshDescriptor,
   fillPaperMeshVertices,
   paperFacing,
   paperPoint,
   projectPaper,
+  sceneBounds,
   turnPose,
   verticalStripRanges,
   type PaperMeshDescriptor,
   type PaperPoint,
+  type RgbVec3,
+  type SceneBounds,
   type TurnGeometry,
+  type WirePalette,
 } from './pageTurnGeometry';
+
+export {
+  CAMERA_DISTANCE_FACTOR,
+  DEFAULT_WIRE_PALETTE,
+  buildProjectionMatrix,
+  buildSubRectProjectionMatrix,
+  sceneBounds,
+  type SceneBounds,
+  type WirePalette,
+};
 import { PAGE_HEIGHT, PAGE_WIDTH } from './notebookModel';
 import { BINDING_CENTERS, BINDING_HOLE_RX, BINDING_HOLE_RY, BINDING_Y } from './spiralGeometry';
 import type { PageTurnTexture } from './pageTurnTexture';
@@ -27,61 +45,6 @@ export interface PaperScene extends TurnGeometry {
   stationary?: PageTurnTexture;
   paperColor?: string;
 }
-
-export interface SceneBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** Camera distance factor shared by WebGL2 projection and CSS 3D fallback. */
-const CAMERA_DISTANCE_FACTOR = 4.2;
-
-/**
- * Reserves generous screen-space padding so perspective-magnified corners of the
- * turning 3D sheet never clip at the canvas edges during the 90° pass.
- */
-export function sceneBounds(turn: TurnGeometry): SceneBounds {
-  if (turn.axis === 'vertical') {
-    // Generous top clearance so the 180° folding leaf never hard-clips against the upper canvas edge.
-    const topPad = Math.max(180, turn.height * 0.62);
-    const sidePad = turn.width * 0.26;
-    const bottomPad = turn.height * 0.22;
-    return {
-      x: -sidePad,
-      y: -topPad,
-      width: turn.width + sidePad * 2,
-      height: turn.height + topPad + bottomPad,
-    };
-  }
-  const sidePad = turn.width * 0.14;
-  const topPad = turn.height * 0.18;
-  return {
-    x: turn.direction === 'next' ? -turn.width - turn.gutter - sidePad : -sidePad,
-    y: -topPad,
-    width: turn.width * 2 + turn.gutter + sidePad * 2,
-    height: turn.height + topPad * 2,
-  };
-}
-
-type RgbVec3 = [number, number, number];
-
-export interface WirePalette {
-  hi: RgbVec3;
-  mid: RgbVec3;
-  lo: RgbVec3;
-  outline: RgbVec3;
-  glint: RgbVec3;
-}
-
-const DEFAULT_WIRE_PALETTE: WirePalette = {
-  hi: [252 / 255, 250 / 255, 244 / 255],
-  mid: [167 / 255, 175 / 255, 176 / 255],
-  lo: [77 / 255, 85 / 255, 88 / 255],
-  outline: [42 / 255, 47 / 255, 50 / 255],
-  glint: [255 / 255, 254 / 255, 250 / 255],
-};
 
 function parseCssColor(raw: string): RgbVec3 | null {
   const s = raw.trim();
@@ -122,11 +85,39 @@ function parseCssColor(raw: string): RgbVec3 | null {
   return null;
 }
 
-/** Resolves `--nb-wire-hi/mid/lo` CSS tokens (including `color-mix`) to linear RGB triplets. */
+let colorProbeCtx: CanvasRenderingContext2D | null | undefined;
+
+function sampleCssColorViaCanvas(computed: string): RgbVec3 | null {
+  if (typeof document === 'undefined') return null;
+  if (colorProbeCtx === undefined) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      colorProbeCtx = c.getContext('2d', { willReadFrequently: true });
+    } catch {
+      colorProbeCtx = null;
+    }
+  }
+  const ctx = colorProbeCtx;
+  if (!ctx) return null;
+  try {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = computed;
+    ctx.fillRect(0, 0, 1, 1);
+    const data = ctx.getImageData(0, 0, 1, 1).data;
+    if (data[3] === 0) return null;
+    return [data[0] / 255, data[1] / 255, data[2] / 255];
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves `--nb-wire-*` CSS tokens (including `color-mix` / `oklch` / `color(srgb ...)`) to RGB triplets. */
 export function readWirePalette(host: HTMLElement | null): WirePalette {
   if (typeof document === 'undefined' || !host) return DEFAULT_WIRE_PALETTE;
   try {
-    const scope = host.closest('.type-single, .notebook-open-book') ?? host;
+    const scope = host.closest('.type-single, .notebook-open-book, .notebook-reader') ?? host;
     const probe = document.createElement('span');
     probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;pointer-events:none;';
     scope.appendChild(probe);
@@ -135,7 +126,10 @@ export function readWirePalette(host: HTMLElement | null): WirePalette {
       probe.style.color = '';
       probe.style.color = `var(${name})`;
       const computed = getComputedStyle(probe).color;
-      return (computed && computed !== 'rgb(0, 0, 0)' ? parseCssColor(computed) : null) ?? fallback;
+      if (!computed) return fallback;
+      const sampled = sampleCssColorViaCanvas(computed);
+      if (sampled) return sampled;
+      return (computed !== 'rgb(0, 0, 0)' ? parseCssColor(computed) : null) ?? fallback;
     };
 
     const hi = resolve('--nb-wire-hi', DEFAULT_WIRE_PALETTE.hi);
@@ -143,50 +137,17 @@ export function readWirePalette(host: HTMLElement | null): WirePalette {
     const lo = resolve('--nb-wire-lo', DEFAULT_WIRE_PALETTE.lo);
     const outline = resolve('--nb-wire-outline', DEFAULT_WIRE_PALETTE.outline);
     const glint = resolve('--nb-wire-glint', DEFAULT_WIRE_PALETTE.glint);
+    const shadow = resolve('--nb-wire-shadow', DEFAULT_WIRE_PALETTE.shadow);
     probe.remove();
 
     // If CSS tokens weren't defined in this scope, preserve brushed pewter sheen contrast.
     if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) < 0.08) {
       return DEFAULT_WIRE_PALETTE;
     }
-    return { hi, mid, lo, outline, glint };
+    return { hi, mid, lo, outline, glint, shadow };
   } catch {
     return DEFAULT_WIRE_PALETTE;
   }
-}
-
-/** Builds a WebGL2 column-major matrix mapping page-local (px, py, pz) to clip space. */
-function buildProjectionMatrix(bounds: SceneBounds, camDist: number, out: Float32Array) {
-  const cx = bounds.x + bounds.width * 0.5;
-  const cy = bounds.y + bounds.height * 0.5;
-  const sx = camDist / (bounds.width * 0.5);
-  const sy = camDist / (bounds.height * 0.5);
-  const near = Math.max(20, camDist * 0.22);
-  const far = camDist * 2.8;
-  const A = -(far + near) / (far - near);
-  const B = -(2 * far * near) / (far - near);
-
-  // Maps:
-  //   x_cam = px - cx
-  //   y_cam = cy - py
-  //   z_cam = pz - camDist
-  //   x_clip = sx * x_cam
-  //   y_clip = sy * y_cam
-  //   z_clip = A * z_cam + B
-  //   w_clip = -z_cam = camDist - pz
-  out.fill(0);
-  // Column 0 (px)
-  out[0] = sx;
-  // Column 1 (py)
-  out[5] = -sy;
-  // Column 2 (pz)
-  out[10] = A;
-  out[11] = -1;
-  // Column 3 (translation = 1)
-  out[12] = -sx * cx;
-  out[13] = sy * cy;
-  out[14] = -A * camDist + B;
-  out[15] = camDist;
 }
 
 const PAPER_VERT_SRC = `#version 300 es
@@ -425,7 +386,7 @@ void main() {
 }
 `;
 
-const SPIRAL_VERT_SRC = `#version 300 es
+export const SPIRAL_VERT_SRC = `#version 300 es
 precision highp float;
 
 layout(location = 0) in vec3 aPos;
@@ -439,29 +400,34 @@ out vec3 vNormal;
 out float vArcT;
 out float vSide;
 out float vZ;
+out float vPosY;
 
 void main() {
   vNormal = aNormal;
   vArcT = aArcT;
   vSide = aSide;
   vZ = aPos.z;
+  vPosY = aPos.y;
   gl_Position = uProj * vec4(aPos, 1.0);
 }
 `;
 
-const SPIRAL_FRAG_SRC = `#version 300 es
+export const SPIRAL_FRAG_SRC = `#version 300 es
 precision highp float;
 
 in vec3 vNormal;
 in float vArcT;
 in float vSide;
 in float vZ;
+in float vPosY;
 
 uniform vec3 uWireHi;
 uniform vec3 uWireMid;
 uniform vec3 uWireLo;
 uniform vec3 uWireOutline;
 uniform vec3 uWireGlint;
+uniform vec3 uWireShadow;
+uniform vec2 uArchBounds;
 
 out vec4 fragColor;
 
@@ -473,38 +439,110 @@ void main() {
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
 
-  // Rear arch recedes slightly darker than the polished front arch (matching NotebookBinding rear vs front SVG).
-  float frontBias = smoothstep(-10.0, 10.0, vZ);
+  // Rear arch recedes darker than the brushed front arch (matching rear vs front steel contrast).
+  float frontBias = smoothstep(-8.0, 8.0, vZ);
 
-  // Brushed satin steel cross-section gradient matching NotebookBinding.tsx SVG stops (lo -> hi -> glint -> mid -> lo).
+  // Brushed satin steel cross-section gradient: lo -> mid -> narrow hi ridge -> subtle glint -> mid -> lo.
   float sideT = clamp(0.5 + 0.5 * vSide, 0.0, 1.0);
-  float lightBand = 0.5 + 0.5 * dot(N, normalize(vec3(0.28, 0.62, 0.73)));
-  float band = mix(sideT, lightBand, 0.45);
-  vec3 frontMetal = mix(uWireLo, uWireHi, smoothstep(0.10, 0.42, band));
-  frontMetal = mix(frontMetal, uWireGlint, smoothstep(0.42, 0.56, band) * (1.0 - smoothstep(0.56, 0.72, band)) * 0.55);
-  frontMetal = mix(frontMetal, uWireMid, smoothstep(0.56, 0.78, band) * 0.65);
-  frontMetal = mix(frontMetal, uWireLo, smoothstep(0.78, 0.96, band));
+  float lightBand = 0.5 + 0.5 * dot(N, normalize(vec3(0.24, 0.58, 0.78)));
+  float band = mix(sideT, lightBand, 0.35);
 
-  vec3 rearMetal = mix(uWireLo, uWireMid, smoothstep(0.18, 0.54, band) * (1.0 - smoothstep(0.62, 0.94, band)));
-  vec3 base = mix(rearMetal * 0.78, frontMetal, frontBias);
+  vec3 frontMetal = mix(uWireLo, uWireMid, smoothstep(0.14, 0.34, band));
+  float hiPeak = smoothstep(0.32, 0.44, band) * (1.0 - smoothstep(0.48, 0.60, band));
+  frontMetal = mix(frontMetal, uWireHi, hiPeak * 0.88);
+  float glintCore = smoothstep(0.44, 0.49, band) * (1.0 - smoothstep(0.50, 0.56, band));
+  frontMetal = mix(frontMetal, uWireGlint, glintCore * 0.42);
+  frontMetal = mix(frontMetal, uWireMid, smoothstep(0.54, 0.66, band) * (1.0 - smoothstep(0.68, 0.80, band)) * 0.65);
+  frontMetal = mix(frontMetal, uWireLo, smoothstep(0.76, 0.95, band));
 
-  // Dual specular glints + crown sheen matching frontCrownGlint & frontBandGlint in NotebookBinding.tsx.
-  float spec1 = pow(max(dot(N, H1), 0.0), 36.0) * mix(0.22, 0.82, frontBias);
-  float spec2 = pow(max(dot(N, H2), 0.0), 14.0) * 0.18;
-  float crownBand = smoothstep(0.36, 0.50, vArcT) * (1.0 - smoothstep(0.50, 0.66, vArcT));
-  float crownGlint = crownBand * mix(0.12, 0.34, frontBias) * max(dot(N, V), 0.0);
+  float rearPeak = smoothstep(0.20, 0.52, band) * (1.0 - smoothstep(0.55, 0.92, band));
+  vec3 rearMetal = mix(uWireLo, uWireMid, rearPeak * 0.75) * 0.72;
+  vec3 base = mix(rearMetal, frontMetal, frontBias);
 
-  // Ambient occlusion darkening right where the wire enters the punched slots (collar / rear-occlusion).
-  float entryAo = smoothstep(0.0, 0.13, vArcT) * smoothstep(1.0, 0.87, vArcT);
-  float ao = mix(0.38, 1.0, entryAo);
+  // Vertical arch shading matching NotebookBinding.tsx wire-arch gradient.
+  float archY = clamp((vPosY - uArchBounds.x) / max(1.0, uArchBounds.y - uArchBounds.x), 0.0, 1.0);
+  float crownLift = (1.0 - smoothstep(0.0, 0.24, archY)) * mix(0.08, 0.22, frontBias);
+  float lowerShade = smoothstep(0.48, 1.0, archY) * mix(0.42, 0.58, frontBias);
+  base = mix(base, uWireShadow, lowerShade);
 
-  // Crisp outer outline stroke matching NotebookBinding.tsx --nb-wire-outline strokeWidth.
+  // Ambient occlusion darkening where the wire dives into the punched slot collar.
+  float entryAo = smoothstep(0.0, 0.16, vArcT) * smoothstep(1.0, 0.84, vArcT);
+  base = mix(uWireShadow * 0.65, base, mix(0.42, 1.0, entryAo));
+
+  // Energy-conserving specular glints (mix instead of additive to prevent blown-out white clipping).
+  float spec1 = pow(max(dot(N, H1), 0.0), 48.0) * mix(0.10, 0.36, frontBias);
+  float spec2 = pow(max(dot(N, H2), 0.0), 18.0) * 0.08;
+  float glintAmt = clamp(spec1 + spec2 + crownLift * max(dot(N, V), 0.0), 0.0, 0.55);
+  vec3 shaded = mix(base, uWireGlint, glintAmt);
+
+  // Crisp dark brushed-steel outer contour matching SVG outline (3.9px vs 2.8px).
   float ndv = abs(dot(N, V));
-  float outlineMask = smoothstep(0.16, 0.46, ndv);
-  vec3 shaded = base * ao + uWireGlint * (spec1 + spec2 + crownGlint);
+  float outlineMask = smoothstep(0.26, 0.60, ndv);
   vec3 color = mix(uWireOutline, shaded, outlineMask);
 
   fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+`;
+
+export const SPIRAL_SHADOW_VERT_SRC = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in float aArcT;
+layout(location = 3) in float aSide;
+
+uniform mat4 uProj;
+uniform vec2 uShadowOffset;
+
+out vec2 vPagePos;
+out float vOrigZ;
+out float vSide;
+out float vArcT;
+
+void main() {
+  vec3 projected = vec3(aPos.x + uShadowOffset.x, aPos.y + uShadowOffset.y, 0.02);
+  vPagePos = projected.xy;
+  vOrigZ = aPos.z;
+  vSide = aSide;
+  vArcT = aArcT;
+  gl_Position = uProj * vec4(projected, 1.0);
+}
+`;
+
+export const SPIRAL_SHADOW_FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vPagePos;
+in float vOrigZ;
+in float vSide;
+in float vArcT;
+
+uniform vec3 uWireShadow;
+uniform int uDarkPaper;
+uniform float uOpacity;
+uniform float uBindingY;
+uniform float uHoleRx;
+uniform float uHoleRy;
+uniform float uHoleCenters[18];
+
+out vec4 fragColor;
+
+void main() {
+  if (vOrigZ <= 0.0 || vPagePos.y < 0.0 || uOpacity <= 0.005) discard;
+
+  // Punch out the 18 binding holes so the shadow never paints over the empty slot interior.
+  for (int i = 0; i < 18; i++) {
+    float dx = (vPagePos.x - uHoleCenters[i]) / uHoleRx;
+    float dy = (vPagePos.y - uBindingY) / uHoleRy;
+    if (dx * dx + dy * dy < 1.0) discard;
+  }
+
+  float edgeSoft = 1.0 - smoothstep(0.55, 1.0, abs(vSide));
+  float baseAlpha = uDarkPaper == 1 ? 0.42 : 0.28;
+  float alpha = baseAlpha * edgeSoft * uOpacity;
+  if (alpha < 0.005) discard;
+  fragColor = vec4(uWireShadow, alpha);
 }
 `;
 
@@ -578,6 +616,7 @@ export class WebGLPaperTurnRenderer {
 
   private paperProgram: WebGLProgram;
   private spiralProgram: WebGLProgram | null = null;
+  private spiralShadowProgram: WebGLProgram | null = null;
 
   private paperVao: WebGLVertexArrayObject;
   private paperVbo: WebGLBuffer;
@@ -625,6 +664,20 @@ export class WebGLPaperTurnRenderer {
     wireLo: WebGLUniformLocation | null;
     wireOutline: WebGLUniformLocation | null;
     wireGlint: WebGLUniformLocation | null;
+    wireShadow: WebGLUniformLocation | null;
+    archBounds: WebGLUniformLocation | null;
+  } | null = null;
+
+  private uSpiralShadow: {
+    proj: WebGLUniformLocation | null;
+    shadowOffset: WebGLUniformLocation | null;
+    wireShadow: WebGLUniformLocation | null;
+    darkPaper: WebGLUniformLocation | null;
+    opacity: WebGLUniformLocation | null;
+    bindingY: WebGLUniformLocation | null;
+    holeRx: WebGLUniformLocation | null;
+    holeRy: WebGLUniformLocation | null;
+    holeCenters: WebGLUniformLocation | null;
   } | null = null;
 
   private disposed = false;
@@ -752,6 +805,20 @@ export class WebGLPaperTurnRenderer {
         wireLo: gl.getUniformLocation(this.spiralProgram, 'uWireLo'),
         wireOutline: gl.getUniformLocation(this.spiralProgram, 'uWireOutline'),
         wireGlint: gl.getUniformLocation(this.spiralProgram, 'uWireGlint'),
+        wireShadow: gl.getUniformLocation(this.spiralProgram, 'uWireShadow'),
+        archBounds: gl.getUniformLocation(this.spiralProgram, 'uArchBounds'),
+      };
+      this.spiralShadowProgram = createProgram(gl, SPIRAL_SHADOW_VERT_SRC, SPIRAL_SHADOW_FRAG_SRC);
+      this.uSpiralShadow = {
+        proj: gl.getUniformLocation(this.spiralShadowProgram, 'uProj'),
+        shadowOffset: gl.getUniformLocation(this.spiralShadowProgram, 'uShadowOffset'),
+        wireShadow: gl.getUniformLocation(this.spiralShadowProgram, 'uWireShadow'),
+        darkPaper: gl.getUniformLocation(this.spiralShadowProgram, 'uDarkPaper'),
+        opacity: gl.getUniformLocation(this.spiralShadowProgram, 'uOpacity'),
+        bindingY: gl.getUniformLocation(this.spiralShadowProgram, 'uBindingY'),
+        holeRx: gl.getUniformLocation(this.spiralShadowProgram, 'uHoleRx'),
+        holeRy: gl.getUniformLocation(this.spiralShadowProgram, 'uHoleRy'),
+        holeCenters: gl.getUniformLocation(this.spiralShadowProgram, 'uHoleCenters'),
       };
       this.spiralVao = gl.createVertexArray();
       this.spiralVbo = gl.createBuffer();
@@ -856,9 +923,29 @@ export class WebGLPaperTurnRenderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.turningVerts);
     gl.drawElements(gl.TRIANGLES, this.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
 
-    // 5. Draw 3D Wire-O spiral rings in the exact same Z-buffer world while turning (p < 1).
-    // At the final settled frame (p === 1), the stationary DOM SVG binding resumes cleanly with zero double-wire.
+    // 5. Draw soft front-wire cast shadow onto paper, then 3D Wire-O spiral rings in the same Z-buffer world.
     if (vertical && p < 0.9999 && this.spiralProgram && this.spiralVao && this.uSpiral && this.spiralIndexCount > 0) {
+      // Fade cast shadow smoothly as the leaf lifts off the front wire arc.
+      const shadowOpacity = Math.max(0, 1 - Math.min(1, p / 0.25));
+      if (shadowOpacity > 0.005 && this.spiralShadowProgram && this.uSpiralShadow) {
+        gl.useProgram(this.spiralShadowProgram);
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.uniformMatrix4fv(this.uSpiralShadow.proj, false, this.proj);
+        gl.uniform2f(this.uSpiralShadow.shadowOffset, 1.5 * scaleX, 3.0 * scaleY);
+        gl.uniform3f(this.uSpiralShadow.wireShadow, this.wirePalette.shadow[0], this.wirePalette.shadow[1], this.wirePalette.shadow[2]);
+        gl.uniform1i(this.uSpiralShadow.darkPaper, this.darkPaper ? 1 : 0);
+        gl.uniform1f(this.uSpiralShadow.opacity, shadowOpacity);
+        gl.uniform1f(this.uSpiralShadow.bindingY, BINDING_Y * scaleY);
+        gl.uniform1f(this.uSpiralShadow.holeRx, BINDING_HOLE_RX * scaleX);
+        gl.uniform1f(this.uSpiralShadow.holeRy, BINDING_HOLE_RY * scaleY);
+        gl.uniform1fv(this.uSpiralShadow.holeCenters, this.holeCenters);
+        gl.bindVertexArray(this.spiralVao);
+        gl.drawElements(gl.TRIANGLES, this.spiralIndexCount, gl.UNSIGNED_SHORT, 0);
+        gl.depthMask(true);
+      }
+
+      gl.disable(gl.BLEND);
       gl.useProgram(this.spiralProgram);
       gl.uniformMatrix4fv(this.uSpiral.proj, false, this.proj);
       gl.uniform3f(this.uSpiral.wireHi, this.wirePalette.hi[0], this.wirePalette.hi[1], this.wirePalette.hi[2]);
@@ -866,8 +953,11 @@ export class WebGLPaperTurnRenderer {
       gl.uniform3f(this.uSpiral.wireLo, this.wirePalette.lo[0], this.wirePalette.lo[1], this.wirePalette.lo[2]);
       gl.uniform3f(this.uSpiral.wireOutline, this.wirePalette.outline[0], this.wirePalette.outline[1], this.wirePalette.outline[2]);
       gl.uniform3f(this.uSpiral.wireGlint, this.wirePalette.glint[0], this.wirePalette.glint[1], this.wirePalette.glint[2]);
+      gl.uniform3f(this.uSpiral.wireShadow, this.wirePalette.shadow[0], this.wirePalette.shadow[1], this.wirePalette.shadow[2]);
+      gl.uniform2f(this.uSpiral.archBounds, -22 * scaleY, BINDING_Y * scaleY);
       gl.bindVertexArray(this.spiralVao);
       gl.drawElements(gl.TRIANGLES, this.spiralIndexCount, gl.UNSIGNED_SHORT, 0);
+      gl.enable(gl.BLEND);
     }
 
     gl.bindVertexArray(null);
@@ -891,6 +981,7 @@ export class WebGLPaperTurnRenderer {
     if (this.spiralVao) gl.deleteVertexArray(this.spiralVao);
     gl.deleteProgram(this.paperProgram);
     if (this.spiralProgram) gl.deleteProgram(this.spiralProgram);
+    if (this.spiralShadowProgram) gl.deleteProgram(this.spiralShadowProgram);
   }
 }
 

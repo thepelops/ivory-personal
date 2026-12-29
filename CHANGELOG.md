@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Tek Tel (B2) WebGL2 Wire-O Birleştirme ve Gölgelendirme — 30 Aralık 2026
+
+- **Gerçekten tek tel (idle + animasyon):** Sabit durumdaki SVG tel ile sayfa çevirme animasyonundaki WebGL2 3D tel arasındaki görsel fark ve beyaz patlama sorunu giderildi. Yeni `staticSpiralRenderer.ts` modülü boşta duran `.notebook-binding-front` `<canvas>` katmanını **aynı** `buildSpiralMesh`, shader ve `CAMERA_DISTANCE_FACTOR = 4.2` perspektif matrisiyle (`buildSubRectProjectionMatrix`) on-demand (sürekli rAF döngüsü olmadan) çizer; WebGL2 aktifken `.notebook-binding-rear` SVG yalnız delik içi gölge/duvar katmanlarını render eder (`rearWire` kapalı, çift tel sıfır). WebGL2 yoksa otomatik SVG yedeğine düşer.
+- **Fırçalanmış çelik shader & kâğıt üstü gölge:** `pageTurnRenderer.ts` içinde `SPIRAL_FRAG_SRC` enerji-korunumlu `mix` specular, dikey `wire-arch` kavis karartması (`uArchBounds`), delik giriş AO'su ve kalın koyu çelik dış kontur (`smoothstep(0.26, 0.60, ndv)`) ile kalibre edildi; `readWirePalette` 1×1 canvas piksel örnekleme + `parseCssColor` yedeğiyle güçlendirildi. `SPIRAL_SHADOW_*` ile 18 delikten dışlanmış ön-tel düşen gölgesi hem boşta hem çevirme başında eklendi.
+- **Saf projeksiyon testleri & doğrulama:** `sceneBounds`, `buildProjectionMatrix`, `buildSubRectProjectionMatrix`, `CAMERA_DISTANCE_FACTOR` ve `DEFAULT_WIRE_PALETTE` `pageTurnGeometry.ts`'e taşınıp `pageTurnRenderer.ts`'ten re-export edildi. `npm run build` exit 0, `npm run test:unit` (**54/54**), Playwright Chromium E2E (**35/35**), koyu (Mora) / açık (Fildişi) / koyu kâğıt stoklarında idle + `p=0.23/0.47/0.52/0.73` canlı kareler (`console.error: 0`, `pageerror: 0`) doğrulandı.
+
 ## 1.0.0 — Yeni Defter Editöryal Atölye Diyaloğu — 30 Aralık 2026
 
 - **Notlar tarzı kutusuz yeniden tasarım (`CreateNotebookDialog.tsx` & `create-notebook-dialog.css`):** Kutu/kart yığını kaldırılıp `PersonalDialog` (`size="lg"`, `min(820px, calc(100vw - 32px))`) içinde tek `1px` dikey ayraçlı 2 bölmeli yüzeye geçildi. Sağ bölmede küçük üst-bilgi + canlı tarih, çerçevesiz `24px` bold editoryal başlık inputu ve saç kılı ayraçlarla hizalı özellik satırları (`Yapı`, `Kâğıt`, mini kâğıt kartelalı `Ton`, tek satır `Kapak` + canlı ad, `Klasör`) kuruldu.

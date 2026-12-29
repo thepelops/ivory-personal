@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { paperPoint, turnPose } from '../src/components/Notebook/pageTurnGeometry.ts';
+import {
+  CAMERA_DISTANCE_FACTOR,
+  DEFAULT_WIRE_PALETTE,
+  buildProjectionMatrix,
+  buildSubRectProjectionMatrix,
+  paperPoint,
+  sceneBounds,
+  turnPose,
+} from '../src/components/Notebook/pageTurnGeometry.ts';
 
 test('page-turn geometry pins horizontal and vertical hinges across progress', () => {
   const vertical = { axis: 'vertical' as const, direction: 'next' as const, width: 595, height: 842, gutter: 0 };
@@ -17,6 +25,53 @@ test('page-turn geometry pins horizontal and vertical hinges across progress', (
   const hHingeMid = paperPoint(horizontal, 0.5, (-34 / 2) / 595, 0.5);
   assert.ok(Math.abs(hHingeMid.x - (-17)) < 0.001, `horizontal hinge drifted: ${hHingeMid.x}`);
   assert.ok(Math.abs(hHingeMid.z) < 0.001, `horizontal hinge lifted: ${hHingeMid.z}`);
+});
+
+test('buildSubRectProjectionMatrix matches full scene projection to sub-pixel precision', () => {
+  const fullBounds = sceneBounds({ axis: 'vertical', direction: 'next', width: 595, height: 842, gutter: 0 });
+  const stripRect = { x: 0, y: -27, width: 595, height: 53 };
+  const camDist = Math.max(595, 842) * CAMERA_DISTANCE_FACTOR;
+
+  const fullProj = new Float32Array(16);
+  const subProj = new Float32Array(16);
+  buildProjectionMatrix(fullBounds, camDist, fullProj);
+  buildSubRectProjectionMatrix(fullBounds, stripRect, camDist, subProj);
+
+  const projectToScreen = (m: Float32Array, rect: typeof fullBounds, x: number, y: number, z: number) => {
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+    const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+    const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    return {
+      sx: rect.x + (ndcX + 1) * 0.5 * rect.width,
+      sy: rect.y + (1 - ndcY) * 0.5 * rect.height,
+    };
+  };
+
+  const samples: Array<[number, number, number]> = [
+    [34, -22, 0],
+    [297.5, 14, 0],
+    [297.5, -4, 16.5],
+    [297.5, -4, -16.5],
+    [561, 14, 6],
+    [120, 0, 12],
+  ];
+  for (const [x, y, z] of samples) {
+    const a = projectToScreen(fullProj, fullBounds, x, y, z);
+    const b = projectToScreen(subProj, stripRect, x, y, z);
+    assert.ok(Math.abs(a.sx - b.sx) < 1e-4, `X mismatch at (${x},${y},${z}): ${a.sx} vs ${b.sx}`);
+    assert.ok(Math.abs(a.sy - b.sy) < 1e-4, `Y mismatch at (${x},${y},${z}): ${a.sy} vs ${b.sy}`);
+  }
+
+  // Default wire palette must preserve brushed steel contrast and carry a darker shadow tone.
+  const contrast = Math.hypot(
+    DEFAULT_WIRE_PALETTE.hi[0] - DEFAULT_WIRE_PALETTE.lo[0],
+    DEFAULT_WIRE_PALETTE.hi[1] - DEFAULT_WIRE_PALETTE.lo[1],
+    DEFAULT_WIRE_PALETTE.hi[2] - DEFAULT_WIRE_PALETTE.lo[2],
+  );
+  assert.ok(contrast > 0.5, `Expected strong metallic contrast, got ${contrast}`);
+  assert.ok(DEFAULT_WIRE_PALETTE.shadow[0] < DEFAULT_WIRE_PALETTE.outline[0]);
 });
 
 test('notebook architecture constants, z-index layers, and animation policy remain intact', () => {
