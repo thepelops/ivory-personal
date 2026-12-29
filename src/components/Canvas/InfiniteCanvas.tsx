@@ -11,6 +11,7 @@ import { LiveInkRenderer } from './canvasScene';
 import { recognizeStrokesToText } from '../../utils/inkRecognition';
 import { NotebookBinding } from '../Notebook/NotebookBinding';
 import { loadSharedPaperTexture, getSharedPaperTexture, isDarkColor } from '../Notebook/notebookPaperRenderer';
+import { spreadToFlatPoint } from '../Notebook/spreadCurve';
 import { NotebookPageEditor, type ActiveFormatState, type NotebookPageEditorHandle } from '../Notebook/NotebookPageEditor';
 import { DEFAULT_NOTEBOOK_FONT_SIZE } from '../Notebook/notebookTypography';
 import { PAGE_TURN_MAX_WIDTH } from '../Notebook/pageTurnTexture';
@@ -694,9 +695,11 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const v = viewportRef.current; setViewport({ ...v });
     if (save) saveViewport({ x: v.panX, y: v.panY }, v.zoom);
   };
+  const isDoubleNotebookSpread = note.kind === 'notebook' && note.notebookVisiblePageCount === 2;
   const screenToCanvas = (clientX: number, clientY: number) => {
     const rect = containerRectRef.current.width > 0 ? containerRectRef.current : (containerRef.current?.getBoundingClientRect() || { left: 0, top: 0 });
-    return screenPoint({ x: clientX, y: clientY }, rect, viewportRef.current);
+    const pt = screenPoint({ x: clientX, y: clientY }, rect, viewportRef.current);
+    return isDoubleNotebookSpread ? spreadToFlatPoint(pt.x, pt.y) : pt;
   };
   const activeSpreadInfo = useMemo(() => {
     if (!pdfStudyMode || pdfPageLayout !== 'spread' || !activePdf) return null;
@@ -1896,13 +1899,13 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     if (g?.kind === 'draw' && g.draft && !g.ruler && layersSized && layerKeysRef.current.background && contentCacheRef.current?.elements === elementsRef.current) {
       const ctx = liveCanvas.getContext('2d', { desynchronized: true }) || liveCanvas.getContext('2d');
       if (ctx) {
-        const fastContentOptions = { isDarkBg, viewport: v, dpr, width, height, textColor: theme.text, background: undefined, gridColor: note.canvasRuleColor || theme.border, paper: 'blank' as const, pdfPages: [], notebookPages: undefined, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id, layer: 'content' as const };
-        const incremental = liveInkRef.current.draw(ctx, g.draft, fastContentOptions, g.parent);
+        const fastContentOptions = { isDarkBg, notebookSpreadCurve: isDoubleNotebookSpread, viewport: v, dpr, width, height, textColor: theme.text, background: undefined, gridColor: note.canvasRuleColor || theme.border, paper: 'blank' as const, pdfPages: [], notebookPages: undefined, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id, layer: 'content' as const };
+        const incremental = !isDoubleNotebookSpread && liveInkRef.current.draw(ctx, g.draft, fastContentOptions, g.parent);
         if (!incremental) {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
           renderScene(ctx, [g.draft], { ...fastContentOptions, stickyParents: g.parent ? [g.parent] : undefined });
-          if (predictedPointsRef.current.length) {
+          if (!isDoubleNotebookSpread && predictedPointsRef.current.length) {
             drawPredictedStrokeTail(ctx, g.draft, predictedPointsRef.current, fastContentOptions, g.parent);
           }
         }
@@ -1986,7 +1989,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const pdfs = (note.localPdfs || []).map(pdf => pdfPositionPreview?.pdfId === pdf.id ? { ...pdf, x: pdfPositionPreview.x, y: pdfPositionPreview.y } : pdf);
     const isSpreadView = pdfStudyMode && pdfPageLayout === 'spread';
     const pdfPages = visiblePdfPages(pdfs, v, width, height, bookMode && activePdf ? { id: activePdf, page: activePdfPage, spread: isSpreadView } : null);
-    const options = { isDarkBg, viewport: v, dpr, width, height, textColor: theme.text, background: note.kind === 'notebook' ? theme.bg : resolvedCanvasBg, gridColor: resolvedCanvasRule, gridOpacity: canvasGridOpacity, paper: (note.kind === 'notebook' || pdfStudyMode) ? 'blank' as const : note.canvasPaper || 'dots', pdfPages, notebookPages: spreadPages, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id };
+    const options = { isDarkBg, notebookSpreadCurve: isDoubleNotebookSpread, viewport: v, dpr, width, height, textColor: theme.text, background: note.kind === 'notebook' ? theme.bg : resolvedCanvasBg, gridColor: resolvedCanvasRule, gridOpacity: canvasGridOpacity, paper: (note.kind === 'notebook' || pdfStudyMode) ? 'blank' as const : note.canvasPaper || 'dots', pdfPages, notebookPages: spreadPages, notebookRegions, notebookCoverColor: note.notebookCoverColor, notebookTotalPages: note.notebookPageCount || 2, notebookStart: note.notebookPageNumber, images: imagesRef.current, paperTexture, editingId: editingRef.current?.id };
     const vpKey = `${width}|${height}|${dpr}|${v.zoom}|${v.panX}|${v.panY}`;
     const backgroundKey = `${vpKey}|${options.background}|${options.gridColor}|${canvasGridOpacity.toFixed(2)}|${options.paper}|${note.notebookVisiblePageCount || 0}|${note.notebookPaperColor || ''}|${note.notebookRuleColor || ''}|${note.notebookPaper || ''}|${options.notebookStart || 0}|${paperTexture ? 1 : 0}|${options.notebookCoverColor || ''}|${options.notebookTotalPages}`;
     if (layerKeysRef.current.background !== backgroundKey) {
@@ -2001,7 +2004,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       renderScene(pdfCtx, [], { ...options, dpr: pdfDpr, layer: 'pdf', background: undefined, notebookPages: undefined, pdfStates: pdfRuntimeRef.current?.states, pdfTiles: pdfRuntimeRef.current?.tiles }); layerKeysRef.current.pdf = pdfLayerKey;
     }
     const contentOptions = { ...options, layer: 'content' as const, background: undefined, notebookPages: undefined, pdfPages: [] };
-    const contentKey = `${vpKey}|${isDarkBg ? 1 : 0}|${options.textColor}|${options.editingId || ''}|${note.font || ''}|${note.notebookCustomFontId || ''}|${notebookFontVersion || 0}|${pdfStudyMode ? activePdfPage : 0}|${isSpreadView ? 1 : 0}`;
+    const contentKey = `${vpKey}|${isDarkBg ? 1 : 0}|${isDoubleNotebookSpread ? 1 : 0}|${options.textColor}|${options.editingId || ''}|${note.font || ''}|${note.notebookCustomFontId || ''}|${notebookFontVersion || 0}|${pdfStudyMode ? activePdfPage : 0}|${isSpreadView ? 1 : 0}`;
     const cached = contentCacheRef.current;
     if (!cached || cached.elements !== elementsRef.current || cached.key !== contentKey || cached.texture !== paperTexture || cached.imageVersion !== imageVersionRef.current) {
       const currentEls = elementsRef.current;
@@ -2044,13 +2047,13 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       }
     }
     if (g?.draft) {
-      const incremental = g.kind === 'draw' && !g.ruler && liveInkRef.current.draw(ctx, g.draft, contentOptions, g.parent);
+      const incremental = g.kind === 'draw' && !g.ruler && !isDoubleNotebookSpread && liveInkRef.current.draw(ctx, g.draft, contentOptions, g.parent);
       if (!incremental) {
         liveInkRef.current.reset(liveCanvas);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
         renderScene(ctx, [g.draft], { ...contentOptions, stickyParents: g.parent ? [g.parent] : undefined });
-        if (g.kind === 'draw' && !g.ruler && predictedPointsRef.current.length) {
+        if (g.kind === 'draw' && !g.ruler && !isDoubleNotebookSpread && predictedPointsRef.current.length) {
           drawPredictedStrokeTail(ctx, g.draft, predictedPointsRef.current, contentOptions, g.parent);
         }
       }

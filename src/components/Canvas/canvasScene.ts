@@ -6,6 +6,7 @@ import {
   isDarkColor,
 } from '../Notebook/notebookPaperRenderer';
 import { renderNotebookPageText } from '../Notebook/notebookPageTextCanvas';
+import { flatToSpreadPoint, spreadScaleY, spreadSlopeAt } from '../Notebook/spreadCurve';
 
 export type Point = { x: number; y: number };
 export type StrokePoint = NonNullable<CanvasElement['points']>[number];
@@ -1984,7 +1985,7 @@ export class LiveInkRenderer {
 }
 
 export type PdfTileRenderInfo = { bitmap: ImageBitmap; crop: { rx: number; ry: number; rw: number; rh: number }; fullWidth: number; fullHeight: number };
-export type SceneOptions = { isDarkBg?: boolean; notebookPageSide?: 'single' | 'left' | 'right'; notebookRenderZoom?: number; notebookCoverColor?: string; notebookStart?: number; notebookTotalPages?: number; notebookSurfaceOnly?: boolean; notebookRegions?: { pageNumber: number; x: number; y: number; width: number; height: number }[]; notebookPageTexts?: ReadonlyMap<number, { content?: string; richContent?: string }>; notebookTypography?: { fontFamily: string; fontSize: number; fontScale?: number; textColor?: string | null }; viewport: Viewport; dpr: number; width: number; height: number; textColor: string; images: Map<string, CanvasImageSource>; pdfTiles?: ReadonlyMap<string, PdfTileRenderInfo>; paperTexture?: CanvasImageSource | null; editingId?: string | null; background?: string; gridColor?: string; gridOpacity?: number; paper?: 'dots' | 'blank' | 'ruled' | 'grid'; pdfPages?: CanvasElement[]; notebookPages?: { x: number; y: number; width: number; height: number; paperColor: string; ruleColor: string; paper: 'dots' | 'blank' | 'ruled' | 'grid' }[]; pdfStates?: Map<string, 'opening' | 'rendering' | 'ready' | 'missing' | 'error'>; pdfErrors?: Map<string, string>; layer?: 'all' | 'background' | 'pdf' | 'content'; stickyParents?: CanvasElement[] };
+export type SceneOptions = { isDarkBg?: boolean; notebookSpreadCurve?: boolean; notebookPageSide?: 'single' | 'left' | 'right'; notebookRenderZoom?: number; notebookCoverColor?: string; notebookStart?: number; notebookTotalPages?: number; notebookSurfaceOnly?: boolean; notebookRegions?: { pageNumber: number; x: number; y: number; width: number; height: number }[]; notebookPageTexts?: ReadonlyMap<number, { content?: string; richContent?: string }>; notebookTypography?: { fontFamily: string; fontSize: number; fontScale?: number; textColor?: string | null }; viewport: Viewport; dpr: number; width: number; height: number; textColor: string; images: Map<string, CanvasImageSource>; pdfTiles?: ReadonlyMap<string, PdfTileRenderInfo>; paperTexture?: CanvasImageSource | null; editingId?: string | null; background?: string; gridColor?: string; gridOpacity?: number; paper?: 'dots' | 'blank' | 'ruled' | 'grid'; pdfPages?: CanvasElement[]; notebookPages?: { x: number; y: number; width: number; height: number; paperColor: string; ruleColor: string; paper: 'dots' | 'blank' | 'ruled' | 'grid' }[]; pdfStates?: Map<string, 'opening' | 'rendering' | 'ready' | 'missing' | 'error'>; pdfErrors?: Map<string, string>; layer?: 'all' | 'background' | 'pdf' | 'content'; stickyParents?: CanvasElement[] };
 
 export function stickyTextColor(color: string): string {
   const hex = /^#[\da-f]{6}$/i.test(color) ? color.slice(1) : 'FEF08A';
@@ -2219,6 +2220,9 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
       const pageMeta = options.notebookPages?.[index];
       const textData = options.notebookPageTexts?.get(region.pageNumber);
       if (!pageMeta || !textData || (!textData.richContent && !textData.content)) return;
+      const side: 'single' | 'left' | 'right' =
+        options.notebookPageSide ||
+        (options.notebookRegions!.length === 2 ? (index === 0 ? 'left' : 'right') : 'single');
       renderNotebookPageText(
         ctx,
         region,
@@ -2232,6 +2236,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
         },
         textData.richContent,
         textData.content,
+        side,
       );
     });
   }
@@ -2242,22 +2247,58 @@ export function renderScene(ctx: CanvasRenderingContext2D, elements: CanvasEleme
     if (el.id === options.editingId) continue;
     const notebookRegion = el.notebookClip ? options.notebookRegions?.find(r => r.pageNumber === el.notebookPageNumber) : undefined;
     ctx.save();
-    if (notebookRegion) { ctx.beginPath(); ctx.rect(notebookRegion.x, notebookRegion.y, notebookRegion.width, notebookRegion.height); ctx.clip(); }
+    if (notebookRegion) {
+      ctx.beginPath();
+      if (options.notebookSpreadCurve) {
+        const steps = 16;
+        const p0 = flatToSpreadPoint(notebookRegion.x, notebookRegion.y);
+        ctx.moveTo(p0.x, p0.y);
+        for (let s = 1; s <= steps; s++) {
+          const p = flatToSpreadPoint(notebookRegion.x + (notebookRegion.width * s) / steps, notebookRegion.y);
+          ctx.lineTo(p.x, p.y);
+        }
+        for (let s = steps; s >= 0; s--) {
+          const p = flatToSpreadPoint(notebookRegion.x + (notebookRegion.width * s) / steps, notebookRegion.y + notebookRegion.height);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+      } else {
+        ctx.rect(notebookRegion.x, notebookRegion.y, notebookRegion.width, notebookRegion.height);
+      }
+      ctx.clip();
+    }
     const parentSticky = el.parentId ? stickyParents.get(el.parentId) : undefined;
     if (parentSticky) { const parentLayout = textLayout(parentSticky); roundedRectPath(ctx, parentSticky.x, parentSticky.y, parentLayout.width, parentLayout.height, 9); ctx.clip(); }
     const local = localBounds(el), cx = (local.left + local.right) / 2, cy = (local.top + local.bottom) / 2;
+    if (options.notebookSpreadCurve && el.type !== 'drawing') {
+      const projectedCenter = flatToSpreadPoint(cx, cy);
+      const sy = spreadScaleY(cx);
+      const slope = spreadSlopeAt(cx, cy);
+      ctx.translate(projectedCenter.x, projectedCenter.y);
+      ctx.transform(1, slope, 0, sy, 0, 0);
+      ctx.translate(-cx, -cy);
+    }
     ctx.translate(cx, cy); ctx.rotate((el.rotation || 0) * Math.PI / 180); ctx.translate(-cx, -cy);
     ctx.strokeStyle = el.color || options.textColor; ctx.fillStyle = el.color || options.textColor;
     ctx.lineWidth = el.strokeWidth || 2.5;
     if (el.type === 'drawing') {
+      const drawEl = options.notebookSpreadCurve && el.points?.length
+        ? {
+            ...el,
+            points: el.points.map(pt => {
+              const p = flatToSpreadPoint(pt.x, pt.y);
+              return { ...pt, x: p.x, y: p.y };
+            }),
+          }
+        : el;
       if (el.isHighlighter) {
         const darkPaper = options.isDarkBg ?? isDarkColor(options.notebookPages?.[0]?.paperColor || options.background, false);
         ctx.globalCompositeOperation = darkPaper ? 'source-over' : 'multiply';
         ctx.globalAlpha = darkPaper ? 0.36 : 0.32;
-        drawStroke(ctx, el);
+        drawStroke(ctx, drawEl);
       } else {
         ctx.globalAlpha = 1;
-        drawStroke(ctx, el);
+        drawStroke(ctx, drawEl);
       }
     } else if (el.type === 'shape') {
       if (el.shapeType === 'rectangle') ctx.strokeRect(el.x, el.y, local.right - local.left, local.bottom - local.top);

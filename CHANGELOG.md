@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Çift Sayfa Sessiz Editöryal 3D Bombeli Oluk — 29 Aralık 2026
+
+- **Ortak 3D bombe eğrisi (`spreadCurve.ts`):** Çift sayfa ciltli defterde ortadaki cilt kırılımına (`SPINE_X = 605`) doğru $C^2$ yumuşak kıvrımlı `flatToSpreadPoint` / `spreadToFlatPoint` dönüşümleri eklendi (saf, import-free modül).
+- **Kâğıt, kapak, çizgiler ve yumuşak ışık/gölge:** `notebookPaperRenderer.ts` üst/alt kâğıt kenarlarını, `ruled`/`grid`/`dots` çizgilerini ve alt yaprak yığınını 3D kavisle büktü; şiraze ve organik oluk köprüsü eklendi. `NotebookReader.tsx` ve `notebook.css` içinde sert dikiş çizgisi ve düz alt DOM `box-shadow` kaldırılıp hem yazıların hem çizimlerin üstünden geçen `.notebook-spread-lighting` (multiply gölge + ayrı `::after` bombe tepesi ışığı) eklendi.
+- **Çizim ve yazı 3D uyumu:** `canvasScene.ts` ve `InfiniteCanvas.tsx` çift sayfa çizim noktalarını (kalem, kurşunkalem, fosforlu) ve şekil/metin/görsel dönüşümlerini bombeye birebir oturttu; `screenToCanvas` ters dönüşümle kalem ucunu tam yüzeye kilitledi. `notebookTypography.ts`, `NotebookPageEditor.tsx` ve `notebookPageTextCanvas.ts` iç olukta Sessiz Editöryal Pay (Safe Zone) bıraktı ve metin katmanına CSS 3D `perspective(1700px) rotateY(±2.8deg)` uyguladı.
+- **Doğrulama:** `npm run build`, `test:unit` (**53/53**), `personal-notebook-typing.spec.ts` (**7/7**) ve `personal-ui.spec.ts` (**15/15**) geçti; canlı açık kâğıt ekran görüntüsünde (`console.error: 0`, `pageerror: 0`) eğrisel kâğıt, metin, kalem çizgisi ve oluk gölgesi doğrulandı.
+
 ## 1.0.0 — Faz 4 (Defter Sayfa Tasarımı & WebGL2 3D Z-Buffer Sayfa Çevirme Motoru) — 29 Aralık 2026
 
 - **Duran defter sayfası tasarımı ve GPU katman ölçeklemesi:** `NotebookBinding.tsx` içindeki tüm sabit hex/rgb/rgba renkler kaldırılıp CSS tokenlarına (`--nb-wire-*`, `--nb-hole-*`) bağlandı; spiral delik çevresine temas gölgesi ve zımba kenar kalınlığı eklendi. `NotebookReader.tsx` ve `notebook.css` ile Tek Sayfa yaprak yığını/bombeli spiral derinliği, Çift Sayfa dış yığın ve orta oluk/dikiş gölgesi ile GPU `transform: scale(zoom)` ölçeklemesi eklendi.

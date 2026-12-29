@@ -380,9 +380,14 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
     const inkColor = resolveNotebookInkColor(paperColor, notebook.notebookTextColor);
     const dark = isDarkPaper(paperColor);
 
+    const isDoubleSpread = regions.length === 2;
     const metrics = useMemo(
-      () => computeNotebookPageMetrics(paper, fontSize, resolvedFont.family, resolvedFont.scale),
-      [paper, fontSize, resolvedFont.family, resolvedFont.scale, fontVersion],
+      () => computeNotebookPageMetrics(paper, fontSize, resolvedFont.family, resolvedFont.scale, isDoubleSpread ? 'left' : 'single'),
+      [paper, fontSize, resolvedFont.family, resolvedFont.scale, fontVersion, isDoubleSpread],
+    );
+    const rightMetrics = useMemo(
+      () => (isDoubleSpread ? computeNotebookPageMetrics(paper, fontSize, resolvedFont.family, resolvedFont.scale, 'right') : metrics),
+      [isDoubleSpread, paper, fontSize, resolvedFont.family, resolvedFont.scale, fontVersion, metrics],
     );
 
     const metricsRef = useRef(metrics);
@@ -1215,9 +1220,12 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
       <div
         ref={layerRef}
         className="notebook-page-text-layer"
+        data-spread={isDoubleSpread ? 'double' : 'single'}
         style={{ pointerEvents: 'none' }}
       >
-        {regions.map(region => {
+        {regions.map((region, index) => {
+          const side: 'single' | 'left' | 'right' = isDoubleSpread ? (index === 0 ? 'left' : 'right') : 'single';
+          const regionMetrics = side === 'right' ? rightMetrics : metrics;
           const isPageEmpty = isNotebookTextEmpty(
             lastSyncedHtmlRef.current.get(region.pageNumber) ?? readPersistedHtml(pages.get(region.pageNumber)),
           );
@@ -1241,6 +1249,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
                 }}
                 data-notebook-page-editor={region.pageNumber}
                 data-paper={paper}
+                data-side={side}
                 data-empty={isPageEmpty ? 'true' : 'false'}
                 data-placeholder={region.pageNumber === 1 && interactive ? 'Yazmaya başla…' : ''}
                 role="textbox"
@@ -1252,10 +1261,10 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
                 className="notebook-page-editor"
                 style={
                   {
-                    left: region.x + metrics.left,
-                    top: region.y + metrics.top,
-                    width: metrics.width,
-                    height: metrics.height,
+                    left: region.x + regionMetrics.left,
+                    top: region.y + regionMetrics.top,
+                    width: regionMetrics.width,
+                    height: regionMetrics.height,
                     pointerEvents: interactive ? 'auto' : 'none',
                     '--nb-font-family': resolvedFont.family,
                     '--nb-font-size': `${metrics.effectiveFontSize}px`,

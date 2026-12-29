@@ -588,84 +588,104 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
   flex: none;
 }
 .notebook-static-sheet.is-left {
-  box-shadow:
-    inset -1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 16%, transparent),
-    -2px 0 0 0 var(--nb-paper-stack),
-    -3px 0 0 0 var(--nb-paper-stack-edge),
-    -5px 1px 0 0 var(--nb-paper-stack),
-    -6px 1px 0 0 var(--nb-paper-stack-edge),
-    -8px 2px 0 0 var(--nb-paper-stack),
-    -9px 2px 0 0 var(--nb-paper-stack-edge),
-    0 2px 0 0 var(--nb-paper-stack),
-    0 3px 0 0 var(--nb-paper-stack-edge),
-    0 5px 0 0 var(--nb-paper-stack),
-    0 6px 0 0 var(--nb-paper-stack-edge);
+  /* Bottom/side paper stack is rendered curved on canvas; keep DOM sheet shadow subtle and side-only. */
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 10%, transparent);
 }
 .notebook-static-sheet.is-right {
-  box-shadow:
-    inset 1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 16%, transparent),
-    2px 0 0 0 var(--nb-paper-stack),
-    3px 0 0 0 var(--nb-paper-stack-edge),
-    5px 1px 0 0 var(--nb-paper-stack),
-    6px 1px 0 0 var(--nb-paper-stack-edge),
-    8px 2px 0 0 var(--nb-paper-stack),
-    9px 2px 0 0 var(--nb-paper-stack-edge),
-    0 2px 0 0 var(--nb-paper-stack),
-    0 3px 0 0 var(--nb-paper-stack-edge),
-    0 5px 0 0 var(--nb-paper-stack),
-    0 6px 0 0 var(--nb-paper-stack-edge);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--nb-hole-deep) 10%, transparent);
 }
-.notebook-static-spine {
+.notebook-spread-lighting-outer {
   position: absolute;
+  left: 0;
   top: 0;
-  bottom: 0;
-  left: calc(var(--nb-page-w, 595px) - 34px);
-  width: calc(var(--nb-page-gutter, 0px) + 68px);
+  z-index: 18;
   pointer-events: none;
+  overflow: hidden;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.notebook-spread-lighting {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  /* Soft organic 3D gutter dip + twin subtle crests sitting ABOVE both ink and text. */
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--nb-hole-deep) 8%, transparent) 24%,
-    color-mix(in srgb, var(--nb-hole-deep) 24%, transparent) 44%,
-    color-mix(in srgb, var(--nb-hole-deep) 44%, transparent) 49.5%,
-    color-mix(in srgb, var(--nb-hole-lip) 24%, transparent) 50%,
-    color-mix(in srgb, var(--nb-hole-deep) 44%, transparent) 50.5%,
-    color-mix(in srgb, var(--nb-hole-deep) 24%, transparent) 56%,
-    color-mix(in srgb, var(--nb-hole-deep) 8%, transparent) 76%,
+    transparent 35%,
+    rgba(72, 58, 42, 0.0) 40%,
+    rgba(72, 58, 42, 0.022) 44%,
+    rgba(66, 52, 38, 0.064) 47.2%,
+    rgba(56, 44, 32, 0.135) 49.3%,
+    rgba(48, 38, 28, 0.165) 50%,
+    rgba(56, 44, 32, 0.135) 50.7%,
+    rgba(66, 52, 38, 0.064) 52.8%,
+    rgba(72, 58, 42, 0.022) 56%,
+    rgba(72, 58, 42, 0.0) 60%,
+    transparent 65%,
     transparent 100%
   );
-  opacity: 0.72;
+  mix-blend-mode: multiply;
+  clip-path: polygon(
+    0% 0%, 35% 0%, 38% 0.18%, 41% 0.55%, 44% 0.92%, 47% 1.24%, 49% 1.38%, 50% 1.40%,
+    51% 1.38%, 53% 1.24%, 56% 0.92%, 59% 0.55%, 62% 0.18%, 65% 0%, 100% 0%,
+    100% 100%, 65% 100%, 62% 99.82%, 59% 99.45%, 56% 99.08%, 53% 98.76%, 51% 98.62%, 50% 98.60%,
+    49% 98.62%, 47% 98.76%, 44% 99.08%, 41% 99.45%, 38% 99.82%, 35% 100%, 0% 100%
+  );
 }
-.notebook-static-spine::after {
+.notebook-spread-lighting::after {
   content: '';
   position: absolute;
-  top: 28px;
-  bottom: 28px;
-  left: 50%;
-  width: 1px;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--nb-hole-deep) 48%, transparent) 0 10px,
-    transparent 10px 32px
-  );
-  opacity: 0.55;
-}
-.notebook-page-stage-outer[data-paper-tone="dark"] .notebook-static-spine {
+  inset: 0;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--nb-wire-shadow) 16%, transparent) 24%,
-    color-mix(in srgb, var(--nb-wire-shadow) 42%, transparent) 44%,
-    color-mix(in srgb, var(--nb-wire-shadow) 72%, transparent) 49.5%,
-    color-mix(in srgb, var(--text-primary) 14%, transparent) 50%,
-    color-mix(in srgb, var(--nb-wire-shadow) 72%, transparent) 50.5%,
-    color-mix(in srgb, var(--nb-wire-shadow) 42%, transparent) 56%,
-    color-mix(in srgb, var(--nb-wire-shadow) 16%, transparent) 76%,
+    transparent 35%,
+    rgba(255, 253, 248, 0.16) 41.5%,
+    rgba(255, 253, 248, 0.0) 45.5%,
+    transparent 54.5%,
+    rgba(255, 253, 248, 0.16) 58.5%,
+    transparent 65%,
     transparent 100%
   );
-  opacity: 0.85;
+  mix-blend-mode: normal;
+  pointer-events: none;
 }
+.notebook-spread-lighting-outer[data-paper-tone="dark"] .notebook-spread-lighting::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.045) 41.5%,
+    transparent 45.5%,
+    transparent 54.5%,
+    rgba(255, 255, 255, 0.045) 58.5%,
+    transparent 65%,
+    transparent 100%
+  );
+}
+.notebook-spread-lighting-outer[data-paper-tone="dark"] .notebook-spread-lighting {
+  mix-blend-mode: normal;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 35%,
+    rgba(255, 255, 255, 0.04) 41%,
+    rgba(0, 0, 0, 0.04) 44.5%,
+    rgba(0, 0, 0, 0.14) 47.4%,
+    rgba(0, 0, 0, 0.28) 49.4%,
+    rgba(0, 0, 0, 0.34) 50%,
+    rgba(0, 0, 0, 0.28) 50.6%,
+    rgba(0, 0, 0, 0.14) 52.6%,
+    rgba(0, 0, 0, 0.04) 55.5%,
+    rgba(255, 255, 255, 0.04) 59%,
+    transparent 65%,
+    transparent 100%
+  );
+}
+.notebook-static-spine { display: none; }
 /* The temporary canvas contains the complete projected paper and its lighting. */
 .notebook-turn-scene { position:absolute; z-index:25; pointer-events:none; }
 .notebook-turn-paper { position:absolute; display:block; max-width:none; }
@@ -720,6 +740,9 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
 
 /* Full-page keyboard writing layer & font popover */
 .notebook-page-text-layer { position:absolute; z-index:15; left:0; top:0; width:0; height:0; transform-origin:0 0; visibility:hidden; pointer-events:none; contain:layout style; }
+.notebook-page-text-layer[data-spread="double"] { perspective: 1700px; transform-style: preserve-3d; }
+.notebook-page-editor[data-side="left"] { transform-origin: 100% 50%; transform: rotateY(2.8deg); }
+.notebook-page-editor[data-side="right"] { transform-origin: 0% 50%; transform: rotateY(-2.8deg); }
 .notebook-page-sheet-hit { position:absolute; cursor:text; }
 .notebook-page-editor {
   position:absolute;

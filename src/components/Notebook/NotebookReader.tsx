@@ -690,11 +690,31 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
               ) : (
                 <div className="notebook-static-spread">
                   <div className="notebook-static-sheet is-left" />
-                  <div className="notebook-static-spine" />
                   <div className="notebook-static-sheet is-right" />
                 </div>
               )}
             </div>
+          </div>
+        )}
+        {viewport.zoom > 0 && !singlePage && (
+          <div
+            className="notebook-spread-lighting-outer"
+            data-paper-tone={darkPaper ? 'dark' : 'light'}
+            aria-hidden="true"
+            style={{
+              width: spreadNaturalWidth * viewport.zoom,
+              height: PAGE_HEIGHT * viewport.zoom,
+              transform: `translate3d(${viewport.panX}px, ${viewport.panY}px, 0)`,
+            }}
+          >
+            <div
+              className="notebook-spread-lighting"
+              style={{
+                width: spreadNaturalWidth,
+                height: PAGE_HEIGHT,
+                transform: `scale(${viewport.zoom})`,
+              }}
+            />
           </div>
         )}
         <InfiniteCanvas

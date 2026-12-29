@@ -122,6 +122,7 @@ export function renderNotebookPageText(
   appearance: NotebookCanvasTextAppearance,
   richContent?: string,
   fallbackPlainText?: string,
+  side: 'single' | 'left' | 'right' = 'single',
 ): void {
   const blocks = parseNotebookBlocks(
     richContent,
@@ -134,6 +135,7 @@ export function renderNotebookPageText(
     appearance.fontSize,
     appearance.fontFamily,
     appearance.fontScale,
+    side,
   );
   const inkColor = resolveNotebookInkColor(appearance.paperColor, appearance.textColor);
 

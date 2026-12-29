@@ -114,6 +114,7 @@ export function computeNotebookPageMetrics(
   baseFontSize: number = DEFAULT_NOTEBOOK_FONT_SIZE,
   fontFamily: string = "'Plus Jakarta Sans', system-ui, sans-serif",
   fontScale: number = 1,
+  side: 'single' | 'left' | 'right' = 'single',
 ): NotebookPageMetrics {
   const safeBase = Number.isFinite(baseFontSize) ? Math.min(36, Math.max(10, baseFontSize)) : DEFAULT_NOTEBOOK_FONT_SIZE;
   const safeScale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
@@ -124,11 +125,17 @@ export function computeNotebookPageMetrics(
     const maxRows = Math.max(1, Math.floor(754 / lineHeight));
     const { ascent, descent } = measureFontVerticalMetrics(fontFamily, effectiveFontSize);
     const baselineInBox = (lineHeight + ascent - descent) / 2;
+    const blankLayout =
+      side === 'left'
+        ? { left: 40, width: 498 }
+        : side === 'right'
+          ? { left: 56, width: 498 }
+          : { left: 44, width: 507 };
     return {
       paper,
-      left: 44,
+      left: blankLayout.left,
       top: 44,
-      width: 507,
+      width: blankLayout.width,
       height: maxRows * lineHeight,
       baseFontSize: safeBase,
       effectiveFontSize,
@@ -149,12 +156,20 @@ export function computeNotebookPageMetrics(
   const maxRows = PAPER_ROWS / rowSpan;
   const effectiveFontSize = Math.min(lineHeight - 4, Math.max(10, Math.round(safeBase * safeScale * 10) / 10));
 
-  const layout =
+  const baseLayout =
     paper === 'grid'
       ? { left: 36, width: 532, clearance: 3, indent: 28 }
       : paper === 'dots'
         ? { left: 40, width: 524, clearance: 3.5, indent: 28 }
         : { left: 36, width: 535, clearance: 2.5, indent: 28 };
+
+  // Quiet editorial inner gutter safe zone on double-page hardcover spreads.
+  const layout =
+    side === 'left'
+      ? { ...baseLayout, left: 36, width: 505 }
+      : side === 'right'
+        ? { ...baseLayout, left: 54, width: 505 }
+        : baseLayout;
 
   const { ascent, descent } = measureFontVerticalMetrics(fontFamily, effectiveFontSize);
   const baselineInBox = (lineHeight + ascent - descent) / 2;
