@@ -169,7 +169,7 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await page.locator('.personal-topbar .personal-mobile-more-btn').click();
         const moreMenu = page.getByRole('menu', { name: 'Diğer araçlar' });
         await expect(moreMenu).toBeVisible();
-        await expect(moreMenu.getByRole('menuitem', { name: 'Şimdi kaydet' })).toBeVisible();
+        await expect(moreMenu.getByRole('menuitem', { name: 'Kaydet', exact: true })).toBeVisible();
         await expect(moreMenu.getByRole('menuitem', { name: 'Yerel Wi-Fi eşitleme' })).toBeVisible();
         await expect(moreMenu.getByRole('menuitem', { name: 'Ayarlar' })).toBeVisible();
         await page.keyboard.press('Escape');
@@ -182,6 +182,7 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await openDrawer(page);
         await page.locator('.personal-nav').getByRole('button', { name: 'Tuvaller', exact: true }).click();
         await page.locator('.personal-list header button').click();
+        await page.getByRole('dialog', { name: 'Yeni tuval' }).getByRole('button', { name: 'Tuval oluştur', exact: true }).click();
         await expect(page.locator('.personal-topbar-title-input')).toBeVisible();
         await expect(page.locator('.personal-topbar .personal-mobile-nav')).toBeHidden();
         await page.waitForTimeout(250);
@@ -233,8 +234,8 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         // 9. Kanban (verifies no duplicated heading text)
         await openDrawer(page);
         await page.locator('.personal-nav').getByRole('button', { name: 'Görevler', exact: true }).click();
-        await expect(page.getByRole('heading', { name: /Görevler & Kanban Panosu/i })).toBeVisible();
-        const kanbanHeadCount = await page.getByText('Görevler & Kanban Panosu', { exact: true }).count();
+        await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible();
+        const kanbanHeadCount = await page.getByRole('heading', { name: 'Görevler', exact: true }).count();
         expect(kanbanHeadCount, 'Kanban heading should not repeat twice').toBe(1);
         await page.waitForTimeout(220);
         await assertNoHorizontalOverflow(page, 'kanban');
@@ -246,6 +247,8 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
           await page.locator('.personal-nav').getByRole('button', { name: 'Ayarlar', exact: true }).click();
           const sDlg = page.getByRole('dialog', { name: 'Ayarlar' });
           await expect(sDlg).toBeVisible();
+          const appearanceBtn = sDlg.getByRole('button', { name: /Görünüm ve Genel/ });
+          if (await appearanceBtn.isVisible()) await appearanceBtn.click();
           await sDlg.getByRole('button', { name: 'Açık', exact: true }).click();
           await page.waitForTimeout(200);
           const mode = await page.evaluate(() => document.documentElement.dataset.colorMode);

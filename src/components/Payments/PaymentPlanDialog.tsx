@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
+import { FormField, FormSection, SegmentedControl } from '../../personal/ui/Primitives';
 import type {
   CurrencyCode,
   PaymentCadence,
@@ -120,7 +121,6 @@ export function PaymentPlanDialog({
   const [nextDueDate, setNextDueDate] = useState(plan?.nextDueDate ?? todayIso);
   const [cadence, setCadence] = useState<PaymentCadence>(plan?.cadence ?? 'monthly');
 
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [category, setCategory] = useState(plan?.category ?? '');
   const [paymentLabel, setPaymentLabel] = useState(plan?.paymentLabel ?? '');
   const [reminderDaysBefore, setReminderDaysBefore] = useState<number>(
@@ -390,10 +390,7 @@ export function PaymentPlanDialog({
         )}
 
         {/* 1. Core Field: Ad / Site */}
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="plan-name-input">
-            Ad / Site
-          </label>
+        <FormField label="Ad / Site" htmlFor="plan-name-input" required>
           <div className="payment-input-wrap">
             <PaymentLogo
               name={name || 'Ö'}
@@ -441,13 +438,10 @@ export function PaymentPlanDialog({
               {!logoBusy && logoFeedback && <span>{logoFeedback}</span>}
             </div>
           )}
-        </div>
+        </FormField>
 
         {/* 2. Core Field: Tutar + Para Birimi */}
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="plan-amount-input">
-            Tutar
-          </label>
+        <FormField label="Tutar" htmlFor="plan-amount-input" required>
           <div className="payment-form-row">
             <input
               id="plan-amount-input"
@@ -458,28 +452,22 @@ export function PaymentPlanDialog({
               onChange={(e) => setAmountText(e.target.value)}
               placeholder="0,00"
             />
-            <div className="payment-segmented" role="group" aria-label="Para birimi">
-              {CURRENCIES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className={currency === code ? 'is-active' : undefined}
-                  aria-pressed={currency === code}
-                  onClick={() => setCurrency(code)}
-                >
-                  {CURRENCY_SYMBOLS[code]}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<CurrencyCode>
+              value={currency}
+              onChange={setCurrency}
+              ariaLabel="Para birimi"
+              size="md"
+              options={CURRENCIES.map((code) => ({
+                value: code,
+                label: CURRENCY_SYMBOLS[code],
+              }))}
+            />
           </div>
-        </div>
+        </FormField>
 
         {/* 3. Core Field: Tarih + Sıklık */}
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="plan-due-date">
-            Tarih ve sıklık
-          </label>
-          <div className="payment-form-grid-2">
+        <div className="payment-form-grid-2">
+          <FormField label="Tarih" htmlFor="plan-due-date" required>
             <input
               id="plan-due-date"
               type="date"
@@ -487,58 +475,39 @@ export function PaymentPlanDialog({
               value={nextDueDate}
               onChange={(e) => setNextDueDate(e.target.value)}
             />
-            <div className="payment-segmented is-wrap" role="group" aria-label="Ödeme sıklığı">
-              {CADENCES.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={cadence === item.value ? 'is-active' : undefined}
-                  aria-pressed={cadence === item.value}
-                  onClick={() => setCadence(item.value)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          </FormField>
+          <FormField label="Sıklık">
+            <SegmentedControl<PaymentCadence>
+              value={cadence}
+              onChange={setCadence}
+              ariaLabel="Ödeme sıklığı"
+              size="sm"
+              options={CADENCES}
+            />
+          </FormField>
         </div>
 
         {isEditing && (
-          <div className="payment-field">
-            <span className="payment-field-label">Durum</span>
-            <div className="payment-segmented is-wrap" role="group" aria-label="Plan durumu">
-              {STATUS_OPTIONS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={status === item.value ? 'is-active' : undefined}
-                  aria-pressed={status === item.value}
-                  onClick={() => setStatus(item.value)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <FormField label="Durum">
+            <SegmentedControl<PaymentPlanStatus>
+              value={status}
+              onChange={setStatus}
+              ariaLabel="Plan durumu"
+              size="sm"
+              options={STATUS_OPTIONS}
+            />
+          </FormField>
         )}
 
         {/* Collapsible Details Section */}
-        <button
-          type="button"
-          className="payment-details-toggle"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen((prev) => !prev)}
+        <FormSection
+          title="Detaylar"
+          description="Kategori, hatırlatma, taksit, otomatik yenileme, logo ve not"
+          collapsible
+          defaultOpen={false}
         >
-          <span>Detaylar</span>
-          {detailsOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
-        </button>
-
-        {detailsOpen && (
-          <div className="payment-details-panel">
-            <div className="payment-field">
-              <label className="payment-field-label" htmlFor="plan-category-input">
-                Kategori
-              </label>
+          <div className="payment-details-inner">
+            <FormField label="Kategori" htmlFor="plan-category-input">
               <div className="payment-chips" role="group" aria-label="Hızlı kategori seçimi">
                 {CATEGORIES.map((cat) => (
                   <button
@@ -561,13 +530,10 @@ export function PaymentPlanDialog({
                 maxLength={60}
                 placeholder="Özel kategori..."
               />
-            </div>
+            </FormField>
 
             <div className="payment-form-grid-2">
-              <div className="payment-field">
-                <label className="payment-field-label" htmlFor="plan-payment-label">
-                  Ödeme aracı / kart etiketi
-                </label>
+              <FormField label="Ödeme aracı / kart etiketi" htmlFor="plan-payment-label">
                 <input
                   id="plan-payment-label"
                   type="text"
@@ -577,31 +543,24 @@ export function PaymentPlanDialog({
                   maxLength={60}
                   placeholder="ör. Garanti Sanal Kart"
                 />
-              </div>
+              </FormField>
 
-              <div className="payment-field">
-                <span className="payment-field-label">Hatırlatma (gün önceden)</span>
-                <div className="payment-segmented is-wrap" role="group" aria-label="Hatırlatma süresi">
-                  {REMINDER_OPTIONS.map((days) => (
-                    <button
-                      key={days}
-                      type="button"
-                      className={reminderDaysBefore === days ? 'is-active' : undefined}
-                      aria-pressed={reminderDaysBefore === days}
-                      onClick={() => setReminderDaysBefore(days)}
-                    >
-                      {days}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <FormField label="Hatırlatma (gün önceden)">
+                <SegmentedControl<string>
+                  value={String(reminderDaysBefore)}
+                  onChange={(val) => setReminderDaysBefore(Number(val))}
+                  ariaLabel="Hatırlatma süresi"
+                  size="sm"
+                  options={REMINDER_OPTIONS.map((days) => ({
+                    value: String(days),
+                    label: String(days),
+                  }))}
+                />
+              </FormField>
             </div>
 
             <div className="payment-form-grid-2">
-              <div className="payment-field">
-                <label className="payment-field-label" htmlFor="plan-inst-paid">
-                  Ödenen taksit (isteğe bağlı)
-                </label>
+              <FormField label="Ödenen taksit (isteğe bağlı)" htmlFor="plan-inst-paid">
                 <input
                   id="plan-inst-paid"
                   type="number"
@@ -612,11 +571,8 @@ export function PaymentPlanDialog({
                   onChange={(e) => setInstallmentPaidText(e.target.value)}
                   placeholder="0"
                 />
-              </div>
-              <div className="payment-field">
-                <label className="payment-field-label" htmlFor="plan-inst-total">
-                  Toplam taksit (isteğe bağlı)
-                </label>
+              </FormField>
+              <FormField label="Toplam taksit (isteğe bağlı)" htmlFor="plan-inst-total">
                 <input
                   id="plan-inst-total"
                   type="number"
@@ -627,7 +583,7 @@ export function PaymentPlanDialog({
                   onChange={(e) => setInstallmentTotalText(e.target.value)}
                   placeholder="ör. 6"
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="payment-checks">
@@ -649,10 +605,7 @@ export function PaymentPlanDialog({
               </label>
             </div>
 
-            <div className="payment-field">
-              <label className="payment-field-label" htmlFor="plan-site-domain">
-                Özel site adresi ve logo
-              </label>
+            <FormField label="Özel site adresi ve logo" htmlFor="plan-site-domain">
               <input
                 id="plan-site-domain"
                 type="text"
@@ -703,12 +656,9 @@ export function PaymentPlanDialog({
                   }}
                 />
               </div>
-            </div>
+            </FormField>
 
-            <div className="payment-field">
-              <label className="payment-field-label" htmlFor="plan-note-input">
-                Not
-              </label>
+            <FormField label="Not" htmlFor="plan-note-input">
               <textarea
                 id="plan-note-input"
                 className="payment-input payment-textarea"
@@ -717,9 +667,9 @@ export function PaymentPlanDialog({
                 maxLength={500}
                 placeholder="İptal hatırlatması, paket detayı veya açıklama..."
               />
-            </div>
+            </FormField>
           </div>
-        )}
+        </FormSection>
 
       </form>
     </PersonalDialog>

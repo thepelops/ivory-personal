@@ -1,0 +1,560 @@
+/* ==========================================================================
+   Ivory Personal — Settings Modal (Phase 2)
+   Compact balanced ~920×640 desktop dialog, true fullscreen mobile,
+   5 icon-led tabs, sharp inline SVG theme previews, hairline FormSections.
+   ========================================================================== */
+
+/* --- Pencere ölçüleri (personal.css eski 1160×780 değerlerini geçersiz kılar) --- */
+.personal-dialog.personal-settings-dialog {
+  width: min(920px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+}
+
+.personal-dialog.personal-settings-dialog .personal-dialog-body.is-flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* --- İki sütunlu ana iskelet --- */
+.personal-dialog.personal-settings-dialog .personal-settings-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-shell.is-mobile {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* --- Sol gezinme şeridi --- */
+.personal-dialog.personal-settings-dialog .personal-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--ui);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-editorial),
+    color var(--dur-fast) var(--ease-editorial),
+    border-color var(--dur-fast) var(--ease-editorial);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item.is-active {
+  background: var(--bg-active);
+  border-left-color: var(--accent-primary);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.personal-settings-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color var(--dur-fast) var(--ease-editorial);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item:hover .personal-settings-nav-icon,
+.personal-dialog.personal-settings-dialog .personal-settings-nav-item.is-active .personal-settings-nav-icon {
+  color: var(--accent-primary);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-copy strong {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-copy small {
+  display: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-nav-chevron {
+  display: none;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* --- Sağ içerik alanı (ölü boş şerit yok, tam genişlik) --- */
+.personal-dialog.personal-settings-dialog .personal-settings-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 26px 28px;
+  background: var(--bg-card);
+  overscroll-behavior: contain;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-pane-inner {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-pane-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-pane-head p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* --- FormSection içi ayar satırları --- */
+.personal-dialog.personal-settings-dialog .ip-form-section {
+  padding-top: 16px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-pane-inner > .ip-form-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.personal-dialog.personal-settings-dialog .ip-form-section-body {
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.personal-settings-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row:first-child {
+  padding-top: 2px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row-copy small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-row-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* --- İki sütunlu kompakt bilgi / metrik ızgarası --- */
+.personal-dialog.personal-settings-dialog .personal-settings-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  min-width: 0;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-metric dt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-metric dt small {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.9;
+  line-height: 1.3;
+}
+
+.personal-dialog.personal-settings-dialog .personal-settings-metric dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+
+/* --- Tema önizleme kartları (SVG & titremesiz çerçeve) --- */
+.personal-dialog.personal-settings-dialog .personal-appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  /* Sabit 1px border — seçili/hover durumunda box-shadow ile titremesiz vurgu */
+  box-shadow: 0 0 0 0 transparent;
+  transition:
+    border-color var(--dur-fast) var(--ease-editorial),
+    box-shadow var(--dur-fast) var(--ease-editorial),
+    background-color var(--dur-fast) var(--ease-editorial);
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card.is-active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+  background: var(--bg-card);
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card .personal-theme-svg-frame {
+  display: block;
+  width: 100%;
+  height: 100px;
+  overflow: hidden;
+  border-radius: calc(var(--radius-md) - 3px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-main);
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card .personal-theme-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex: none;
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+
+.personal-dialog.personal-settings-dialog .personal-appearance-card-sub {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.personal-dialog.personal-settings-dialog .personal-theme-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.personal-dialog.personal-settings-dialog .personal-theme-check svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* --- Vurgu rengi şeridi --- */
+.personal-dialog.personal-settings-dialog .personal-accent-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* --- Eylem butonları & gizlilik notu --- */
+.personal-dialog.personal-settings-dialog .personal-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.personal-settings-info-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--accent-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.personal-settings-privacy-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.personal-settings-privacy-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.personal-settings-privacy-item svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-primary);
+}
+
+.personal-settings-privacy-item strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  margin-bottom: 1px;
+}
+
+/* --- Footer --- */
+.personal-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.personal-settings-footer-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+/* --- Mobil görünüm (<=767px) gerçek tam ekran --- */
+@media (max-width: 767px) {
+  .personal-dialog.personal-settings-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-nav {
+    border-right: 0;
+    padding: 4px 0 max(18px, var(--safe-bottom));
+    gap: 0;
+    background: var(--bg-card);
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-nav-item {
+    min-height: 58px;
+    padding: 12px 16px;
+    border-left: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    gap: 12px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-nav-copy small {
+    display: block;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-nav-chevron {
+    display: inline-flex;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-pane {
+    padding: 14px 16px max(24px, var(--safe-bottom));
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-appearance-grid {
+    gap: 8px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-appearance-card {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-appearance-card .personal-theme-svg-frame {
+    height: auto;
+    aspect-ratio: 120 / 76;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-appearance-card-label {
+    font-size: 11.5px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-appearance-card-sub {
+    display: none;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-settings-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .personal-settings-privacy-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .personal-settings-footer-note {
+    display: none;
+  }
+
+  .personal-settings-footer {
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .personal-dialog.personal-settings-dialog .personal-settings-nav-item,
+  .personal-settings-nav-icon,
+  .personal-dialog.personal-settings-dialog .personal-appearance-card {
+    transition: none;
+  }
+}

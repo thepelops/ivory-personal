@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Headphones, Home, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Grid3x3, Headphones, Home, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type CurrencyCode, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
@@ -63,8 +63,9 @@ import {
 import { AUTO_SNAPSHOT_INTERVAL_MS, MAX_NOTE_SNAPSHOTS, optimizeWorkspaceNotes } from './workspace/compact';
 import { flushEditor, useWorkspace } from './useWorkspace';
 import { PersonalDialog } from './PersonalDialogs';
+import { FormField, SegmentedControl } from './ui/Primitives';
+import { PersonalSelect } from '../components/PersonalSelect';
 import { FOLDER_COLORS, getFolderColor, IVORY_DRAG_ITEM_MIME } from './folderColors';
-import { FolderPicker } from './FolderPicker';
 import { FolderView } from './FolderView';
 import { ItemActionMenu } from './ItemActionMenu';
 import { SidebarFolderMenu } from './SidebarFolderMenu';
@@ -422,7 +423,12 @@ export function PersonalApp() {
   const [folderDraftColor, setFolderDraftColor] = useState('');
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<Folder | null>(null);
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
-  const [createPrompt, setCreatePrompt] = useState<{ mode: 'document' | 'canvas'; title: string; folderId: string | null } | null>(null);
+  const [createPrompt, setCreatePrompt] = useState<{
+    mode: 'document' | 'canvas';
+    title: string;
+    folderId: string | null;
+    canvasPaper?: NonNullable<Note['canvasPaper']>;
+  } | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string } | null>(null);
   const [folderPdfFiles, setFolderPdfFiles] = useState<{ files: (File | { name: string; size: number; addedAt: number; contentHash: string; bytes: ArrayBuffer; sourcePath?: string })[]; folderId: string } | null>(null);
@@ -1618,21 +1624,38 @@ export function PersonalApp() {
       setBusy(false);
     }
   };
-  const create = async (mode: Note['mode'] = 'document', title = '', content = '', targetFolderId?: string | null) => {
+  const create = async (
+    mode: Note['mode'] = 'document',
+    title = '',
+    content = '',
+    targetFolderId?: string | null,
+    canvasPaper?: Note['canvasPaper'],
+  ) => {
     setNavigating(true);
     try {
       await ws.drain();
       const nextFolder = targetFolderId !== undefined ? targetFolderId : folderId;
-      const note = { ...makeNote(mode, title, settings.defaultFont), content, folderId: nextFolder };
+      const note: Note = {
+        ...makeNote(mode, title, settings.defaultFont),
+        content,
+        folderId: nextFolder,
+        ...(mode === 'canvas' && canvasPaper ? { canvasPaper } : {}),
+      };
       await ws.save(note); setActiveId(note.id); setView(mode === 'canvas' ? 'canvas' : 'notes'); setMobileEditor(true);
     } finally { setNavigating(false); }
   };
   const requestCreateWithFolder = (mode: 'document' | 'canvas') => {
-    if (ws.folders.length === 0 || (view === 'folder' && folderId)) {
+    if (mode === 'document' && (ws.folders.length === 0 || (view === 'folder' && folderId))) {
       protect(create(mode, '', '', view === 'folder' ? folderId : null));
       return;
     }
-    setCreatePrompt({ mode, title: '', folderId: null });
+    const defaultFolder = view === 'folder' && folderId ? folderId : null;
+    setCreatePrompt({
+      mode,
+      title: '',
+      folderId: defaultFolder,
+      canvasPaper: mode === 'canvas' ? 'dots' : undefined,
+    });
   };
   const openCreateFolder = () => {
     setFolderDraftName('');
@@ -2439,7 +2462,7 @@ export function PersonalApp() {
           onSelectNote={id => protect(select(id))}
         />
       )
-      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId, layout?: NotebookSpreadKind) => protect(run(async () => { const isSingle = layout === 'single'; const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, notebookPageCount: 2, ...(layout ? { notebookVisiblePageCount: isSingle ? 1 : 2, notebookPageLayout: isSingle ? 'single' : 'double' } : {}) }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
+      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId, layout?: NotebookSpreadKind, paperColor?: string) => protect(run(async () => { const isSingle = layout === 'single'; const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, ...(paperColor ? { notebookPaperColor: paperColor } : {}), notebookPageCount: 2, ...(layout ? { notebookVisiblePageCount: isSingle ? 1 : 2, notebookPageLayout: isSingle ? 'single' : 'double' } : {}) }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
       : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
       : view === 'kanban' ? (
         <TasksKanban
@@ -2951,8 +2974,13 @@ export function PersonalApp() {
     )}
     {createPrompt && (
       <PersonalDialog
-        title={createPrompt.mode === 'canvas' ? 'Yeni tuval nereye kaydedilsin?' : 'Yeni not nereye kaydedilsin?'}
-        size="sm"
+        title={createPrompt.mode === 'canvas' ? 'Yeni tuval' : 'Yeni not'}
+        subtitle={
+          createPrompt.mode === 'canvas'
+            ? 'Başlık, klasör ve zemin şablonunu seç.'
+            : 'Başlık ve kaydedilecek klasörü belirle.'
+        }
+        size="md"
         onClose={() => setCreatePrompt(null)}
         footer={(
           <>
@@ -2972,26 +3000,48 @@ export function PersonalApp() {
             e.preventDefault();
             const pending = createPrompt;
             setCreatePrompt(null);
-            protect(create(pending.mode, pending.title.trim(), '', pending.folderId));
+            protect(create(pending.mode, pending.title.trim(), '', pending.folderId, pending.canvasPaper));
           }}
         >
-          <label>
-            Başlık (isteğe bağlı)
+          <FormField label="Başlık (isteğe bağlı)" htmlFor="personal-create-prompt-title">
             <input
+              id="personal-create-prompt-title"
               autoFocus
               value={createPrompt.title}
               onChange={e => setCreatePrompt(prev => prev ? { ...prev, title: e.target.value } : null)}
               maxLength={140}
               placeholder={createPrompt.mode === 'canvas' ? 'Başlıksız tuval' : 'Başlıksız not'}
             />
-          </label>
-          <FolderPicker
-            folders={ws.folders}
-            value={createPrompt.folderId}
-            onChange={nextId => setCreatePrompt(prev => prev ? { ...prev, folderId: nextId } : null)}
-            label="Kaydedilecek klasör"
-            onCreateFolder={openCreateFolder}
-          />
+          </FormField>
+
+          {createPrompt.mode === 'canvas' && (
+            <FormField label="Zemin şablonu">
+              <SegmentedControl<NonNullable<Note['canvasPaper']>>
+                value={createPrompt.canvasPaper ?? 'dots'}
+                onChange={nextPaper => setCreatePrompt(prev => prev ? { ...prev, canvasPaper: nextPaper } : null)}
+                ariaLabel="Tuval zemin şablonu"
+                size="md"
+                options={[
+                  { value: 'blank', label: 'Boş', icon: <Square size={13} /> },
+                  { value: 'dots', label: 'Noktalı', icon: <MoreHorizontal size={14} /> },
+                  { value: 'grid', label: 'Kareli', icon: <Grid3x3 size={14} /> },
+                  { value: 'ruled', label: 'Çizgili', icon: <Minus size={14} /> },
+                ]}
+              />
+            </FormField>
+          )}
+
+          <FormField label="Klasör" htmlFor="personal-create-prompt-folder">
+            <PersonalSelect
+              value={createPrompt.folderId ?? ''}
+              ariaLabel="Kaydedilecek klasör"
+              onChange={nextVal => setCreatePrompt(prev => prev ? { ...prev, folderId: nextVal || null } : null)}
+              options={[
+                { value: '', label: 'Klasörsüz' },
+                ...ws.folders.map(f => ({ value: f.id, label: f.name })),
+              ]}
+            />
+          </FormField>
         </form>
       </PersonalDialog>
     )}
@@ -3046,7 +3096,7 @@ export function PersonalApp() {
         lockedFolderId={folderNotebookPrompt.folderId}
         defaultCoverColor={getActiveAccentHex(resolvedColorMode)}
         onClose={() => setFolderNotebookPrompt(null)}
-        onSubmit={({ title, cover, paper, layout, folderId: targetFolderId }) => {
+        onSubmit={({ title, cover, paper, paperColor, layout, folderId: targetFolderId }) => {
           setFolderNotebookPrompt(null);
           const isSingle = layout === 'single';
           protect(run(async () => {
@@ -3056,6 +3106,7 @@ export function PersonalApp() {
               folderId: targetFolderId,
               notebookCoverColor: cover,
               notebookPaper: paper,
+              ...(paperColor ? { notebookPaperColor: paperColor } : {}),
               notebookPageCount: 2,
               notebookVisiblePageCount: isSingle ? 1 : 2,
               notebookPageLayout: isSingle ? 'single' : 'double',

@@ -33,7 +33,7 @@ test('creates monthly subscription with 3-field quick flow and keeps Detaylar co
   await openNewPaymentDialog(page);
 
   const dialog = page.getByRole('dialog', { name: 'Yeni ödeme' });
-  const detailsBtn = dialog.getByRole('button', { name: 'Detaylar', exact: true });
+  const detailsBtn = dialog.getByRole('button', { name: /Detaylar/ });
   await expect(detailsBtn).toHaveAttribute('aria-expanded', 'false');
   await expect(dialog.locator('#plan-category-input')).toHaveCount(0);
 
@@ -73,7 +73,7 @@ test('one-off expense does not inflate monthly fixed burden', async ({ page }) =
   await dialog.locator('#plan-name-input').fill('Klavye Tamiri');
   await dialog.locator('#plan-amount-input').fill('1500,00');
   await dialog.locator('#plan-due-date').fill(localIsoOffset(5));
-  await dialog.getByRole('group', { name: 'Ödeme sıklığı' }).getByRole('button', { name: 'Tek Sefer', exact: true }).click();
+  await dialog.getByRole('radiogroup', { name: 'Ödeme sıklığı' }).getByRole('radio', { name: 'Tek Sefer', exact: true }).click();
   await dialog.getByRole('button', { name: 'Ödemeyi ekle', exact: true }).click();
   await expect(dialog).toBeHidden();
 
@@ -90,7 +90,7 @@ test('installment plan renders 5/6 badge and marking paid completes it', async (
   await dialog.locator('#plan-name-input').fill('Telefon Taksiti');
   await dialog.locator('#plan-amount-input').fill('2500');
   await dialog.locator('#plan-due-date').fill(localIsoOffset(2));
-  await dialog.getByRole('button', { name: 'Detaylar', exact: true }).click();
+  await dialog.getByRole('button', { name: /Detaylar/ }).click();
   await dialog.locator('#plan-inst-paid').fill('5');
   await dialog.locator('#plan-inst-total').fill('6');
   await dialog.getByRole('button', { name: 'Ödemeyi ekle', exact: true }).click();
@@ -220,7 +220,7 @@ test('full device backup and restore preserves payment plans and payment entries
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
   const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' });
   await expect(settingsDialog).toBeVisible();
-  await settingsDialog.getByRole('tab', { name: /Depolama/ }).click();
+  await settingsDialog.getByRole('tab', { name: /Veri ve Eşitleme/ }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await settingsDialog.getByRole('button', { name: 'Yedek Al' }).click();
@@ -315,10 +315,10 @@ test('window settings tabs, manual save toast auto-hide, profile SVG chart, and 
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
   const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' });
   await expect(settingsDialog).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Genel' })).toBeVisible();
-  await expect(settingsDialog.getByRole('tab', { name: 'Editör' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Görünüm ve Genel' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Editör ve Defter' })).toBeVisible();
   await expect(settingsDialog.getByRole('tab', { name: 'Tuval' })).toHaveCount(0);
-  await expect(settingsDialog.getByRole('tab', { name: 'Depolama' })).toBeVisible();
+  await expect(settingsDialog.getByRole('tab', { name: 'Veri ve Eşitleme' })).toBeVisible();
   await expect(settingsDialog.getByRole('tab', { name: 'Ödemeler' })).toBeVisible();
   await settingsDialog.getByRole('button', { name: 'Pencereyi kapat' }).click();
   await expect(settingsDialog).toBeHidden();
@@ -338,6 +338,7 @@ test('window settings tabs, manual save toast auto-hide, profile SVG chart, and 
   // 4. Canvas HUD exposes explicit zoom buttons and zooms in above 100%
   await page.getByRole('button', { name: 'Başlangıç', exact: true }).click();
   await page.getByRole('button', { name: 'Yeni tuval' }).click();
+  await page.getByRole('dialog', { name: 'Yeni tuval' }).getByRole('button', { name: 'Tuval oluştur', exact: true }).click();
   const hud = page.locator('.ivory-canvas-hud');
   await expect(hud).toBeVisible();
   await expect(hud.getByRole('button', { name: 'Uzaklaştır', exact: true })).toBeVisible();

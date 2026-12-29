@@ -3,6 +3,7 @@ import { BookOpen, FileText, FileUp, Loader2, PenTool, UploadCloud, X } from 'lu
 import type { Folder } from '../../types/note';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { FolderPicker } from '../../personal/FolderPicker';
+import { FormField } from '../../personal/ui/Primitives';
 import type { PreparedLocalPdfWithPath } from '../Canvas/pdfStore';
 import './pdf-study.css';
 
@@ -187,7 +188,7 @@ export function AddPdfDialog({
       footer={
         <>
           <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={isBusy}>
-            İptal
+            Vazgeç
           </button>
           <button type="submit" form={formId} className="personal-btn-primary" disabled={!canSubmit}>
             {isBusy ? (
@@ -277,9 +278,9 @@ export function AddPdfDialog({
         )}
 
         {singleFile && (
-          <label className="pdf-add-field">
-            <span className="pdf-add-label">Belge başlığı</span>
+          <FormField label="Belge başlığı" htmlFor={`${formId}-title`} required>
             <input
+              id={`${formId}-title`}
               type="text"
               value={title}
               maxLength={120}
@@ -287,11 +288,10 @@ export function AddPdfDialog({
               onChange={event => setTitle(event.target.value)}
               required
             />
-          </label>
+          </FormField>
         )}
 
-        <fieldset className="pdf-add-field">
-          <legend className="pdf-add-label">Açılış modu</legend>
+        <FormField label="Açılış modu">
           <div className="pdf-mode-picker is-grid" role="group" aria-label="PDF açılış modu">
             <button
               type="button"
@@ -323,7 +323,7 @@ export function AddPdfDialog({
               </span>
             </button>
           </div>
-        </fieldset>
+        </FormField>
 
         {folders.length > 0 && lockedFolderId === undefined && (
           <FolderPicker

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Receipt } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
+import { FormField, SegmentedControl } from '../../personal/ui/Primitives';
 import type { CurrencyCode, PaymentPlan } from '../../types/payment';
 import {
   CURRENCY_SYMBOLS,
@@ -31,6 +31,11 @@ export function RecordPaymentDialog({
   onRecord,
   onClose,
 }: RecordPaymentDialogProps) {
+  const formId = useId();
+  const amountId = useId();
+  const dateId = useId();
+  const noteId = useId();
+
   const [amountText, setAmountText] = useState(() => formatMinorInput(plan.amountMinor));
   const [currency, setCurrency] = useState<CurrencyCode>(plan.currency);
   const [paidAt, setPaidAt] = useState(todayIso);
@@ -75,21 +80,30 @@ export function RecordPaymentDialog({
     <PersonalDialog
       title="Özel ödeme kaydet"
       subtitle={plan.name}
-      icon={<Receipt size={17} />}
       size="sm"
       onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
+            Vazgeç
+          </button>
+          <button type="submit" form={formId} className="personal-btn-primary" disabled={busy}>
+            {busy ? 'Kaydediliyor...' : 'Ödemeyi kaydet'}
+          </button>
+        </>
+      )}
     >
-      <form className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
+      <form id={formId} className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
         {error && (
           <div className="personal-alert is-error" role="alert">
             {error}
           </div>
         )}
 
-        <div className="payment-field">
-          <span className="payment-field-label">Tutar</span>
+        <FormField label="Tutar" htmlFor={amountId} required>
           <div className="payment-form-row">
             <input
+              id={amountId}
               type="text"
               inputMode="decimal"
               className="payment-input"
@@ -99,48 +113,39 @@ export function RecordPaymentDialog({
               placeholder="0,00"
               autoFocus
             />
-            <div className="payment-segmented" role="group" aria-label="Para birimi">
-              {CURRENCIES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className={currency === code ? 'is-active' : undefined}
-                  aria-pressed={currency === code}
-                  onClick={() => setCurrency(code)}
-                >
-                  {CURRENCY_SYMBOLS[code]}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<CurrencyCode>
+              value={currency}
+              onChange={setCurrency}
+              ariaLabel="Para birimi"
+              size="md"
+              options={CURRENCIES.map((code) => ({
+                value: code,
+                label: CURRENCY_SYMBOLS[code],
+              }))}
+            />
           </div>
-        </div>
+        </FormField>
 
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="record-payment-date">
-            Ödeme tarihi
-          </label>
+        <FormField label="Ödeme tarihi" htmlFor={dateId} required>
           <input
-            id="record-payment-date"
+            id={dateId}
             type="date"
             className="payment-input"
             value={paidAt}
             onChange={(e) => setPaidAt(e.target.value)}
           />
-        </div>
+        </FormField>
 
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="record-payment-note">
-            Not (isteğe bağlı)
-          </label>
+        <FormField label="Not (isteğe bağlı)" htmlFor={noteId}>
           <textarea
-            id="record-payment-note"
+            id={noteId}
             className="payment-input payment-textarea"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={300}
             placeholder="Dekont, indirim veya açıklama..."
           />
-        </div>
+        </FormField>
 
         {plan.cadence !== 'once' && (
           <label className="payment-check">
@@ -152,15 +157,6 @@ export function RecordPaymentDialog({
             <span>Sonraki ödeme tarihini ilerlet</span>
           </label>
         )}
-
-        <div className="payment-dialog-footer">
-          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
-            Vazgeç
-          </button>
-          <button type="submit" className="personal-btn-primary" disabled={busy}>
-            {busy ? 'Kaydediliyor...' : 'Ödemeyi kaydet'}
-          </button>
-        </div>
       </form>
     </PersonalDialog>
   );

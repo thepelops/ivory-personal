@@ -1458,8 +1458,11 @@ html[data-ivory-personal] .select-all {
 
 .personal-context-menu {
   position: fixed;
-  z-index: 260;
+  z-index: var(--z-menu);
   width: 224px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1470,6 +1473,10 @@ html[data-ivory-personal] .select-all {
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-elevated);
   animation: ivory-pop-in 120ms var(--ease-editorial) both;
+}
+
+.personal-context-menu.is-in-dialog {
+  z-index: calc(var(--z-dialog) + 10);
 }
 
 .personal-context-menu.is-compact {
@@ -2767,7 +2774,7 @@ html[data-ivory-personal] .personal-primary:hover {
 .personal-dialog-shade {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: var(--z-dialog);
   background: var(--scrim);
   display: flex;
   justify-content: center;
@@ -2778,7 +2785,7 @@ html[data-ivory-personal] .personal-primary:hover {
 }
 
 .personal-dialog {
-  width: min(720px, 100%);
+  width: min(540px, calc(100vw - 32px));
   max-height: calc(100dvh - 40px);
   overflow: hidden;
   display: flex;
@@ -2794,9 +2801,9 @@ html[data-ivory-personal] .personal-primary:hover {
   animation: ivory-pop-in 190ms var(--ease-editorial) both;
 }
 
-.personal-dialog.is-sm { width: min(460px, 100%); }
-.personal-dialog.is-lg { width: min(860px, 100%); }
-.personal-dialog.is-xl { width: min(1040px, 100%); height: min(88dvh, 820px); }
+.personal-dialog.is-sm { width: min(440px, calc(100vw - 32px)); }
+.personal-dialog.is-lg { width: min(720px, calc(100vw - 32px)); }
+.personal-dialog.is-xl { width: min(1040px, calc(100vw - 32px)); height: min(88dvh, 820px); }
 
 .personal-dialog-header {
   display: flex;
@@ -3872,7 +3879,7 @@ html[data-ivory-personal] .studio-document mark {
     border-top: 2px solid var(--accent-primary);
     animation: ivory-sheet-up var(--dur-med) var(--ease-editorial) both;
   }
-  .personal-dialog.is-fullscreen-mobile {
+  .personal-dialog-shade.is-fullscreen-mobile > .personal-dialog.is-fullscreen-mobile {
     width: 100%;
     height: 100dvh;
     max-height: 100dvh;

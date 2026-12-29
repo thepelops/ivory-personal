@@ -234,7 +234,7 @@ test('notebook creation modal creates a notebook with selected cover color and p
   await expect(modal).toBeVisible();
   await modal.getByPlaceholder('Örn. Biyoloji ders notları').fill('Botanik Günlüğü');
   await modal.getByRole('button', { name: 'Adaçayı', exact: true }).click();
-  await modal.getByRole('button', { name: 'Kareli', exact: true }).click();
+  await modal.getByRole('radio', { name: 'Kareli', exact: true }).click();
 
   await modal.getByRole('button', { name: 'Defter Oluştur', exact: true }).click();
   await page.getByRole('button', { name: 'Defterlere dön' }).click();
@@ -278,7 +278,7 @@ test('settings font picker cards have compact spacing without extra label margin
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Ayarlar' });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('tab', { name: 'Editör', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Editör ve Defter', exact: true }).click();
   await expect(dialog.locator('.studio-font-card').first()).toBeVisible();
 
   const fontLayout = await dialog.locator('.studio-font-card').evaluateAll(cards => {
@@ -304,6 +304,7 @@ test('settings font picker cards have compact spacing without extra label margin
 test('canvas toolbar provides direct drawing tools, ink colors, shape/insert/more popovers, and HUD zoom controls', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Yeni tuval', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Yeni tuval' }).getByRole('button', { name: 'Tuval oluştur', exact: true }).click();
 
   const bar = page.getByRole('toolbar', { name: 'Tuval araç çubuğu' });
   await expect(bar).toBeVisible();
@@ -383,6 +384,7 @@ test('notebook reader and mobile canvas integrate unified toolbar with zoom cont
   // Switch to mobile viewport
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByRole('button', { name: 'Yeni tuval', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Yeni tuval' }).getByRole('button', { name: 'Tuval oluştur', exact: true }).click();
 
   const mobileBar = page.getByRole('toolbar', { name: 'Tuval araç çubuğu' });
   await expect(mobileBar).toBeVisible();

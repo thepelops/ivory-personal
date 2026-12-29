@@ -162,10 +162,11 @@ test.describe('Ivory Personal UI layout, toolbar, sidebar & folder overhaul', ()
     // 2. Creating a note outside a folder prompts for folder destination
     await page.getByRole('button', { name: 'Notlar', exact: true }).click();
     await page.getByRole('button', { name: 'Yeni not', exact: true }).click();
-    const pickDialog = page.getByRole('dialog', { name: 'Yeni not nereye kaydedilsin?' });
+    const pickDialog = page.getByRole('dialog', { name: 'Yeni not' });
     await expect(pickDialog).toBeVisible();
     await pickDialog.getByLabel(/Başlık/).fill('Matematik 101');
-    await pickDialog.getByRole('option', { name: 'Üniversite' }).click();
+    await pickDialog.getByRole('combobox', { name: 'Kaydedilecek klasör' }).click();
+    await page.getByRole('option', { name: 'Üniversite' }).click();
     await pickDialog.getByRole('button', { name: 'Not oluştur' }).click();
     await expect(page.locator('#note-title-textarea')).toHaveValue('Matematik 101', { timeout: 10_000 });
 

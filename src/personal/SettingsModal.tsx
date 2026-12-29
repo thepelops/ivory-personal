@@ -15,12 +15,21 @@ import {
   Bell,
   Check,
   ChevronRight,
+  CreditCard,
+  Database,
   Download,
+  FilePenLine,
   FolderOpen,
+  HardDrive,
+  Info,
+  Lock,
+  Palette,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Upload,
   Wifi,
+  type LucideIcon,
 } from 'lucide-react';
 import type { AppSettings } from '../types/note';
 import type { CurrencyCode, FxRatesCache, PaymentPreferences } from '../types/payment';
@@ -51,27 +60,42 @@ import {
 } from '../utils/appUpdater';
 import { PersonalSelect } from '../components/PersonalSelect';
 import { PersonalDialog } from './PersonalDialogs';
+import { FormSection } from './ui/Primitives';
+import './settings-modal.css';
 
 const FontPicker = lazy(() => import('../components/FontPicker').then(m => ({ default: m.FontPicker })));
 
 /* ------------------------------------------------------------------ */
-/* Kategoriler                                                         */
+/* Kategoriler (5 dengeli sekme)                                       */
 /* ------------------------------------------------------------------ */
 
 /**
- * `'window'` kimliği geriye dönük uyumluluk için korunur (PersonalApp
- * varsayılan olarak `'window'` ile açar) ve "Genel" kategorisine karşılık gelir.
+ * `'storage'` ve `'sync'` kimlikleri geriye dönük uyumluluk için tutulur ve
+ * birleşik `'data'` ("Veri ve Eşitleme") sekmesine yönlendirilir.
  */
-export type SettingsTab = 'window' | 'editor' | 'payments' | 'storage' | 'sync' | 'about';
+export type SettingsTab = 'window' | 'editor' | 'payments' | 'data' | 'storage' | 'sync' | 'about';
 
-const SETTINGS_TABS: readonly { id: SettingsTab; label: string; desc: string }[] = [
-  { id: 'window', label: 'Genel', desc: 'Tema, vurgu rengi ve uygulama davranışı' },
-  { id: 'editor', label: 'Editör', desc: 'Yazı alanı, yazı tipi ve otomatik kayıt' },
-  { id: 'payments', label: 'Ödemeler', desc: 'Para birimi, hatırlatmalar ve döviz kurları' },
-  { id: 'storage', label: 'Depolama ve Yedek', desc: 'Çalışma alanı, yedekleme ve bakım' },
-  { id: 'sync', label: 'Wi-Fi Eşitleme', desc: 'Aynı ağdaki cihazlarla eşitleme' },
-  { id: 'about', label: 'Hakkında', desc: 'Sürüm bilgisi ve güncellemeler' },
+type ActiveSettingsTab = 'window' | 'editor' | 'payments' | 'data' | 'about';
+
+interface SettingsTabDef {
+  id: ActiveSettingsTab;
+  label: string;
+  desc: string;
+  icon: LucideIcon;
+}
+
+const SETTINGS_TABS: readonly SettingsTabDef[] = [
+  { id: 'window', label: 'Görünüm ve Genel', desc: 'Tema, vurgu rengi, pencere ve davranış tercihleri', icon: Palette },
+  { id: 'editor', label: 'Editör ve Defter', desc: 'Yazı alanı, otomatik kayıt ve yazı tipi ayarları', icon: FilePenLine },
+  { id: 'payments', label: 'Ödemeler', desc: 'Para birimi, hatırlatmalar ve döviz kurları', icon: CreditCard },
+  { id: 'data', label: 'Veri ve Eşitleme', desc: 'Depolama, yedekleme, klasör ve Wi-Fi eşitleme', icon: Database },
+  { id: 'about', label: 'Hakkında', desc: 'Sürüm bilgisi, güncellemeler ve veri gizliliği', icon: Info },
 ];
+
+function normalizeTab(tab: SettingsTab): ActiveSettingsTab {
+  if (tab === 'storage' || tab === 'sync') return 'data';
+  return SETTINGS_TABS.some(item => item.id === tab) ? (tab as ActiveSettingsTab) : 'window';
+}
 
 export interface StorageSummary {
   workspaceName: string;
@@ -180,6 +204,146 @@ function describeContrast(ratio: number): { text: string; pass: boolean } {
 }
 
 /* ------------------------------------------------------------------ */
+/* Keskin Mini SVG Tema Önizlemeleri (Notlar arayüzünü temsil eder)    */
+/* ------------------------------------------------------------------ */
+
+interface ThemePalette {
+  bgMain: string;
+  bgSidebar: string;
+  bgBar: string;
+  border: string;
+  heading: string;
+  line: string;
+  lineSoft: string;
+  chipBg: string;
+  accent: string;
+  accentSoft: string;
+}
+
+function NoteEditorMiniScene({ palette }: { palette: ThemePalette }) {
+  return (
+    <g>
+      {/* Ana yüzey */}
+      <rect x="0" y="0" width="120" height="76" fill={palette.bgMain} />
+
+      {/* Sol kenar menüsü (Notlar listesi) */}
+      <rect x="0" y="0" width="32" height="76" fill={palette.bgSidebar} />
+      <line x1="32" y1="0" x2="32" y2="76" stroke={palette.border} strokeWidth="1" />
+
+      {/* Kenar menü başlık satırı */}
+      <rect x="6" y="7" width="14" height="3" rx="1.5" fill={palette.line} />
+      <circle cx="25.5" cy="8.5" r="2" fill={palette.accent} />
+
+      {/* Kenar menü öğeleri (aktif öğe vurgu rengiyle) */}
+      <rect x="4" y="16" width="24" height="9" rx="2" fill={palette.accentSoft} />
+      <rect x="4" y="16" width="2" height="9" rx="1" fill={palette.accent} />
+      <rect x="9" y="19.5" width="15" height="2" rx="1" fill={palette.heading} />
+
+      <rect x="9" y="30" width="16" height="2" rx="1" fill={palette.line} />
+      <rect x="9" y="38" width="12" height="2" rx="1" fill={palette.lineSoft} />
+      <rect x="9" y="46" width="17" height="2" rx="1" fill={palette.lineSoft} />
+      <rect x="9" y="54" width="11" height="2" rx="1" fill={palette.lineSoft} />
+
+      {/* Üst araç şeridi */}
+      <rect x="32.5" y="0" width="87.5" height="13" fill={palette.bgBar} />
+      <line x1="32" y1="13" x2="120" y2="13" stroke={palette.border} strokeWidth="1" />
+      <rect x="39" y="5" width="10" height="3" rx="1" fill={palette.lineSoft} />
+      <rect x="52" y="5" width="7" height="3" rx="1" fill={palette.lineSoft} />
+      <rect x="62" y="5" width="7" height="3" rx="1" fill={palette.lineSoft} />
+      <rect x="98" y="4.5" width="15" height="4" rx="2" fill={palette.accentSoft} />
+      <circle cx="110" cy="6.5" r="1.5" fill={palette.accent} />
+
+      {/* Editör tipografik başlık ve metin satırları */}
+      <rect x="42" y="22" width="44" height="4.5" rx="1.5" fill={palette.heading} />
+      <rect x="42" y="31" width="64" height="2.2" rx="1" fill={palette.line} />
+      <rect x="42" y="37" width="56" height="2.2" rx="1" fill={palette.lineSoft} />
+      <rect x="42" y="43" width="61" height="2.2" rx="1" fill={palette.lineSoft} />
+
+      {/* Küçük onay satırı / vurgu noktası */}
+      <rect x="42" y="52" width="5" height="5" rx="1.5" fill={palette.accent} />
+      <rect x="51" y="53.5" width="38" height="2.2" rx="1" fill={palette.line} />
+
+      {/* Alt meta etiketi */}
+      <rect x="42" y="62" width="22" height="5" rx="2.5" fill={palette.chipBg} stroke={palette.border} strokeWidth="0.75" />
+      <rect x="68" y="63.5" width="18" height="2" rx="1" fill={palette.lineSoft} />
+    </g>
+  );
+}
+
+function ThemePreviewSvg({
+  mode,
+  accentLight,
+  accentDark,
+}: {
+  mode: ThemePreference;
+  accentLight: string;
+  accentDark: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const lightClipId = `${uid}-light`;
+  const darkClipId = `${uid}-dark`;
+
+  const lightPalette: ThemePalette = {
+    bgMain: '#f5f2ec',
+    bgSidebar: '#eeebe3',
+    bgBar: '#faf8f4',
+    border: 'rgba(28, 26, 34, 0.14)',
+    heading: '#1c1a22',
+    line: '#8e8896',
+    lineSoft: '#c5bfb5',
+    chipBg: '#faf8f4',
+    accent: accentLight,
+    accentSoft: `${accentLight}24`,
+  };
+
+  const darkPalette: ThemePalette = {
+    bgMain: '#09090b',
+    bgSidebar: '#101014',
+    bgBar: '#111115',
+    border: 'rgba(255, 255, 255, 0.12)',
+    heading: '#f2eee7',
+    line: '#857e92',
+    lineSoft: '#3a3642',
+    chipBg: '#15151a',
+    accent: accentDark,
+    accentSoft: `${accentDark}2e`,
+  };
+
+  return (
+    <span className="personal-theme-svg-frame" aria-hidden="true">
+      <svg
+        className="personal-theme-svg"
+        viewBox="0 0 120 76"
+        preserveAspectRatio="xMidYMid slice"
+        shapeRendering="geometricPrecision"
+      >
+        {mode === 'system' ? (
+          <>
+            <defs>
+              <clipPath id={lightClipId}>
+                <rect x="0" y="0" width="60" height="76" />
+              </clipPath>
+              <clipPath id={darkClipId}>
+                <rect x="60" y="0" width="60" height="76" />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${lightClipId})`}>
+              <NoteEditorMiniScene palette={lightPalette} />
+            </g>
+            <g clipPath={`url(#${darkClipId})`}>
+              <NoteEditorMiniScene palette={darkPalette} />
+            </g>
+            <line x1="60" y1="0" x2="60" y2="76" stroke="rgba(128,124,136,0.55)" strokeWidth="1" />
+          </>
+        ) : (
+          <NoteEditorMiniScene palette={mode === 'light' ? lightPalette : darkPalette} />
+        )}
+      </svg>
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Görünüm alanı (mobil ↔ masaüstü)                                    */
 /* ------------------------------------------------------------------ */
 
@@ -235,25 +399,6 @@ function CompactSwitch({
     >
       <span className="personal-switch-thumb" aria-hidden="true" />
     </button>
-  );
-}
-
-function SettingsSection({
-  title,
-  desc,
-  children,
-}: {
-  title: string;
-  desc?: ReactNode;
-  children: ReactNode;
-}) {
-  const headingId = useId();
-  return (
-    <section className="personal-settings-section" aria-labelledby={headingId}>
-      <h4 id={headingId} className="personal-settings-section-title">{title}</h4>
-      {desc && <p className="personal-settings-section-desc">{desc}</p>}
-      {children}
-    </section>
   );
 }
 
@@ -394,19 +539,17 @@ export function SettingsModal({
   storageSummary,
   onExportPaymentsText,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<SettingsTab>(() =>
-    SETTINGS_TABS.some(item => item.id === initialTab) ? initialTab : 'window'
-  );
+  const [tab, setTab] = useState<ActiveSettingsTab>(() => normalizeTab(initialTab));
   const isMobile = useSyncExternalStore(subscribeMobileQuery, getMobileQuerySnapshot, () => false);
   // Mobilde liste → detay akışı. Varsayılan dışı bir sekmeyle açılırsa doğrudan detaya iner.
-  const [mobileDetail, setMobileDetail] = useState<boolean>(() => initialTab !== 'window');
+  const [mobileDetail, setMobileDetail] = useState<boolean>(() => normalizeTab(initialTab) !== 'window');
   const showNav = !isMobile || !mobileDetail;
   const showPane = !isMobile || mobileDetail;
 
   const baseId = useId();
-  const tabId = (id: SettingsTab) => `${baseId}-tab-${id}`;
+  const tabId = (id: ActiveSettingsTab) => `${baseId}-tab-${id}`;
   const paneId = `${baseId}-pane`;
-  const navItemRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+  const navItemRefs = useRef<Partial<Record<ActiveSettingsTab, HTMLButtonElement | null>>>({});
   const backRef = useRef<HTMLButtonElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const focusIntent = useRef<'back' | 'nav' | null>(null);
@@ -422,7 +565,7 @@ export function SettingsModal({
     paneRef.current?.scrollTo?.({ top: 0 });
   }, [tab, mobileDetail]);
 
-  const openTab = (id: SettingsTab) => {
+  const openTab = (id: ActiveSettingsTab) => {
     setTab(id);
     if (isMobile) {
       focusIntent.current = 'back';
@@ -579,17 +722,17 @@ export function SettingsModal({
   const platformLabel = isAndroidRuntime() ? 'Android' : isTauri ? 'Masaüstü' : 'Tarayıcı';
 
   /* ---------------------------------------------------------------- */
-  /* Kategori içerikleri                                                */
+  /* 5 Sekme içeriği                                                    */
   /* ---------------------------------------------------------------- */
 
   const renderGeneral = () => (
     <>
-      <SettingsSection title="Tema" desc="Mora koyu, Fildişi açık temadır. Sistem seçeneği cihaz ayarını izler.">
+      <FormSection title="Tema" description="Mora koyu, Fildişi açık temadır. Sistem seçeneği cihaz ayarını izler.">
         <div className="personal-appearance-grid" role="group" aria-label="Tema seçimi">
           {([
-            { id: 'system', label: 'Sistem', sub: 'Otomatik', previewClass: 'is-system' },
-            { id: 'light', label: 'Açık', sub: 'Fildişi', previewClass: 'is-light' },
-            { id: 'dark', label: 'Koyu', sub: 'Mora', previewClass: 'is-dark' },
+            { id: 'system', label: 'Sistem', sub: 'Otomatik' },
+            { id: 'light', label: 'Açık', sub: 'Fildişi' },
+            { id: 'dark', label: 'Koyu', sub: 'Mora' },
           ] as const).map(opt => {
             const active = themePref === opt.id;
             return (
@@ -604,30 +747,31 @@ export function SettingsModal({
                   setResolvedMode(setThemePreference(opt.id));
                 }}
               >
-                <span className={`personal-appearance-preview ${opt.previewClass}`} aria-hidden="true">
-                  <span className="personal-appearance-preview-rail" />
-                  <span className="personal-appearance-preview-body">
-                    <span className="personal-appearance-preview-dot" />
-                    <span className="personal-appearance-preview-line" />
-                    <span className="personal-appearance-preview-line is-short" />
-                  </span>
-                </span>
+                <ThemePreviewSvg
+                  mode={opt.id}
+                  accentLight={activeAccent.swatchLight}
+                  accentDark={activeAccent.swatchDark}
+                />
                 <span className="personal-appearance-card-label">
                   <span>
                     {opt.label}
                     <span className="personal-appearance-card-sub"> · {opt.sub}</span>
                   </span>
-                  {active && <Check size={13} aria-hidden="true" />}
+                  {active && (
+                    <span className="personal-theme-check" aria-hidden="true">
+                      <Check size={11} strokeWidth={2.5} />
+                    </span>
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
-      </SettingsSection>
+      </FormSection>
 
-      <SettingsSection
+      <FormSection
         title="Vurgu rengi"
-        desc={
+        description={
           <>
             Seçili: <span className="personal-accent-current">{activeAccent.label}</span>
             {activeContrast && (
@@ -668,73 +812,79 @@ export function SettingsModal({
             );
           })}
         </div>
-      </SettingsSection>
+      </FormSection>
 
       {isDesktopWindow && (
-        <SettingsSection title="Pencere">
-          <SwitchRow
-            title="Başlangıçta ekranı kapla"
-            hint="Uygulama her açıldığında pencereyi tam ekran boyutunda başlatır."
-            checked={windowPrefs.startMaximized}
-            onChange={val => onUpdateWindowPrefs({ startMaximized: val })}
-          />
-          <SwitchRow
-            title="Pencere her zaman üstte"
-            hint="Diğer uygulamaların üzerinde kalarak hızlı not almayı kolaylaştırır."
-            checked={windowPrefs.alwaysOnTop}
-            onChange={val => onUpdateWindowPrefs({ alwaysOnTop: val })}
-          />
-        </SettingsSection>
+        <FormSection title="Pencere">
+          <div className="personal-settings-rows">
+            <SwitchRow
+              title="Başlangıçta ekranı kapla"
+              hint="Uygulama her açıldığında pencereyi tam ekran boyutunda başlatır."
+              checked={windowPrefs.startMaximized}
+              onChange={val => onUpdateWindowPrefs({ startMaximized: val })}
+            />
+            <SwitchRow
+              title="Pencere her zaman üstte"
+              hint="Diğer uygulamaların üzerinde kalarak hızlı not almayı kolaylaştırır."
+              checked={windowPrefs.alwaysOnTop}
+              onChange={val => onUpdateWindowPrefs({ alwaysOnTop: val })}
+            />
+          </div>
+        </FormSection>
       )}
 
-      <SettingsSection title="Davranış">
-        <SwitchRow
-          title="Arayüz sesleri"
-          hint="Sayfa çevirme ve dokunma sesleri."
-          checked={Boolean(settings.uiSoundsEnabled)}
-          onChange={val => onUpdateSettings({ ...settings, uiSoundsEnabled: val })}
-        />
-        <SwitchRow
-          title="Çalışma süremi takip et"
-          hint="Haftalık odak süresini Profil’de gösterir."
-          checked={studyStats.recordStudyTime}
-          onChange={val => setRecordStudyTime(val)}
-        />
-      </SettingsSection>
+      <FormSection title="Davranış">
+        <div className="personal-settings-rows">
+          <SwitchRow
+            title="Arayüz sesleri"
+            hint="Sayfa çevirme ve dokunma sesleri."
+            checked={Boolean(settings.uiSoundsEnabled)}
+            onChange={val => onUpdateSettings({ ...settings, uiSoundsEnabled: val })}
+          />
+          <SwitchRow
+            title="Çalışma süremi takip et"
+            hint="Haftalık odak süresini Profil’de gösterir."
+            checked={studyStats.recordStudyTime}
+            onChange={val => setRecordStudyTime(val)}
+          />
+        </div>
+      </FormSection>
     </>
   );
 
   const renderEditor = () => (
     <>
-      <SettingsSection title="Yazı alanı">
-        <SwitchRow
-          title="Geniş yazı alanı"
-          hint="Notları ekranda daha geniş gösterir."
-          checked={settings.fullWidthEditor}
-          onChange={val => onUpdateSettings({ ...settings, fullWidthEditor: val })}
-        />
-        <SettingRow
-          title="Otomatik kayıt"
-          hint={isCoarsePointer ? 'Değişiklikler kendiliğinden kaydedilir.' : 'İstediğin an Ctrl+S ile de kaydedebilirsin.'}
-        >
-          <PersonalSelect
-            ariaLabel="Otomatik kayıt sıklığı"
-            className="personal-setting-select"
-            value={String(autoSaveMinutes)}
-            onChange={val => onUpdateAutoSaveMinutes(Number(val))}
-            options={[
-              { value: '2', label: '2 dakika' },
-              { value: '5', label: '5 dakika' },
-              { value: '10', label: '10 dakika' },
-              { value: '15', label: '15 dakika' },
-            ]}
+      <FormSection title="Yazı alanı ve kayıt">
+        <div className="personal-settings-rows">
+          <SwitchRow
+            title="Geniş yazı alanı"
+            hint="Notları ekranda daha geniş gösterir."
+            checked={settings.fullWidthEditor}
+            onChange={val => onUpdateSettings({ ...settings, fullWidthEditor: val })}
           />
-        </SettingRow>
-      </SettingsSection>
+          <SettingRow
+            title="Otomatik kayıt"
+            hint={isCoarsePointer ? 'Değişiklikler kendiliğinden kaydedilir.' : 'İstediğin an Ctrl+S ile de kaydedebilirsin.'}
+          >
+            <PersonalSelect
+              ariaLabel="Otomatik kayıt sıklığı"
+              className="personal-setting-select"
+              value={String(autoSaveMinutes)}
+              onChange={val => onUpdateAutoSaveMinutes(Number(val))}
+              options={[
+                { value: '2', label: '2 dakika' },
+                { value: '5', label: '5 dakika' },
+                { value: '10', label: '10 dakika' },
+                { value: '15', label: '15 dakika' },
+              ]}
+            />
+          </SettingRow>
+        </div>
+      </FormSection>
 
-      <SettingsSection
+      <FormSection
         title="Varsayılan yazı tipi"
-        desc={<>Yeni notlar bu yazı tipiyle açılır. Şu an: <strong>{getFontOption(settings.defaultFont).label}</strong></>}
+        description={<>Yeni notlar bu yazı tipiyle açılır. Şu an: <strong>{getFontOption(settings.defaultFont).label}</strong></>}
       >
         <div className="personal-settings-font-box">
           <Suspense fallback={<div className="personal-settings-loading">Yazı tipleri yükleniyor…</div>}>
@@ -744,81 +894,89 @@ export function SettingsModal({
             />
           </Suspense>
         </div>
-      </SettingsSection>
+      </FormSection>
+
+      <FormSection title="Defter ve kâğıt varsayılanları">
+        <p className="personal-settings-info-note">
+          Her defter kendi kapak rengini, kâğıt dokusunu (düz, çizgili, kareli, noktalı) ve sayfa düzenini bağımsız saklar.
+          Yeni defter oluştururken veya açık defterin araç çubuğundan dilediğin an değiştirebilirsin.
+        </p>
+      </FormSection>
     </>
   );
 
   const renderPayments = () => (
     <>
-      <SettingsSection title="Tercihler">
-        <SettingRow title="Para birimi" hint="Toplam tutarlar bu birimde görünür.">
-          <PersonalSelect
-            ariaLabel="Para birimi"
-            className="personal-setting-select"
-            value={paymentPrefs.defaultCurrency}
-            onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultCurrency: val as CurrencyCode })}
-            options={[
-              { value: 'TRY', label: 'TRY (₺)' },
-              { value: 'USD', label: 'USD ($)' },
-              { value: 'EUR', label: 'EUR (€)' },
-              { value: 'GBP', label: 'GBP (£)' },
-            ]}
+      <FormSection title="Tercihler">
+        <div className="personal-settings-rows">
+          <SettingRow title="Para birimi" hint="Toplam tutarlar bu birimde görünür.">
+            <PersonalSelect
+              ariaLabel="Para birimi"
+              className="personal-setting-select"
+              value={paymentPrefs.defaultCurrency}
+              onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultCurrency: val as CurrencyCode })}
+              options={[
+                { value: 'TRY', label: 'TRY (₺)' },
+                { value: 'USD', label: 'USD ($)' },
+                { value: 'EUR', label: 'EUR (€)' },
+                { value: 'GBP', label: 'GBP (£)' },
+              ]}
+            />
+          </SettingRow>
+          <SettingRow title="Hatırlatma zamanı" hint="Ödeme gününden kaç gün önce hatırlatılsın?">
+            <PersonalSelect
+              ariaLabel="Hatırlatma zamanı"
+              className="personal-setting-select"
+              value={String(paymentPrefs.defaultReminderDays)}
+              onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultReminderDays: Number(val) })}
+              options={[
+                { value: '1', label: '1 gün önce' },
+                { value: '3', label: '3 gün önce' },
+                { value: '7', label: '7 gün önce' },
+                { value: '14', label: '14 gün önce' },
+              ]}
+            />
+          </SettingRow>
+        </div>
+      </FormSection>
+
+      <FormSection title="Bildirimler ve otomasyon">
+        <div className="personal-settings-rows">
+          <SwitchRow
+            title="Ödeme bildirimleri"
+            hint="Yaklaşan ödemeleri bildirimle hatırlatır."
+            checked={paymentPrefs.notificationsEnabled}
+            onChange={val => {
+              if (!val) onUpdatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: false });
+              else onRequestEnablePaymentNotifications();
+            }}
           />
-        </SettingRow>
-        <SettingRow title="Hatırlatma zamanı" hint="Ödeme gününden kaç gün önce hatırlatılsın?">
-          <PersonalSelect
-            ariaLabel="Hatırlatma zamanı"
-            className="personal-setting-select"
-            value={String(paymentPrefs.defaultReminderDays)}
-            onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, defaultReminderDays: Number(val) })}
-            options={[
-              { value: '1', label: '1 gün önce' },
-              { value: '3', label: '3 gün önce' },
-              { value: '7', label: '7 gün önce' },
-              { value: '14', label: '14 gün önce' },
-            ]}
+          <SettingRow title="Test bildirimi" hint="Bildirimlerin bu cihazda göründüğünü doğrular.">
+            <div className="personal-settings-actions">
+              <button type="button" onClick={onSendTestNotification}>
+                <Bell size={14} aria-hidden="true" />
+                Test bildirimi
+              </button>
+            </div>
+          </SettingRow>
+          <SwitchRow
+            title="Marka simgeleri"
+            hint="Abonelik eklerken simgeyi otomatik bulur."
+            checked={paymentPrefs.autoFetchLogos}
+            onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchLogos: val })}
           />
-        </SettingRow>
-      </SettingsSection>
+          <SwitchRow
+            title="Otomatik döviz kuru"
+            hint="Güncel USD, EUR ve GBP kurlarını çeker."
+            checked={paymentPrefs.autoFetchFxRates}
+            onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchFxRates: val })}
+          />
+        </div>
+      </FormSection>
 
-      <SettingsSection title="Bildirimler">
-        <SwitchRow
-          title="Ödeme bildirimleri"
-          hint="Yaklaşan ödemeleri bildirimle hatırlatır."
-          checked={paymentPrefs.notificationsEnabled}
-          onChange={val => {
-            if (!val) onUpdatePaymentPrefs({ ...paymentPrefs, notificationsEnabled: false });
-            else onRequestEnablePaymentNotifications();
-          }}
-        />
-        <SettingRow title="Test bildirimi" hint="Bildirimlerin bu cihazda göründüğünü doğrular.">
-          <div className="personal-settings-actions">
-            <button type="button" onClick={onSendTestNotification}>
-              <Bell size={14} aria-hidden="true" />
-              Test bildirimi
-            </button>
-          </div>
-        </SettingRow>
-      </SettingsSection>
-
-      <SettingsSection title="Otomatik bilgiler">
-        <SwitchRow
-          title="Marka simgeleri"
-          hint="Abonelik eklerken simgeyi otomatik bulur."
-          checked={paymentPrefs.autoFetchLogos}
-          onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchLogos: val })}
-        />
-        <SwitchRow
-          title="Otomatik döviz kuru"
-          hint="Güncel USD, EUR ve GBP kurlarını çeker."
-          checked={paymentPrefs.autoFetchFxRates}
-          onChange={val => onUpdatePaymentPrefs({ ...paymentPrefs, autoFetchFxRates: val })}
-        />
-      </SettingsSection>
-
-      <SettingsSection
+      <FormSection
         title="Döviz kurları (TRY karşılığı)"
-        desc={
+        description={
           <span className="tabular-nums">
             Kaynak: {FX_SOURCE_LABELS[fxRates.source]}
             {fxRates.updatedAt > 0 ? ` · ${formatDateTimeTr(fxRates.updatedAt)}` : ''}
@@ -856,10 +1014,10 @@ export function SettingsModal({
             </button>
           </div>
         </SettingRow>
-      </SettingsSection>
+      </FormSection>
 
       {onExportPaymentsText && (
-        <SettingsSection title="Dışa aktar" desc="Ödeme planlarının okunabilir bir özetini indirir.">
+        <FormSection title="Dışa aktar" description="Ödeme planlarının okunabilir bir özetini indirir.">
           <div className="personal-settings-actions">
             <button type="button" disabled={busy} onClick={() => onExportPaymentsText('md')}>
               <Download size={14} aria-hidden="true" />
@@ -870,23 +1028,25 @@ export function SettingsModal({
               Düz metin (.txt)
             </button>
           </div>
-        </SettingsSection>
+        </FormSection>
       )}
     </>
   );
 
-  const renderStorage = () => {
+  const renderDataAndSync = () => {
     const counts = storageSummary?.counts;
     const contentTotal = counts ? counts.notes + counts.notebooks + counts.canvases + counts.pdfs : 0;
     return (
       <>
-        <SettingsSection title="Çalışma alanı">
-          <SettingRow
-            title={summaryWorkspaceName}
-            hint={<span className="personal-settings-path">{summaryLocation}</span>}
-          >
-            <span className="personal-settings-value is-muted">{summaryIsInternal ? 'Cihaz içi' : 'Bağlı klasör'}</span>
-          </SettingRow>
+        <FormSection title="Depolama ve çalışma alanı">
+          <div className="personal-settings-rows">
+            <SettingRow
+              title={summaryWorkspaceName}
+              hint={<span className="personal-settings-path">{summaryLocation}</span>}
+            >
+              <span className="personal-settings-value is-muted">{summaryIsInternal ? 'Cihaz içi' : 'Bağlı klasör'}</span>
+            </SettingRow>
+          </div>
           {storageSummary && counts && (
             <dl className="personal-settings-metrics">
               <Metric
@@ -912,17 +1072,30 @@ export function SettingsModal({
               />
             </dl>
           )}
-        </SettingsSection>
+        </FormSection>
 
-        <SettingsSection title="Yedekleme" desc="Tam yedek; notları, ödemeleri ve ek dosyaları doğrulanmış tek bir dosyada toplar.">
-          {storageSummary && (
-            <SettingRow
-              title="Son yedek"
-              hint={storageSummary.lastBackupAt ? 'Son tam yedek tarihi' : 'Henüz yedek alınmadı'}
-            >
-              <span className="personal-settings-value tabular-nums">{formatDateTimeTr(storageSummary.lastBackupAt)}</span>
+        <FormSection
+          title="Yedekleme ve aktarım"
+          description="Tam yedek; notları, ödemeleri ve ek dosyaları doğrulanmış tek bir dosyada toplar."
+        >
+          <div className="personal-settings-rows">
+            {storageSummary && (
+              <SettingRow
+                title="Son yedek"
+                hint={storageSummary.lastBackupAt ? 'Son tam yedek tarihi' : 'Henüz yedek alınmadı'}
+              >
+                <span className="personal-settings-value tabular-nums">{formatDateTimeTr(storageSummary.lastBackupAt)}</span>
+              </SettingRow>
+            )}
+            <SettingRow title="Eski veriyi aktar" hint="Önceki Ivory sürümlerinden kalan notları bu çalışma alanına taşır.">
+              <div className="personal-settings-actions">
+                <button type="button" disabled={busy} onClick={onImportLegacy}>
+                  <Upload size={14} aria-hidden="true" />
+                  Eski veriyi aktar
+                </button>
+              </div>
             </SettingRow>
-          )}
+          </div>
           <div className="personal-settings-actions">
             <button type="button" className="personal-btn-primary" disabled={busy} onClick={onBackupDownload}>
               <Download size={14} aria-hidden="true" />
@@ -933,17 +1106,40 @@ export function SettingsModal({
               Yedek Yükle
             </button>
           </div>
-          <SettingRow title="Eski veriyi aktar" hint="Önceki Ivory sürümlerinden kalan notları bu çalışma alanına taşır.">
-            <div className="personal-settings-actions">
-              <button type="button" disabled={busy} onClick={onImportLegacy}>
-                <Upload size={14} aria-hidden="true" />
-                Eski veriyi aktar
-              </button>
-            </div>
-          </SettingRow>
-        </SettingsSection>
+        </FormSection>
 
-        <SettingsSection title="Klasör" desc="Çalışma alanını cihazındaki bir klasörde tutabilir ya da başka bir klasörü açabilirsin.">
+        <FormSection
+          title="Yerel Wi-Fi eşitleme"
+          description="Veriler yalnızca yerel ağ üzerinden, doğrudan cihazların arasında aktarılır."
+        >
+          <div className="personal-settings-rows">
+            <SwitchRow
+              title="Otomatik eşitle"
+              hint="Aynı Wi-Fi’daki cihazlarınla kendiliğinden eşitler."
+              checked={lanAutoSync}
+              onChange={onToggleLanAutoSync}
+            />
+            {storageSummary && (
+              <SettingRow
+                title="Bekleyen değişiklik"
+                hint={storageSummary.pendingSyncCount > 0 ? 'Bir sonraki eşitlemede gönderilecek.' : 'Tüm değişiklikler eşitlendi.'}
+              >
+                <span className="personal-settings-value tabular-nums">{formatCountTr(storageSummary.pendingSyncCount)}</span>
+              </SettingRow>
+            )}
+          </div>
+          <div className="personal-settings-actions">
+            <button type="button" className="personal-btn-primary" onClick={onOpenLanSync}>
+              <Wifi size={14} aria-hidden="true" />
+              Cihazları Eşitle
+            </button>
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Klasör bağlantısı"
+          description="Çalışma alanını cihazındaki bir klasörde tutabilir ya da başka bir klasörü açabilirsin."
+        >
           <div className="personal-settings-actions">
             <button type="button" disabled={busy} onClick={onAttachFolder}>
               <FolderOpen size={14} aria-hidden="true" />
@@ -958,56 +1154,28 @@ export function SettingsModal({
               </button>
             )}
           </div>
-        </SettingsSection>
+        </FormSection>
 
-        <SettingsSection title="Bakım">
-          <SettingRow title="Önbelleği temizle" hint="PDF önizlemelerini, boş çizimleri ve eski sürümleri temizler.">
-            <div className="personal-settings-actions">
-              <button type="button" disabled={busy} onClick={onOptimizeNotes}>
-                <Sparkles size={14} aria-hidden="true" />
-                Önbelleği Temizle
-              </button>
-            </div>
-          </SettingRow>
+        <FormSection title="Bakım">
+          <div className="personal-settings-rows">
+            <SettingRow title="Önbelleği temizle" hint="PDF önizlemelerini, boş çizimleri ve eski sürümleri temizler.">
+              <div className="personal-settings-actions">
+                <button type="button" disabled={busy} onClick={onOptimizeNotes}>
+                  <Sparkles size={14} aria-hidden="true" />
+                  Önbelleği Temizle
+                </button>
+              </div>
+            </SettingRow>
+          </div>
           {optimizeSummary && (
             <div className="personal-alert is-success" role="status">
               <span className="tabular-nums">{optimizeSummary}</span>
             </div>
           )}
-        </SettingsSection>
+        </FormSection>
       </>
     );
   };
-
-  const renderSync = () => (
-    <>
-      <SettingsSection title="Eşitleme" desc="Veriler yalnızca yerel ağ üzerinden, doğrudan cihazların arasında aktarılır.">
-        <SwitchRow
-          title="Otomatik eşitle"
-          hint="Aynı Wi-Fi’daki cihazlarınla kendiliğinden eşitler."
-          checked={lanAutoSync}
-          onChange={onToggleLanAutoSync}
-        />
-        {storageSummary && (
-          <SettingRow
-            title="Bekleyen değişiklik"
-            hint={storageSummary.pendingSyncCount > 0 ? 'Bir sonraki eşitlemede gönderilecek.' : 'Tüm değişiklikler eşitlendi.'}
-          >
-            <span className="personal-settings-value tabular-nums">{formatCountTr(storageSummary.pendingSyncCount)}</span>
-          </SettingRow>
-        )}
-      </SettingsSection>
-
-      <SettingsSection title="Cihazlar" desc="Yakındaki cihazları bul, eşleştir ve elle eşitleme başlat.">
-        <div className="personal-settings-actions">
-          <button type="button" className="personal-btn-primary" onClick={onOpenLanSync}>
-            <Wifi size={14} aria-hidden="true" />
-            Cihazları Eşitle
-          </button>
-        </div>
-      </SettingsSection>
-    </>
-  );
 
   const renderAbout = () => {
     const items = updateInfo?.updateAvailable ? parseUpdateNoteItems(updateInfo.notes, 4) : [];
@@ -1019,108 +1187,137 @@ export function SettingsModal({
         : '';
     return (
       <>
-        <SettingsSection title="Ivory Personal" desc="Çevrimdışı öncelikli, yerel çalışan kişisel çalışma alanı.">
+        <FormSection title="Ivory Personal" description="Çevrimdışı öncelikli, yerel çalışan kişisel çalışma alanı.">
           <dl className="personal-settings-metrics">
             <Metric label="Sürüm" value={appVersion ? `v${appVersion}` : isTauri ? 'Yüklü sürüm' : 'Web önizleme'} />
             <Metric label="Platform" value={platformLabel} />
+            <Metric label="Lisans" value="Kişisel Kullanım" />
           </dl>
-        </SettingsSection>
+        </FormSection>
 
-        <SettingsSection title="Güncellemeler">
-          <SwitchRow
-            title="Otomatik güncelleme kontrolü"
-            hint="Yeni sürüm varsa açılışta haber verir."
-            checked={autoCheckUpdates}
-            onChange={val => {
-              setAutoCheckUpdatesState(val);
-              setAutoCheckUpdates(val);
-            }}
-          />
-          <SettingRow
-            title="Sürüm durumu"
-            hint={
-              <span className="tabular-nums" role="status" aria-live="polite">
-                {updateStatus ||
-                  (isTauri
-                    ? `Mevcut sürüm: ${appVersion ? `v${appVersion}` : 'yüklü sürüm'}`
-                    : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
-              </span>
-            }
-          >
-            <div className="personal-settings-actions">
-              <button
-                type="button"
-                disabled={updateChecking || updateInstalling || !isTauri}
-                onClick={handleCheckUpdates}
-              >
-                <RefreshCw size={14} className={updateChecking ? 'animate-spin' : undefined} aria-hidden="true" />
-                <span>{updateChecking ? 'Kontrol ediliyor…' : 'Kontrol et'}</span>
-              </button>
-            </div>
-          </SettingRow>
-
-          {updateInfo?.updateAvailable && (
+        <FormSection title="Güncellemeler">
+          <div className="personal-settings-rows">
+            <SwitchRow
+              title="Otomatik güncelleme kontrolü"
+              hint="Yeni sürüm varsa açılışta haber verir."
+              checked={autoCheckUpdates}
+              onChange={val => {
+                setAutoCheckUpdatesState(val);
+                setAutoCheckUpdates(val);
+              }}
+            />
             <SettingRow
-              stacked
-              title={
-                <span className="tabular-nums">
-                  v{updateInfo.currentVersion} → v{updateInfo.latestVersion} hazır
+              title="Sürüm durumu"
+              hint={
+                <span className="tabular-nums" role="status" aria-live="polite">
+                  {updateStatus ||
+                    (isTauri
+                      ? `Mevcut sürüm: ${appVersion ? `v${appVersion}` : 'yüklü sürüm'}`
+                      : 'Güncelleme kontrolü yalnızca kurulu uygulamada aktiftir.')}
                 </span>
               }
             >
-              {items.length > 0 && (
-                <ul className="personal-update-notes">
-                  {items.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              )}
-              {(updateInstalling || updateProgress) && (
-                <div className="personal-update-progress" role="status" aria-live="polite">
-                  <div className="personal-update-progress-meta">
-                    <span>{updateProgress?.message || updateStatus || 'Hazırlanıyor…'}</span>
-                    <span className="tabular-nums">{pct !== null ? `%${pct}` : detail}</span>
-                  </div>
-                  <div className="personal-update-progress-track">
-                    <div
-                      className={`personal-update-progress-fill${pct === null ? ' is-indeterminate' : ''}`}
-                      style={pct !== null ? { width: `${pct}%` } : undefined}
-                    />
-                  </div>
-                  {pct !== null && detail && (
-                    <small className="personal-update-progress-size tabular-nums">{detail}</small>
-                  )}
-                </div>
-              )}
               <div className="personal-settings-actions">
                 <button
                   type="button"
-                  className="personal-btn-primary"
-                  disabled={updateInstalling || (!updateInfo.downloadUrl && !updateInfo.releaseUrl)}
-                  onClick={handleInstallUpdate}
+                  disabled={updateChecking || updateInstalling || !isTauri}
+                  onClick={handleCheckUpdates}
                 >
-                  <Download size={14} aria-hidden="true" />
-                  <span className="tabular-nums">
-                    {updateInstalling
-                      ? pct !== null
-                        ? `İndiriliyor (%${pct})`
-                        : 'Açılıyor…'
-                      : isAndroidRuntime()
-                        ? 'Tarayıcıda İndir'
-                        : updateNeedsInstallOnly
-                          ? 'Kurulumu Başlat'
-                          : 'İndir ve Güncelle'}
-                  </span>
+                  <RefreshCw size={14} className={updateChecking ? 'animate-spin' : undefined} aria-hidden="true" />
+                  <span>{updateChecking ? 'Kontrol ediliyor…' : 'Kontrol et'}</span>
                 </button>
-                {updateInfo.releaseUrl && (
-                  <button type="button" onClick={() => void openReleaseUrl(updateInfo.releaseUrl)}>
-                    GitHub&apos;da Aç
-                  </button>
-                )}
               </div>
             </SettingRow>
-          )}
-        </SettingsSection>
+
+            {updateInfo?.updateAvailable && (
+              <SettingRow
+                stacked
+                title={
+                  <span className="tabular-nums">
+                    v{updateInfo.currentVersion} → v{updateInfo.latestVersion} hazır
+                  </span>
+                }
+              >
+                {items.length > 0 && (
+                  <ul className="personal-update-notes">
+                    {items.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+                {(updateInstalling || updateProgress) && (
+                  <div className="personal-update-progress" role="status" aria-live="polite">
+                    <div className="personal-update-progress-meta">
+                      <span>{updateProgress?.message || updateStatus || 'Hazırlanıyor…'}</span>
+                      <span className="tabular-nums">{pct !== null ? `%${pct}` : detail}</span>
+                    </div>
+                    <div className="personal-update-progress-track">
+                      <div
+                        className={`personal-update-progress-fill${pct === null ? ' is-indeterminate' : ''}`}
+                        style={pct !== null ? { width: `${pct}%` } : undefined}
+                      />
+                    </div>
+                    {pct !== null && detail && (
+                      <small className="personal-update-progress-size tabular-nums">{detail}</small>
+                    )}
+                  </div>
+                )}
+                <div className="personal-settings-actions">
+                  <button
+                    type="button"
+                    className="personal-btn-primary"
+                    disabled={updateInstalling || (!updateInfo.downloadUrl && !updateInfo.releaseUrl)}
+                    onClick={handleInstallUpdate}
+                  >
+                    <Download size={14} aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {updateInstalling
+                        ? pct !== null
+                          ? `İndiriliyor (%${pct})`
+                          : 'Açılıyor…'
+                        : isAndroidRuntime()
+                          ? 'Tarayıcıda İndir'
+                          : updateNeedsInstallOnly
+                            ? 'Kurulumu Başlat'
+                            : 'İndir ve Güncelle'}
+                    </span>
+                  </button>
+                  {updateInfo.releaseUrl && (
+                    <button type="button" onClick={() => void openReleaseUrl(updateInfo.releaseUrl)}>
+                      GitHub&apos;da Aç
+                    </button>
+                  )}
+                </div>
+              </SettingRow>
+            )}
+          </div>
+        </FormSection>
+
+        <FormSection title="Veri gizliliği">
+          <ul className="personal-settings-privacy-list">
+            <li className="personal-settings-privacy-item">
+              <HardDrive size={15} aria-hidden="true" />
+              <span>
+                <strong>Yalnızca cihazında</strong>
+                Notlar, defterler, PDF&apos;ler ve ödemeler sunucuya gönderilmeden yerel olarak saklanır.
+              </span>
+            </li>
+            <li className="personal-settings-privacy-item">
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span>
+                <strong>Yerel Wi-Fi eşitleme</strong>
+                Cihazlar arası aktarım yalnızca aynı ağdaki eşleştirilmiş cihazlar arasında yapılır.
+              </span>
+            </li>
+            <li className="personal-settings-privacy-item">
+              <Lock size={15} aria-hidden="true" />
+              <span>
+                <strong>İsteğe bağlı not kilidi</strong>
+                Hassas notları parola ile şifreleyebilir, yedeklerini tek dosya olarak saklayabilirsin.
+              </span>
+            </li>
+          </ul>
+        </FormSection>
       </>
     );
   };
@@ -1131,10 +1328,8 @@ export function SettingsModal({
         return renderEditor();
       case 'payments':
         return renderPayments();
-      case 'storage':
-        return renderStorage();
-      case 'sync':
-        return renderSync();
+      case 'data':
+        return renderDataAndSync();
       case 'about':
         return renderAbout();
       case 'window':
@@ -1164,6 +1359,14 @@ export function SettingsModal({
       bodyClassName="is-flush"
       className="personal-settings-dialog"
       onClose={onClose}
+      footer={
+        <div className="personal-settings-footer">
+          <p className="personal-settings-footer-note">Değişiklikler otomatik olarak kaydedilir.</p>
+          <button type="button" className="ip-btn ip-btn-primary" onClick={onClose}>
+            Tamam
+          </button>
+        </div>
+      }
     >
       <div className={shellClass}>
         {showNav && (
@@ -1174,7 +1377,7 @@ export function SettingsModal({
             aria-orientation={isMobile ? undefined : 'vertical'}
             onKeyDown={onNavKeyDown}
           >
-            {SETTINGS_TABS.map(({ id, label, desc }) => {
+            {SETTINGS_TABS.map(({ id, label, desc, icon: Icon }) => {
               const active = !isMobile && tab === id;
               return (
                 <button
@@ -1191,6 +1394,9 @@ export function SettingsModal({
                   className={`personal-settings-nav-item${active ? ' is-active' : ''}`}
                   onClick={() => openTab(id)}
                 >
+                  <span className="personal-settings-nav-icon" aria-hidden="true">
+                    <Icon size={16} strokeWidth={1.8} />
+                  </span>
                   <span className="personal-settings-nav-copy">
                     <strong>{label}</strong>
                     {isMobile && <small>{desc}</small>}

@@ -21,6 +21,7 @@ interface Props {
     paper: NonNullable<Note['notebookPaper']>,
     folderId?: string | null,
     layout?: NotebookSpreadKind,
+    paperColor?: string,
   ) => void;
   onOpen: (id: string) => void;
   onUpdate: (id: string, changes: Partial<Note>) => void;
@@ -171,8 +172,8 @@ export function NotebookLibrary({
           defaultCoverColor={defaultCoverColor}
           initial={{ folderId: defaultFolderId }}
           onClose={() => setDialog(null)}
-          onSubmit={({ title, cover, paper, layout, folderId }) => {
-            onCreate(title, cover, paper, folderId, layout);
+          onSubmit={({ title, cover, paper, paperColor, layout, folderId }) => {
+            onCreate(title, cover, paper, folderId, layout, paperColor);
             setDialog(null);
           }}
         />
@@ -187,15 +188,17 @@ export function NotebookLibrary({
             title: dialog.book.title,
             cover: dialog.book.notebookCoverColor || defaultCoverColor,
             paper: dialog.book.notebookPaper || 'ruled',
+            paperColor: dialog.book.notebookPaperColor,
             layout: dialog.book.notebookVisiblePageCount === 1 || dialog.book.notebookPageLayout === 'single' ? 'single' : 'spread',
             folderId: dialog.book.folderId || null,
           }}
           onClose={() => setDialog(null)}
-          onSubmit={({ title, cover, paper, folderId }) => {
+          onSubmit={({ title, cover, paper, paperColor, folderId }) => {
             onUpdate(dialog.book.id, {
               title,
               notebookCoverColor: cover,
               notebookPaper: paper,
+              ...(paperColor ? { notebookPaperColor: paperColor } : {}),
               folderId,
             });
             setDialog(null);

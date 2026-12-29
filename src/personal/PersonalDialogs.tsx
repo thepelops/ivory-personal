@@ -12,15 +12,11 @@ export interface PersonalDialogProps {
   subtitle?: string;
   /** `subtitle` için eş anlamlı; ikisi birden verilirse `subtitle` önceliklidir. */
   description?: string;
-  /**
-   * @deprecated Faz 2'den itibaren başlık ikonları çizilmez.
-   * Geriye dönük uyumluluk için kabul edilir ve yok sayılır.
-   */
-  icon?: ReactNode;
+  /** Genişlik boyutu: `sm` (440px), `md` (540px), `lg` (720px), `xl` (1040px). */
   size?: PersonalDialogSize;
   /** Kapat düğmesinin solunda başlık satırına eklenen ek eylemler. */
   headerExtra?: ReactNode;
-  /** Gövdenin altında, `1px` ayraçla ayrılmış sabit eylem alanı (`.personal-dialog-footer`). */
+  /** Gövdenin altında, `1px solid var(--border-subtle)` ayraçla ayrılmış sabit eylem alanı. Standart iptal etiketi: `Vazgeç`. */
   footer?: ReactNode;
   footerClassName?: string;
   /**

@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
+import { FormField, SegmentedControl } from '../../personal/ui/Primitives';
 import { PersonalSelect } from '../PersonalSelect';
 import type {
   CurrencyCode,
@@ -376,20 +377,29 @@ function EditEntryDialog({ entry, onSave, onClose }: EditEntryDialogProps) {
     <PersonalDialog
       title="Ödeme kaydını düzenle"
       subtitle={entry.planName}
-      icon={<Pencil size={16} />}
       size="sm"
       onClose={onClose}
+      footer={(
+        <>
+          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
+            Vazgeç
+          </button>
+          <button type="submit" form="edit-entry-form" className="personal-btn-primary" disabled={busy}>
+            {busy ? 'Kaydediliyor...' : 'Kaydet'}
+          </button>
+        </>
+      )}
     >
-      <form className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
+      <form id="edit-entry-form" className="payment-form" onSubmit={(e) => { void handleSubmit(e); }}>
         {error && (
           <div className="personal-alert is-error" role="alert">
             {error}
           </div>
         )}
-        <div className="payment-field">
-          <span className="payment-field-label">Tutar</span>
+        <FormField label="Tutar" htmlFor="edit-entry-amount" required>
           <div className="payment-form-row">
             <input
+              id="edit-entry-amount"
               type="text"
               inputMode="decimal"
               className="payment-input"
@@ -397,25 +407,19 @@ function EditEntryDialog({ entry, onSave, onClose }: EditEntryDialogProps) {
               value={amountText}
               onChange={(e) => setAmountText(e.target.value)}
             />
-            <div className="payment-segmented" role="group" aria-label="Para birimi">
-              {CURRENCIES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className={currency === code ? 'is-active' : undefined}
-                  aria-pressed={currency === code}
-                  onClick={() => setCurrency(code)}
-                >
-                  {CURRENCY_SYMBOLS[code]}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<CurrencyCode>
+              value={currency}
+              onChange={setCurrency}
+              ariaLabel="Para birimi"
+              size="md"
+              options={CURRENCIES.map((code) => ({
+                value: code,
+                label: CURRENCY_SYMBOLS[code],
+              }))}
+            />
           </div>
-        </div>
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="edit-entry-date">
-            Ödeme tarihi
-          </label>
+        </FormField>
+        <FormField label="Ödeme tarihi" htmlFor="edit-entry-date" required>
           <input
             id="edit-entry-date"
             type="date"
@@ -423,11 +427,8 @@ function EditEntryDialog({ entry, onSave, onClose }: EditEntryDialogProps) {
             value={paidAt}
             onChange={(e) => setPaidAt(e.target.value)}
           />
-        </div>
-        <div className="payment-field">
-          <label className="payment-field-label" htmlFor="edit-entry-note">
-            Not
-          </label>
+        </FormField>
+        <FormField label="Not" htmlFor="edit-entry-note">
           <textarea
             id="edit-entry-note"
             className="payment-input payment-textarea"
@@ -435,15 +436,7 @@ function EditEntryDialog({ entry, onSave, onClose }: EditEntryDialogProps) {
             onChange={(e) => setNote(e.target.value)}
             maxLength={300}
           />
-        </div>
-        <div className="payment-dialog-footer">
-          <button type="button" className="personal-btn-secondary" onClick={onClose} disabled={busy}>
-            Vazgeç
-          </button>
-          <button type="submit" className="personal-btn-primary" disabled={busy}>
-            {busy ? 'Kaydediliyor...' : 'Kaydet'}
-          </button>
-        </div>
+        </FormField>
       </form>
     </PersonalDialog>
   );
@@ -1949,34 +1942,35 @@ export const PaymentsView = memo(function PaymentsView({
         <PersonalDialog
           title="Ödeme planını sil"
           subtitle={deletingPlan.name}
-          icon={<Trash2 size={16} />}
           size="sm"
           onClose={() => setDeletingPlan(null)}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="personal-btn-secondary"
+                disabled={deleteBusy}
+                onClick={() => setDeletingPlan(null)}
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                className="personal-btn-danger"
+                disabled={deleteBusy}
+                onClick={() => {
+                  void handleConfirmDeletePlan();
+                }}
+              >
+                {deleteBusy ? 'Siliniyor...' : 'Sil'}
+              </button>
+            </>
+          )}
         >
           <p>
             <strong>{deletingPlan.name}</strong> ödeme planı kaldırılacak. Geçmişte kaydedilmiş ödeme
             hareketleri korunur.
           </p>
-          <div className="payment-dialog-footer">
-            <button
-              type="button"
-              className="personal-btn-secondary"
-              disabled={deleteBusy}
-              onClick={() => setDeletingPlan(null)}
-            >
-              Vazgeç
-            </button>
-            <button
-              type="button"
-              className="personal-btn-danger"
-              disabled={deleteBusy}
-              onClick={() => {
-                void handleConfirmDeletePlan();
-              }}
-            >
-              {deleteBusy ? 'Siliniyor...' : 'Sil'}
-            </button>
-          </div>
         </PersonalDialog>
       )}
 
@@ -1984,34 +1978,35 @@ export const PaymentsView = memo(function PaymentsView({
         <PersonalDialog
           title="Ödeme kaydını sil"
           subtitle={`${deletingEntry.planName} · ${formatDateTr(deletingEntry.paidAt)}`}
-          icon={<Trash2 size={16} />}
           size="sm"
           onClose={() => setDeletingEntry(null)}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="personal-btn-secondary"
+                disabled={deleteBusy}
+                onClick={() => setDeletingEntry(null)}
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                className="personal-btn-danger"
+                disabled={deleteBusy}
+                onClick={() => {
+                  void handleConfirmDeleteEntry();
+                }}
+              >
+                {deleteBusy ? 'Siliniyor...' : 'Kaydı sil'}
+              </button>
+            </>
+          )}
         >
           <p>
             <strong>{formatMinor(deletingEntry.amountMinor, deletingEntry.currency)}</strong> tutarındaki
             ödeme kaydı silinecek.
           </p>
-          <div className="payment-dialog-footer">
-            <button
-              type="button"
-              className="personal-btn-secondary"
-              disabled={deleteBusy}
-              onClick={() => setDeletingEntry(null)}
-            >
-              Vazgeç
-            </button>
-            <button
-              type="button"
-              className="personal-btn-danger"
-              disabled={deleteBusy}
-              onClick={() => {
-                void handleConfirmDeleteEntry();
-              }}
-            >
-              {deleteBusy ? 'Siliniyor...' : 'Kaydı sil'}
-            </button>
-          </div>
         </PersonalDialog>
       )}
     </div>

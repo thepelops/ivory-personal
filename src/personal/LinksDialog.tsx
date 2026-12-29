@@ -70,7 +70,6 @@ export function LinksDialog({ source, items, onToggleLink, onOpenItem, onClose }
     <PersonalDialog
       title="Bağlantılar"
       subtitle={`${sourceKindLabel}: ${sourceTitle} · ${linkedCount} manuel bağlantı`}
-      icon={<Link2 size={17} />}
       size="md"
       onClose={onClose}
     >
@@ -190,7 +189,6 @@ export function CreateLinkPairDialog({ items, initialSourceId = null, onLinkPair
     <PersonalDialog
       title="Bağlantı kur"
       subtitle="Herhangi bir not, tuval, defter veya PDF'i birbirine bağla."
-      icon={<Link2 size={17} />}
       size="md"
       onClose={onClose}
     >

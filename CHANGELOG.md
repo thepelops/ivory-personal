@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Faz 2 (Ortak Modal Sözleşmesi, EntityCombobox, Oluşturma Akışları & Ayarlar SVG Tema Kartları) — 29 Aralık 2026
+
+- **Ortak modal, seçici ve menü sözleşmesi:** `PersonalDialog` boyut ölçeği (`sm`/`md`/`lg`/`xl`), sabit `footer` ve mobil tam ekran özgüllük kuralı (`100dvh`) netleştirildi; deprecated `icon` prop'u kaldırıldı. `PersonalSelect` Türkçe arama, portal ölçümü ve klavye/ARIA ile güçlendirildi ve `EntityCombobox` eklendi. `ItemActionMenu` tam klavye gezintisi ve sıçramasız ilk kare konumlamaya geçti.
+- **Ayarlar penceresi ve mini SVG tema kartları:** 5 dengeli, ikonlu sekmeye (`Görünüm ve Genel`, `Editör ve Defter`, `Ödemeler`, `Veri ve Eşitleme`, `Hakkında`) geçildi; masaüstünde `920×640` ve mobilde tam ekran `390×844` düzeni sağlandı. `Sistem`/`Açık`/`Koyu` kartlarında tam boy keskin SVG önizlemeler (`183×98px`, `Sistem` 50/50 dikey bölünme) ve canlı vurgu rengi yansıtması eklendi.
+- **Oluşturma akışları:** `CreateNotebookDialog` tek sayfa spiral ve çift sayfa ciltli canlı önizleme, 5 tek satır kâğıt rengi, hizalı `+` özel renk butonu ve `NotebookLibrary` `paperColor` bağlantısıyla yenilendi. `Yeni not` / `Yeni tuval` (`createPrompt`), `PaymentPlanDialog` (hızlı 3 alan + katlanabilir `Detaylar`), `RecordPaymentDialog`, `PaymentsView` diyalogları ve `AddPdfDialog` ortak `FormField` / `SegmentedControl` / `Vazgeç` sözleşmesine çekildi.
+- **E2E ve doğrulama:** `personal-ui`, `personal-folders-layout`, `personal-payments` ve `personal-mobile-layout` spec'leri Faz 2 rol/başlık sözleşmesine güncellendi (`npm run build`, `tsc -b --noEmit`, `test:unit` **53/53**, Chromium E2E **28/28**).
+
 ## 1.0.0 — Faz 1 (Tasarım Sistemi, Akışkan Yerleşim & Performans Temizliği) — 29 Aralık 2026
 
 - **Tasarım tokenları ve ortak UI primitifleri:** `src/personal/theme-tokens.css` içine merkezi `z-index` ve tipografi ölçekleri eklendi. `src/personal/ui/Primitives.tsx` ve `primitives.css` altında `FormField`, `FormSection`, `SegmentedControl`, `SearchInput`, `ChipFilterGroup` ve `ConfirmDialog` primitifleri oluşturuldu.

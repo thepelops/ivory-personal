@@ -1690,10 +1690,14 @@ button.payments-kpi-card:hover {
   color: var(--text-primary);
 }
 
-.payment-details-panel {
+.payment-details-panel,
+.payment-details-inner {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.payment-details-panel {
   padding: 14px 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);

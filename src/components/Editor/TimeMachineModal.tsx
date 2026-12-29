@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { History, RotateCcw, ArrowLeft, ArrowRight, Columns, Check, Clock, Layers } from 'lucide-react';
+import { RotateCcw, ArrowLeft, ArrowRight, Columns, Check, Clock, Layers } from 'lucide-react';
 import type { Note, NoteHistoryItem } from '../../types/note';
 import { computeLineDiff, type DiffSummary } from '../../utils/textDiff';
 import { computeLineDiffViaRust, isTauriCoreAvailable } from '../../utils/rustCore';
@@ -87,7 +87,6 @@ export const TimeMachineModal: React.FC<TimeMachineModalProps> = ({
       title={`Zaman Tüneli (${history.length} kayıtlı an)`}
       subtitle="Geçmiş snapshot ile güncel not arasındaki farkları inceleyin."
       ariaLabel="Zaman Tüneli ve Sürüm Karşılaştırma"
-      icon={<History size={17} />}
       size="xl"
       className="border-t-2 border-t-[var(--accent-primary)] shadow-[var(--shadow-elevated)]"
       bodyClassName="is-flush"

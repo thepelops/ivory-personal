@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Unlock, KeyRound, ShieldAlert } from 'lucide-react';
+import { Lock, Unlock, ShieldAlert } from 'lucide-react';
 import { hashPassword, encryptText, decryptText } from '../../utils/crypto';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { soundEngine } from '../../utils/soundEngine';
@@ -82,7 +82,6 @@ export const LockModal: React.FC<LockModalProps> = ({
     <PersonalDialog
       title={isCurrentlyLocked ? 'Not Kilidini Aç' : 'Notu Parola ile Kilitle'}
       ariaLabel="Not kilidi"
-      icon={isCurrentlyLocked ? <KeyRound size={17} /> : <Lock size={17} />}
       size="sm"
       className={error ? 'animate-shake' : ''}
       onClose={onClose}
