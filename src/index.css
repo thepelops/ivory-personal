@@ -57,9 +57,9 @@
   }
 }
 
-/* Subtle Paper Texture */
+/* Subtle Paper Texture (SVG feTurbulence removed for compositor performance) */
 .paper-grain {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.025'/%3E%3C/svg%3E");
+  background-image: none;
 }
 
 /* High Visibility Caret & Cursor */
@@ -2713,7 +2713,7 @@ img, video { max-width: 100%; }
 .mascot-art {
   transform: scale(1.1);
   transform-origin: bottom center;
-  filter: drop-shadow(0 5px 8px rgb(0 0 0 / 28%)) drop-shadow(0 -1px 1px rgb(255 255 255 / 14%));
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 24%));
 }
 
 /* Note title in canvas mode */

@@ -1,5 +1,14 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 — Faz 1 (Tasarım Sistemi, Akışkan Yerleşim & Performans Temizliği) — 29 Aralık 2026
+
+- **Tasarım tokenları ve ortak UI primitifleri:** `src/personal/theme-tokens.css` içine merkezi `z-index` ve tipografi ölçekleri eklendi. `src/personal/ui/Primitives.tsx` ve `primitives.css` altında `FormField`, `FormSection`, `SegmentedControl`, `SearchInput`, `ChipFilterGroup` ve `ConfirmDialog` primitifleri oluşturuldu.
+- **Ölü kod/tema dosyaları ve CSS temizliği:** `src/studio-theme-tokens.css`, `src/utils/themeCatalog.ts` ve `scripts/generate-theme-tokens.mjs` kaldırıldı; `package.json`, `playwright.config.ts`, `src/utils/storage.ts`, `src/components/Graph/graphThemes.ts`, `MindNetworkView.tsx` ve `src/personal/personal.css` referansları temizlendi.
+- **Android sürüm kodu:** `src-tauri/tauri.conf.json` içinde `bundle.android.versionCode: 10000` tanımlandı.
+- **Akışkan tam genişlik masaüstü yerleşimi ve filtre sadeleştirmesi:** Başlangıç, Klasör, Defterler, PDF'ler, Ödemeler ve Profil görünümlerinde `max-width` kısıtları kaldırılıp tam genişlik akışa (`padding: 28px`) geçildi. `.paper-grain` SVG gürültü filtresi kaldırıldı; `.mascot-art` ve defter tek sayfa gölgeleri sadeleştirildi.
+- **Performans optimizasyonları:** `PersonalApp.tsx` içinde LAN fingerprint/wire payload önbelleklemesi, `useMemo` arama indeksi (`normalizeSearchText`) ve `embeddedOpenTaskCount` memoizasyonu eklendi. `InfiniteCanvas.tsx` spread eşleme hesapları memoize edildi.
+- **Test ve doğrulama güncellemeleri:** `playwright.config.ts` temizlendi; `tests/personal-folders-layout.spec.ts` (**2/2**), `personal-mobile-layout.spec.ts` ve `personal-notebook-typing.spec.ts` içindeki eski seçiciler güncellendi. `npm run build`, `tsc -b --noEmit` ve `test:unit` (**53/53**) geçti.
+
 ## 1.0.0 (Hazırlık) — 29 Aralık 2026
 
 - **Bağlantılar (Zihin Ağı):** `Bağlantılar` ekranı varsayılan olarak açıldı; arayüz sadeleştirildi (arama, Tümü/Bağlantılılar, boş durum rehberi ve ikincil ayar paneli) ve tüm renkleri Mora ↔ Fildişi + 9 vurgu rengine canlı bağlandı. Not düzenleyicide `[[` yanında `/bagla` komutu eklendi.

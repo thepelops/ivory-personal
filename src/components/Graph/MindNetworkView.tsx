@@ -9,7 +9,6 @@ import {
   SimulationParams,
 } from '../../utils/graphEngine';
 import {
-  getGraphTheme,
   getPersonalGraphTheme,
   drawGraphBackground,
   drawGraphLinks,
@@ -202,7 +201,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   }, [colorMode]);
 
   const themeConfig = useMemo(
-    () => (personalTheme ? getPersonalGraphTheme(personalTheme, resolvedColorMode) : getGraphTheme(theme, themeMode)),
+    () => getPersonalGraphTheme(personalTheme ?? 'monochrome', resolvedColorMode),
     [personalTheme, theme, themeMode, resolvedColorMode, resolvedAccent]
   );
 

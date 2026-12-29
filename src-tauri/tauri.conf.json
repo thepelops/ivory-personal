@@ -31,6 +31,9 @@
     "shortDescription": "Kişisel not, çizim ve ödeme takip alanı",
     "longDescription": "Çevrimdışı öncelikli kişisel not, tuval, PDF çalışma ve ödeme takip çalışma alanı.",
     "category": "Productivity",
+    "android": {
+      "versionCode": 10000
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

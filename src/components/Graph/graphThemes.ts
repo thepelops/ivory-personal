@@ -1,5 +1,4 @@
-import { STUDIO_THEMES, getStudioThemeVariant } from '../../utils/themeCatalog';
-import type { ThemeType, ThemeMode } from '../../types/note';
+import type { ThemeType } from '../../types/note';
 import type { GraphNode, GraphLink } from '../../utils/graphEngine';
 
 export interface GraphThemeConfig {
@@ -59,10 +58,10 @@ export function getPersonalGraphTheme(
       : 'dark');
   const isLight = mode === 'light';
 
-  const bgCanvas = readCssVar('--bg-main', isLight ? 'Canvas' : 'Canvas');
+  const bgCanvas = readCssVar('--bg-main', 'Canvas');
   const borderSubtle = readCssVar('--border-subtle', isLight ? 'rgba(28, 26, 34, 0.11)' : 'rgba(255, 255, 255, 0.10)');
   const borderStrong = readCssVar('--border-strong', isLight ? 'rgba(28, 26, 34, 0.22)' : 'rgba(255, 255, 255, 0.18)');
-  const accentPrimary = readCssVar('--accent-primary', isLight ? 'Highlight' : 'Highlight');
+  const accentPrimary = readCssVar('--accent-primary', 'Highlight');
   const accentWarm = readCssVar('--accent-warm', accentPrimary);
   const bgCard = readCssVar('--bg-card', bgCanvas);
   const bgSidebar = readCssVar('--bg-sidebar', bgCanvas);
@@ -90,14 +89,6 @@ export function getPersonalGraphTheme(
     crtScanlines: false,
   };
 }
-
-export function getGraphTheme(id: ThemeType, mode?: ThemeMode): GraphThemeConfig {
-  const theme = getStudioThemeVariant(id, mode);
-  const c = theme.colors;
-  return { bgCanvas: c['bg-main'], gridColor: c['border-subtle'], gridType: theme.dark ? 'dots' : 'dots', edgeColor: c['border-subtle'], edgeActiveColor: c['accent-primary'], pulseColor: c['accent-primary'], nodeDefaultFill: c['bg-card'], nodeBorder: c['accent-primary'], nodeText: c['text-primary'], nodeTextMuted: c['text-secondary'], nodeGhostFill: c['bg-hover'], nodeGhostBorder: c['border-subtle'], haloColor: c['accent-light'], fontFamily: CANVAS_UI_FONT, fontFamilySub: CANVAS_UI_FONT, tagNodeColor: c['accent-primary'], accentPrimary: c['accent-primary'], crtScanlines: false };
-}
-
-export const GRAPH_THEMES = Object.fromEntries(STUDIO_THEMES.map(theme => [theme.id, getGraphTheme(theme.id)])) as Record<ThemeType, GraphThemeConfig>;
 
 /**
  * Draws the atmospheric thematic canvas background pattern (dots, stars, grid, sprinkles)

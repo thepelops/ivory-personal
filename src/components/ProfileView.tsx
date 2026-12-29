@@ -331,7 +331,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       className="h-full overflow-y-auto px-4 py-6 sm:px-7 sm:py-8 lg:px-10 text-[var(--text-primary)]"
       aria-label="Profil ve çalışma özeti"
     >
-      <div className="max-w-[920px] mx-auto space-y-5 pb-6">
+      <div className="w-full space-y-5 pb-6">
         <header className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] border-t-2 border-t-[var(--accent-primary)] bg-[var(--bg-card)] px-5 py-5 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="text-xs font-mono uppercase tracking-[0.08em] text-[var(--text-muted)]">{todayLabel}</div>

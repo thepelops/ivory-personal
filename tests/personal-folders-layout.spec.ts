@@ -172,7 +172,7 @@ test.describe('Ivory Personal UI layout, toolbar, sidebar & folder overhaul', ()
     // 3. Open unified FolderView and verify note appears there
     await folderRow.locator('.personal-folder-select-btn').click();
     await expect(page.locator('.personal-folder-view h1')).toContainText('Üniversite');
-    await expect(page.locator('.personal-folder-view h1 .personal-heading-count')).toContainText('1 çalışma');
+    await expect(page.locator('.personal-folder-view .personal-folder-view-meta')).toContainText('1 ÇALIŞMA');
     await expect(page.locator('.personal-folder-card', { hasText: 'Matematik 101' })).toBeVisible();
 
     // 4. Create a second colored folder & move item via ⋯ menu
@@ -186,7 +186,7 @@ test.describe('Ivory Personal UI layout, toolbar, sidebar & folder overhaul', ()
     await page.getByRole('menuitemradio', { name: 'Projeler' }).click();
 
     // Item moved out of Üniversite into Projeler
-    await expect(page.locator('.personal-folder-view h1 .personal-heading-count')).toContainText('0 çalışma');
+    await expect(page.locator('.personal-folder-view .personal-folder-view-meta')).toContainText('0 ÇALIŞMA');
     await page.locator('.personal-folder-row', { hasText: 'Projeler' }).locator('.personal-folder-select-btn').click();
     await expect(page.locator('.personal-folder-card', { hasText: 'Matematik 101' })).toBeVisible();
 

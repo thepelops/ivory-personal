@@ -16,6 +16,25 @@
 @font-face { font-family: 'Newsreader'; font-style: normal; font-weight: 400 600; font-display: swap; src: url('/fonts/Newsreader-Normal-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Newsreader'; font-style: normal; font-weight: 400 600; font-display: swap; src: url('/fonts/Newsreader-Normal-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
+/* Shared Scale Tokens — Z-index & Type Scale (Dual-theme invariant) */
+:root,
+html[data-ivory-personal] {
+  /* Central Z-Index Scale */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-menu: 60;
+  --z-popover: 80;
+  --z-dialog: 120;
+  --z-toast: 200;
+
+  /* Typography Scale (complements ink tokens --text-primary/--text-strong/...) */
+  --text-xs: 0.75rem;    /* 12px */
+  --text-sm: 0.8125rem;  /* 13px */
+  --text-base: 0.875rem; /* 14px */
+  --text-lg: 1rem;       /* 16px */
+  --text-xl: 1.25rem;    /* 20px */
+}
+
 /* Dark — Mora (Default) */
 html[data-ivory-personal] {
   color-scheme: dark;

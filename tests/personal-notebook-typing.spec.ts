@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 async function start(page: Page) {
   await page.goto('/personal.html');
   await page.getByRole('button', { name: 'Cihazda çalışma alanı oluştur' }).click();
-  await expect(page.getByRole('heading', { name: 'Başlangıç', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Günaydın|İyi günler|İyi akşamlar|İyi geceler)\./ })).toBeVisible();
 }
 
 async function createNotebook(page: Page, title = 'Klavye Test Defteri') {
@@ -12,12 +12,12 @@ async function createNotebook(page: Page, title = 'Klavye Test Defteri') {
   if (await navToggle.isVisible()) {
     await navToggle.click();
   }
-  await page.getByRole('button', { name: 'Defterler', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Ana gezinme' }).getByRole('button', { name: 'Defterler', exact: true }).click();
   await page.getByRole('button', { name: 'Yeni defter', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: 'Yeni defter oluştur' });
+  const modal = page.getByRole('dialog', { name: 'Yeni defter' });
   await expect(modal).toBeVisible();
   await modal.getByPlaceholder('Örn. Biyoloji ders notları').fill(title);
-  await modal.getByRole('button', { name: 'Defteri oluştur' }).click();
+  await modal.getByRole('button', { name: 'Defter Oluştur' }).click();
   await expect(page.locator('.notebook-reader')).toBeVisible();
 }
 
@@ -40,7 +40,7 @@ test('notebook opens in Yaz mode, persists Turkish typed text across reload', as
   await page.waitForTimeout(350);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Defterler', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Ana gezinme' }).getByRole('button', { name: 'Defterler', exact: true }).click();
   await page.getByRole('button', { name: 'Türkçe Not Defteri defterini aç' }).click();
 
   await expect(page.locator('[data-notebook-page-editor="1"]')).toContainText(
@@ -139,7 +139,7 @@ test('font picker switches built-in, system, and uploaded custom font files acro
   // Reload and verify custom font persists
   await page.waitForTimeout(300);
   await page.reload();
-  await page.getByRole('button', { name: 'Defterler', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Ana gezinme' }).getByRole('button', { name: 'Defterler', exact: true }).click();
   await page.getByRole('button', { name: 'Font Test Defteri defterini aç' }).click();
   await expect(page.locator('[data-notebook-page-editor="1"]')).toHaveCSS('font-family', /IvoryCustom-/i);
 });

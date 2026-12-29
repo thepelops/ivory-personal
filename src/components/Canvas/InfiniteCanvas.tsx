@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { NotebookHistory, owningPage, equalElement, PAGE_HEIGHT as NOTEBOOK_PAGE_HEIGHT, PAGE_WIDTH as NOTEBOOK_PAGE_WIDTH, PAGE_GUTTER as NOTEBOOK_PAGE_GUTTER, type PageRegion } from '../Notebook/notebookModel';
 import type { CanvasElement, Note } from '../../types/note';
 import { Type, Trash2, ZoomIn, ZoomOut, MousePointer2, Palette, X, GripVertical } from 'lucide-react';
@@ -698,7 +698,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     const rect = containerRectRef.current.width > 0 ? containerRectRef.current : (containerRef.current?.getBoundingClientRect() || { left: 0, top: 0 });
     return screenPoint({ x: clientX, y: clientY }, rect, viewportRef.current);
   };
-  const getActiveSpreadInfo = () => {
+  const activeSpreadInfo = useMemo(() => {
     if (!pdfStudyMode || pdfPageLayout !== 'spread' || !activePdf) return null;
     const pdf = note.localPdfs?.find(item => item.id === activePdf);
     if (!pdf || activePdfPage >= pdf.pageCount) return null;
@@ -717,16 +717,18 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       dx: rightVisual.x - rightCanonical.x,
       dy: rightVisual.y - rightCanonical.y,
     };
-  };
-  const toVisualEl = (el: CanvasElement): CanvasElement => {
-    const spread = getActiveSpreadInfo();
-    return spread && el.pdfPageRef?.page === spread.rightPage ? moveElement(el, spread.dx, spread.dy) : el;
-  };
-  const toCanonicalEl = (el: CanvasElement): CanvasElement => {
-    const spread = getActiveSpreadInfo();
-    return spread && el.pdfPageRef?.page === spread.rightPage ? moveElement(el, -spread.dx, -spread.dy) : el;
-  };
-  const visualElements = pdfStudyMode && pdfPageLayout === 'spread' ? elements.map(toVisualEl) : elements;
+  }, [pdfStudyMode, pdfPageLayout, activePdf, note.localPdfs, activePdfPage]);
+  const getActiveSpreadInfo = useCallback(() => activeSpreadInfo, [activeSpreadInfo]);
+  const toVisualEl = useCallback((el: CanvasElement): CanvasElement => {
+    return activeSpreadInfo && el.pdfPageRef?.page === activeSpreadInfo.rightPage ? moveElement(el, activeSpreadInfo.dx, activeSpreadInfo.dy) : el;
+  }, [activeSpreadInfo]);
+  const toCanonicalEl = useCallback((el: CanvasElement): CanvasElement => {
+    return activeSpreadInfo && el.pdfPageRef?.page === activeSpreadInfo.rightPage ? moveElement(el, -activeSpreadInfo.dx, -activeSpreadInfo.dy) : el;
+  }, [activeSpreadInfo]);
+  const visualElements = useMemo(
+    () => (pdfStudyMode && pdfPageLayout === 'spread' && activeSpreadInfo ? elements.map(toVisualEl) : elements),
+    [pdfStudyMode, pdfPageLayout, activeSpreadInfo, elements, toVisualEl],
+  );
   const selectedBounds = selectionBounds(visualElements, selectedIds);
   const selectedSticky = selectedIds.length === 1 ? visualElements.find(el => el.id === selectedIds[0] && el.type === 'sticky') : undefined;
   const activeStickyPicker = stickyPaletteId ? elements.find(el => el.id === stickyPaletteId && el.type === 'sticky') : undefined;

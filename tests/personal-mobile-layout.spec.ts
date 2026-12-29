@@ -94,7 +94,7 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
 
         // 2. Settings opened from sidebar drawer (verifies drawer closes + full-screen sheet)
         await openDrawer(page);
-        await page.locator('.personal-nav').getByRole('button', { name: 'Pencere ayarları' }).click();
+        await page.locator('.personal-nav').getByRole('button', { name: 'Ayarlar', exact: true }).click();
         const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' });
         await expect(settingsDialog).toBeVisible();
         await expect(page.locator('.personal-nav.is-open')).toHaveCount(0);
@@ -243,7 +243,7 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         // 10. Soft Light Theme verification & captures (Xiaomi 15T 412x915)
         if (device.slug === '412x915') {
           await openDrawer(page);
-          await page.locator('.personal-nav').getByRole('button', { name: 'Pencere ayarları' }).click();
+          await page.locator('.personal-nav').getByRole('button', { name: 'Ayarlar', exact: true }).click();
           const sDlg = page.getByRole('dialog', { name: 'Ayarlar' });
           await expect(sDlg).toBeVisible();
           await sDlg.getByRole('button', { name: 'Açık', exact: true }).click();

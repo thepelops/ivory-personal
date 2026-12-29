@@ -124,6 +124,14 @@ const SHORT_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month:
 const SHORT_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const HOME_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+function normalizeSearchText(value: string): string {
+  return value
+    .toLocaleLowerCase('tr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i');
+}
+
 function getHomeGreeting(date: Date): string {
   const hour = date.getHours();
   if (hour >= 5 && hour < 12) return 'Günaydın';
@@ -624,8 +632,56 @@ export function PersonalApp() {
     }
   }, [incomingPairRequest, pushTrustedPeersToRust]);
 
-  const buildLanWirePayload = useCallback(async (): Promise<string> => {
+  const lanWirePayloadCacheRef = useRef<{
+    notes: Note[];
+    plans: PaymentPlan[];
+    entries: PaymentEntry[];
+    tasks: TaskRecord[];
+    payload: string;
+  } | null>(null);
+  const workspaceFpCacheRef = useRef<{
+    notes: Note[];
+    plans: PaymentPlan[];
+    entries: PaymentEntry[];
+    tasks: TaskRecord[];
+    fingerprint: string;
+  } | null>(null);
+
+  const getWorkspaceFingerprint = useCallback((): string => {
+    const notes = latestNotesRef.current;
     const plans = latestPaymentPlansRef.current;
+    const entries = latestPaymentEntriesRef.current;
+    const tasks = latestTasksRef.current;
+    const cached = workspaceFpCacheRef.current;
+    if (
+      cached &&
+      cached.notes === notes &&
+      cached.plans === plans &&
+      cached.entries === entries &&
+      cached.tasks === tasks
+    ) {
+      return cached.fingerprint;
+    }
+    const fingerprint = computeWorkspaceFingerprint(notes, plans, entries, tasks);
+    workspaceFpCacheRef.current = { notes, plans, entries, tasks, fingerprint };
+    return fingerprint;
+  }, []);
+
+  const buildLanWirePayload = useCallback(async (): Promise<string> => {
+    const notes = latestNotesRef.current;
+    const plans = latestPaymentPlansRef.current;
+    const entries = latestPaymentEntriesRef.current;
+    const tasks = latestTasksRef.current;
+    const cached = lanWirePayloadCacheRef.current;
+    if (
+      cached &&
+      cached.notes === notes &&
+      cached.plans === plans &&
+      cached.entries === entries &&
+      cached.tasks === tasks
+    ) {
+      return cached.payload;
+    }
     const logoAssets: Record<string, LanLogoAssetData> = {};
     for (const plan of plans) {
       if (!plan.logoAssetPath || !plan.logoMime || logoAssets[plan.logoAssetPath]) continue;
@@ -639,13 +695,15 @@ export function PersonalApp() {
         // Ignore missing/unreadable logo asset during sync.
       }
     }
-    return serializeLanWirePayload(
-      latestNotesRef.current,
+    const payload = serializeLanWirePayload(
+      notes,
       plans,
-      latestPaymentEntriesRef.current,
+      entries,
       logoAssets,
-      latestTasksRef.current,
+      tasks,
     );
+    lanWirePayloadCacheRef.current = { notes, plans, entries, tasks, payload };
+    return payload;
   }, []);
 
   const applyIncomingLanWire = useCallback(async (rawJson: string): Promise<{
@@ -701,12 +759,7 @@ export function PersonalApp() {
       const { invoke } = await import('@tauri-apps/api/core');
       const trusted = trustedLanPeersRef.current.find(t => t.deviceId === peer.deviceId);
       const myWireJson = await buildLanWirePayload();
-      const myFp = computeWorkspaceFingerprint(
-        latestNotesRef.current,
-        latestPaymentPlansRef.current,
-        latestPaymentEntriesRef.current,
-        latestTasksRef.current,
-      );
+      const myFp = getWorkspaceFingerprint();
       const rawJson = await invoke<string>('fetch_lan_peer_notes', {
         ip: peer.ip,
         port: peer.port,
@@ -736,7 +789,7 @@ export function PersonalApp() {
     } finally {
       lanSyncBusyRef.current = false;
     }
-  }, [buildLanWirePayload, applyIncomingLanWire, getLanDeviceId]);
+  }, [buildLanWirePayload, getWorkspaceFingerprint, applyIncomingLanWire, getLanDeviceId]);
 
   const handleRescanPeers = useCallback(async () => {
     if (!isNative()) return;
@@ -925,12 +978,7 @@ export function PersonalApp() {
         }
 
         if (lanAutoSyncRef.current) {
-          const myFp = computeWorkspaceFingerprint(
-            latestNotesRef.current,
-            latestPaymentPlansRef.current,
-            latestPaymentEntriesRef.current,
-            latestTasksRef.current,
-          );
+          const myFp = getWorkspaceFingerprint();
           for (const peer of peers) {
             if (disposed || !peer.paired) continue;
             const pairKeyFp = computePairSyncKey(peer.fingerprint, myFp);
@@ -952,12 +1000,7 @@ export function PersonalApp() {
           deviceId,
           deviceName,
           notesJson: initialWireJson,
-          fingerprint: computeWorkspaceFingerprint(
-            latestNotesRef.current,
-            latestPaymentPlansRef.current,
-            latestPaymentEntriesRef.current,
-            latestTasksRef.current,
-          ),
+          fingerprint: getWorkspaceFingerprint(),
           trustedPeers: trustedLanPeersRef.current,
         })
       );
@@ -973,7 +1016,7 @@ export function PersonalApp() {
       window.clearInterval(timer);
       void import('@tauri-apps/api/core').then(({ invoke }) => invoke('stop_lan_presence')).catch(() => undefined);
     };
-  }, [ws.engine, lanAutoSync, lanSyncOpen, lanDeviceName, syncWithPeer, buildLanWirePayload, applyIncomingLanWire, getLanDeviceId, pushTrustedPeersToRust]);
+  }, [ws.engine, lanAutoSync, lanSyncOpen, lanDeviceName, syncWithPeer, buildLanWirePayload, getWorkspaceFingerprint, applyIncomingLanWire, getLanDeviceId, pushTrustedPeersToRust]);
 
   useEffect(() => {
     if (!isNative() || !ws.engine || (!lanAutoSync && !lanSyncOpen)) return;
@@ -982,18 +1025,13 @@ export function PersonalApp() {
         import('@tauri-apps/api/core').then(({ invoke }) =>
           invoke('update_lan_presence_notes', {
             notesJson: wireJson,
-            fingerprint: computeWorkspaceFingerprint(
-              latestNotesRef.current,
-              latestPaymentPlansRef.current,
-              latestPaymentEntriesRef.current,
-              latestTasksRef.current,
-            ),
+            fingerprint: getWorkspaceFingerprint(),
           })
         )
       ).catch(() => undefined);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [ws.engine, ws.notes, ws.paymentPlans, ws.paymentEntries, ws.tasks, lanAutoSync, lanSyncOpen, buildLanWirePayload]);
+  }, [ws.engine, ws.notes, ws.paymentPlans, ws.paymentEntries, ws.tasks, lanAutoSync, lanSyncOpen, buildLanWirePayload, getWorkspaceFingerprint]);
   useEffect(() => { soundEngine.setUiSoundsEnabled(false); }, []);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -1372,12 +1410,25 @@ export function PersonalApp() {
     () => (folderId ? live.filter(n => n.folderId === folderId) : []),
     [live, folderId],
   );
+  const searchIndex = useMemo(() => {
+    const index = new Map<string, string>();
+    for (const n of live) {
+      const body = n.isLocked ? '' : (n.content || '');
+      const tags = n.tags?.length ? n.tags.join(' ') : '';
+      index.set(n.id, normalizeSearchText(`${n.title || ''} ${body} ${tags}`));
+    }
+    return index;
+  }, [live]);
   const filtered = useMemo(() => {
-    const normalizedQuery = query.toLocaleLowerCase('tr');
+    const normalizedQuery = normalizeSearchText(query.trim());
     return regular
-      .filter(n => !n.isTrashed && (view === 'canvas' ? n.mode === 'canvas' : n.mode !== 'canvas') && (!folderId || n.folderId === folderId) && (!normalizedQuery || `${n.title} ${n.isLocked ? '' : n.content} ${n.tags.join(' ')}`.toLocaleLowerCase('tr').includes(normalizedQuery)))
+      .filter(n => !n.isTrashed && (view === 'canvas' ? n.mode === 'canvas' : n.mode !== 'canvas') && (!folderId || n.folderId === folderId) && (!normalizedQuery || (searchIndex.get(n.id) ?? '').includes(normalizedQuery)))
       .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
-  }, [regular, view, folderId, query]);
+  }, [regular, view, folderId, query, searchIndex]);
+  const embeddedOpenTaskCount = useMemo(
+    () => extractTasks(regular).filter(t => t.status !== 'completed').length,
+    [regular],
+  );
   const conflicts = useMemo(() => [...ws.states].filter(([, s]) => s.conflicted), [ws.states]);
   const revisionTimestamps = useMemo(() => {
     const timestamps: number[] = [];
@@ -2251,9 +2302,8 @@ export function PersonalApp() {
         const lastItem = sortedLive.find(n => !n.isLocked) ?? null;
         const recentItems = sortedLive.filter(n => n.id !== lastItem?.id).slice(0, 14);
         const openTasks = ws.tasks.filter(t => !t.deleted && t.status !== 'completed');
-        const embeddedOpenTasks = extractTasks(regular).filter(t => t.status !== 'completed');
         const homeOpenTaskCount = {
-          total: openTasks.length + embeddedOpenTasks.length,
+          total: openTasks.length + embeddedOpenTaskCount,
           due: openTasks.filter(t => t.dueDate && t.dueDate <= currentTodayIso).length,
           overdue: openTasks.filter(t => t.dueDate && t.dueDate < currentTodayIso).length,
         };

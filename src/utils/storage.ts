@@ -1,7 +1,17 @@
-import { AppSettings, Folder, Note } from '../types/note';
+import { AppSettings, Folder, Note, ThemeMode, ThemeType } from '../types/note';
 import { initialFolders, initialNotes } from './sampleNotes';
-import { getStudioTheme, resolveThemeMode } from './themeCatalog';
 import { isRecordedAmbient, safeVolume, safeTempo, safeMetronomeTone } from './focusAudio';
+
+const VALID_THEMES = new Set<ThemeType>(['ivory', 'noir', 'nordic', 'sage', 'sienna', 'kitty', 'aurelle', 'hello-kitty']);
+
+function normalizeTheme(theme?: ThemeType | string): ThemeType {
+  if (theme && VALID_THEMES.has(theme as ThemeType)) return theme as ThemeType;
+  return 'ivory';
+}
+
+function normalizeThemeMode(mode?: ThemeMode | string): ThemeMode {
+  return mode === 'dark' ? 'dark' : 'light';
+}
 
 const STORAGE_KEYS = {
   NOTES: 'ivory_notes_v4',
@@ -226,9 +236,8 @@ export function loadSettings(): AppSettings {
     return {
       ...defaultSettings,
       ...saved,
-      // The retired bat theme migrates to Sienna; other preferences are preserved.
-      theme: getStudioTheme(saved.theme).id,
-      themeMode: resolveThemeMode(saved.theme, saved.themeMode),
+      theme: normalizeTheme(saved.theme),
+      themeMode: normalizeThemeMode(saved.themeMode),
       uiSoundsEnabled: saved.uiSoundsConfigured ? saved.uiSoundsEnabled === true : true,
       uiSoundsConfigured: true,
       ambientSound: isRecordedAmbient(saved.ambientSound) ? saved.ambientSound : 'none',
@@ -244,7 +253,7 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(settings: AppSettings): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ ...settings, theme: getStudioTheme(settings.theme).id, themeMode: resolveThemeMode(settings.theme, settings.themeMode) }));
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ ...settings, theme: normalizeTheme(settings.theme), themeMode: normalizeThemeMode(settings.themeMode) }));
   } catch (err) {
     console.error('Settings save error:', err);
   }

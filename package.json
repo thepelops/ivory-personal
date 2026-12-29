@@ -9,9 +9,9 @@
   },
   "type": "module",
   "scripts": {
-    "predev": "node scripts/generate-theme-tokens.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "predev": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/generate-theme-tokens.mjs && node scripts/copy-pdfjs-assets.mjs",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4180 --open /personal.html",
     "test": "playwright test personal- --project=chromium --project=webkit",
