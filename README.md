@@ -52,8 +52,10 @@ Tüm veriler cihazda saklanır; telemetri veya hesap zorunluluğu yoktur. Günce
 npm install
 npm run dev                                             # geliştirme sunucusu
 npm run build                                           # tip kontrolü + derleme
+npm run lint                                            # oxlint kontrolü
 npm run test:unit                                       # birim testler
 cargo test --manifest-path crates/ivory-core/Cargo.toml # Rust çekirdek testleri
+cargo test --manifest-path src-tauri/Cargo.toml         # Tauri backend testleri
 ```
 
 Paketleme (Tauri v2):
@@ -94,8 +96,9 @@ Grab builds from [Releases](https://github.com/thepelops/ivory-personal/releases
 ### Build
 
 ```bash
-npm install && npm run build && npm run test:unit
+npm install && npm run build && npm run lint && npm run test:unit
 cargo test --manifest-path crates/ivory-core/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ---

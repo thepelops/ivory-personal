@@ -20,7 +20,7 @@ Denetim bulguları doğrultusunda LAN Sync güvenliği, çevrimdışı CSP, gün
 - `npm run test:unit`: **58/58** geçti (12 suite).
 - `npm run build` (`tsc -b && vite build`): **0 hata** (`dist-personal/`).
 - `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **22/22** geçti, 0 uyarı.
-- `cargo test --manifest-path src-tauri/Cargo.toml`: **17/17** geçti, 0 uyarı (`#10`).
+- `cargo test --manifest-path src-tauri/Cargo.toml`: **17/17** geçti, 0 uyarı.
 - `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
 
 ## 1.0.0 — 30 Aralık 2026
@@ -34,7 +34,7 @@ Ivory Personal'ın ilk kararlı `1.0.0` sürümü (`Android versionCode: 10000`)
 - **Çevrimdışı yazı tipleri:** `DM Sans` ve `Newsreader` (latin + latin-ext, normal + italic) `.woff2` dosyaları uygulamayla birlikte sunuluyor.
 
 ### Modallar, Seçiciler ve 5 Sekmeli Ayarlar
-- **Ortak modal sözleşmesi:** `PersonalDialog` boyut ölçeği (`sm 440 / md 540 / lg 720`), sabit alt buton çubuğu, tek buton dili (`Vazgeç`) ve mobil `100dvh` desteğiyle standartlaştırıldı.
+- **Ortak modal sözleşmesi:** `PersonalDialog` boyut ölçeği (`sm 440 / md 540 / lg 720 / xl 1040`), sabit alt buton çubuğu, tek buton dili (`Vazgeç`) ve mobil `100dvh` desteğiyle standartlaştırıldı.
 - **`EntityCombobox` ve `ItemActionMenu`:** Türkçe arama, tür rozeti, alt metin, DOM ölçümüyle sıçramasız konumlama, tam klavye gezintisi (`ArrowUp/Down/Home/End`) ve iç kaydırma eklendi.
 - **Oluşturma akışları:** Yeni Tuval, Yeni Ödeme / Kayıt (`PaymentPlanDialog`, `RecordPaymentDialog`, `PaymentsView` — hızlı temel alanlar + katlanabilir detaylar) ve `AddPdfDialog` ortak sözleşmeye taşındı.
 - **Ayarlar & mini SVG tema kartları:** `920×640px` dengeli pencere, ikonlu 5 sekme (`Görünüm ve Genel`, `Editör ve Defter`, `Ödemeler`, `Veri ve Eşitleme`, `Hakkında`); Notlar arayüzünü yansıtan keskin SVG tema önizlemeleri ve `Sistem` için 50/50 dikey açık/koyu bölünme.
