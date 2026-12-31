@@ -141,123 +141,22 @@ export const resolveNotebookFont = (
 };
 
 
-// --- Google Fonts'u ihtiyaç olunca yükle (ilk açılışı hızlı tutmak için) ---
-const FONT_SPECS: Record<string, string> = {
-  spacegrotesk: 'Space+Grotesk:wght@400;500;600;700',
-  bricolage: 'Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700',
-  fraunces: 'Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400',
-  syne: 'Syne:wght@400;500;600;700;800',
-  sora: 'Sora:wght@400;500;600;700',
-  lexend: 'Lexend:wght@300;400;500;600;700',
-  crimson: 'Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400',
-  kalam: 'Kalam:wght@300;400;700',
-  ubuntu: 'Ubuntu:ital,wght@0,400;0,500;0,700;1,400;1,700',
-  plexserif: 'IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700',
-  inconsolata: 'Inconsolata:wght@400;500;600;700',
-  marck: 'Marck+Script',
-  comfortaa: 'Comfortaa:wght@400;500;600;700',
-  amatic: 'Amatic+SC:wght@400;700',
-  alegreya: 'Alegreya:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700',
-  unbounded: 'Unbounded:wght@400;500;600;700',
-  bitter: 'Bitter:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700',
-  oswald: 'Oswald:wght@400;500;600;700',
-  sans: 'Plus+Jakarta+Sans:wght@300;400;500;600;700;800',
-  serif: 'Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400',
-  mono: 'JetBrains+Mono:wght@400;500;600;700',
-  terminal: 'Share+Tech+Mono',
-  vt323: 'VT323',
-  sourcesans: 'Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700',
-  literata: 'Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;0,7..72,700;1,7..72,400;1,7..72,600;1,7..72,700',
-  inter: 'Inter:wght@400;500;600;700',
-  poppins: 'Poppins:wght@400;500;600;700',
-  nunito: 'Nunito:wght@400;600;700',
-  quicksand: 'Quicksand:wght@400;500;600;700',
-  lora: 'Lora:ital,wght@0,400;0,500;0,600;0,700;1,400',
-  merriweather: 'Merriweather:wght@400;700',
-  playfair: 'Playfair+Display:wght@400;600;700',
-  firacode: 'Fira+Code:wght@400;500;600',
-  caveat: 'Caveat:wght@400;500;600;700',
-  patrick: 'Patrick+Hand',
-  dancing: 'Dancing+Script:wght@400;600;700',
-  pacifico: 'Pacifico',
-  plexmono: 'IBM+Plex+Mono:wght@400;500;600',
-  spacemono: 'Space+Mono:wght@400;700',
-  courierprime: 'Courier+Prime:wght@400;700',
-  pressstart: 'Press+Start+2P',
-  fredoka: 'Fredoka:wght@400;500;600;700',
-  baloo: 'Baloo+2:wght@400;500;600;700',
-  chewy: 'Chewy',
-  bubblegum: 'Bubblegum+Sans',
-  sniglet: 'Sniglet:wght@400;800',
-  cormorant: 'Cormorant+Garamond:wght@400;500;600;700',
-  cinzel: 'Cinzel:wght@400;500;600;700',
-  outfit: 'Outfit:wght@300;400;500;600;700',
-  josefin: 'Josefin+Sans:wght@400;500;600;700',
+// --- Çevrimdışı öncelikli font yönetimi (harici CDN/Google Fonts isteği yok) ---
+// Yerleşik yerel fontlar (public/fonts/) theme-tokens.css içinde @font-face ile yüklenir;
+// diğer yazı tipi adları sistemde kuruluysa kullanılır, yoksa güvenli fallback'e düşer.
+
+/** Dış ağ isteği yapmadan mevcut API sözleşmesini koruyan çevrimdışı no-op. */
+export const ensureFonts = (_ids: readonly (string | undefined)[]): void => {
+  // Strictly offline-first: never inject remote stylesheet links at runtime.
 };
 
-const loadedFonts = new Set<string>();
-const FONT_BATCH_SIZE = 20;
-
-const getLinkedGoogleFamilies = (): Set<string> => {
-  const linked = new Set<string>();
-  if (typeof document === 'undefined') return linked;
-  document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]').forEach(link => {
-    try {
-      const url = new URL(link.href, document.baseURI);
-      if (url.hostname !== 'fonts.googleapis.com') return;
-      url.searchParams.getAll('family').forEach(value => {
-        const name = value.split(':')[0]?.trim();
-        if (name) linked.add(name);
-      });
-    } catch {
-      // ignore invalid href
-    }
-  });
-  return linked;
-};
-
-/** Birden fazla fontu tekil Google Fonts isteklerinde (gruplayarak) yükler. */
-export const ensureFonts = (ids: readonly (string | undefined)[]): void => {
-  if (typeof document === 'undefined' || ids.length === 0) return;
-  const linkedFamilies = getLinkedGoogleFamilies();
-  const pending: Array<{ id: string; spec: string }> = [];
-  const seenInCall = new Set<string>();
-
-  for (const rawId of ids) {
-    if (!rawId || loadedFonts.has(rawId) || seenInCall.has(rawId)) continue;
-    const spec = FONT_SPECS[rawId];
-    if (!spec) continue;
-    seenInCall.add(rawId);
-    const family = spec.split(':')[0].replace(/\+/g, ' ');
-    if (linkedFamilies.has(family)) {
-      loadedFonts.add(rawId);
-      continue;
-    }
-    loadedFonts.add(rawId);
-    linkedFamilies.add(family);
-    pending.push({ id: rawId, spec });
-  }
-
-  for (let i = 0; i < pending.length; i += FONT_BATCH_SIZE) {
-    const batch = pending.slice(i, i + FONT_BATCH_SIZE);
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `https://fonts.googleapis.com/css2?family=${batch.map(item => item.spec).join('&family=')}&display=swap`;
-    link.onerror = () => {
-      batch.forEach(item => loadedFonts.delete(item.id));
-      link.remove();
-    };
-    document.head.appendChild(link);
-  }
-};
-
-/** Tek bir fontu (henüz yüklenmediyse) Google Fonts'tan yükler. */
+/** Tekil font isteği için çevrimdışı no-op. */
 export const ensureFont = (id?: string): void => {
   if (!id) return;
   ensureFonts([id]);
 };
 
-/** Font seçici açıldığında hepsini gruplayarak önizleme için yükler. */
+/** Font seçici açıldığında dış ağ isteği yapmadan döner. */
 export const ensureAllFonts = (): void => {
   ensureFonts(FONT_OPTIONS.map(font => font.id));
 };

@@ -23,7 +23,53 @@ pub struct MergeOutput {
     pub updated_count: usize,
 }
 
+/// Returns a canonicalized SHA-256 digest for deterministic LWW tie-breaking.
+fn payload_tie_key(value: &Value) -> String {
+    fn write_canonical(val: &Value, out: &mut String) {
+        match val {
+            Value::Null => out.push_str("null"),
+            Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            Value::Number(n) => out.push_str(&n.to_string()),
+            Value::String(s) => {
+                if let Ok(encoded) = serde_json::to_string(s) {
+                    out.push_str(&encoded);
+                }
+            }
+            Value::Array(arr) => {
+                out.push('[');
+                for (i, item) in arr.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write_canonical(item, out);
+                }
+                out.push(']');
+            }
+            Value::Object(map) => {
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                out.push('{');
+                for (i, k) in keys.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    if let Ok(encoded) = serde_json::to_string(k) {
+                        out.push_str(&encoded);
+                    }
+                    out.push(':');
+                    write_canonical(&map[*k], out);
+                }
+                out.push('}');
+            }
+        }
+    }
+    let mut canonical = String::new();
+    write_canonical(value, &mut canonical);
+    sha256_hex(canonical.as_bytes())
+}
+
 /// Last-Write-Wins merge honoring deletion tombstones, preserving existing record order.
+/// Uses a deterministic canonical-payload SHA-256 tie-breaker when `updated_at` timestamps are equal.
 pub fn merge_lww_records(
     incoming: Vec<MergeRecord>,
     existing: Vec<MergeRecord>,
@@ -48,7 +94,14 @@ pub fn merge_lww_records(
             continue;
         }
         if let Some(current) = map.get(&rec.id) {
-            if rec.updated_at > current.updated_at {
+            let incoming_wins = if rec.updated_at > current.updated_at {
+                true
+            } else if rec.updated_at == current.updated_at {
+                payload_tie_key(&rec.payload) > payload_tie_key(&current.payload)
+            } else {
+                false
+            };
+            if incoming_wins {
                 changed.push(rec.payload.clone());
                 map.insert(rec.id.clone(), rec);
                 updated_count += 1;
@@ -139,6 +192,35 @@ mod tests {
         assert_eq!(out.merged[0]["v"], 2);
         assert_eq!(out.merged[1]["v"], 1);
         assert_eq!(out.merged[2]["id"], "d");
+    }
+
+    #[test]
+    fn resolves_equal_timestamps_deterministically_and_commutatively() {
+        let a = MergeRecord {
+            id: "same".into(),
+            updated_at: 100.0,
+            payload: json!({"id": "same", "title": "Alpha", "order": 1}),
+        };
+        let b = MergeRecord {
+            id: "same".into(),
+            updated_at: 100.0,
+            payload: json!({"order": 2, "title": "Beta", "id": "same"}),
+        };
+        let deleted = HashMap::new();
+
+        let ab = merge_lww_records(vec![a.clone()], vec![b.clone()], &deleted);
+        let ba = merge_lww_records(vec![b.clone()], vec![a.clone()], &deleted);
+        assert_eq!(ab.merged[0], ba.merged[0]);
+
+        // Identical payloads with different key order must not count as an update
+        let a_reordered = MergeRecord {
+            id: "same".into(),
+            updated_at: 100.0,
+            payload: json!({"order": 1, "id": "same", "title": "Alpha"}),
+        };
+        let same = merge_lww_records(vec![a_reordered], vec![a], &deleted);
+        assert_eq!(same.updated_count, 0);
+        assert!(same.changed.is_empty());
     }
 
     #[test]

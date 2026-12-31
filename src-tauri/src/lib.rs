@@ -814,7 +814,7 @@ mod payments_net {
 
     const MAX_LOGO_BYTES: usize = 256 * 1024;
     const MIN_LOGO_BYTES: usize = 64;
-    const USER_AGENT: &str = "IvoryPersonal/0.3";
+    const USER_AGENT: &str = "IvoryPersonal/1.0.0";
 
     #[derive(serde::Serialize, Debug, Clone)]
     pub struct FetchedLogo {
@@ -1196,7 +1196,41 @@ mod app_updater {
     const MANIFEST_URL: &str =
         "https://github.com/thepelops/ivory-personal/releases/latest/download/latest.json";
     const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/thepelops/ivory-personal/";
+    const ALLOWED_REDIRECT_HOSTS: &[&str] = &[
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    ];
     const MAX_UPDATE_BYTES: usize = 150 * 1024 * 1024;
+    const MAX_UPDATE_REDIRECTS: usize = 5;
+
+    fn is_allowed_update_url(url: &str) -> bool {
+        url.starts_with("https://") && url.starts_with(ALLOWED_DOWNLOAD_PREFIX)
+    }
+
+    fn is_allowed_update_redirect_url(url: &reqwest::Url) -> bool {
+        if url.scheme() != "https" {
+            return false;
+        }
+        if is_allowed_update_url(url.as_str()) {
+            return true;
+        }
+        matches!(
+            url.host_str(),
+            Some(host) if ALLOWED_REDIRECT_HOSTS.contains(&host.to_ascii_lowercase().as_str())
+        )
+    }
+
+    fn updater_redirect_policy() -> reqwest::redirect::Policy {
+        reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= MAX_UPDATE_REDIRECTS {
+                return attempt.error("Çok fazla güncelleme yönlendirmesi engellendi.");
+            }
+            if !is_allowed_update_redirect_url(attempt.url()) {
+                return attempt.error("Güvenilmeyen güncelleme yönlendirmesi reddedildi.");
+            }
+            attempt.follow()
+        })
+    }
 
     #[derive(Debug, Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -1270,22 +1304,21 @@ mod app_updater {
     }
 
     fn sanitize_file_name(input: &str) -> Result<String, String> {
-        let base = input
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or("")
-            .trim();
-        if base.is_empty()
-            || base == "."
-            || base == ".."
-            || base.len() > 128
-            || !base
+        let trimmed = input.trim();
+        if trimmed.is_empty()
+            || trimmed == "."
+            || trimmed == ".."
+            || trimmed.contains('/')
+            || trimmed.contains('\\')
+            || trimmed.contains("..")
+            || trimmed.len() > 128
+            || !trimmed
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
         {
             return Err("Geçersiz güncelleme dosya adı.".to_string());
         }
-        Ok(base.to_string())
+        Ok(trimmed.to_string())
     }
 
     fn is_valid_sha256_hex(s: &str) -> bool {
@@ -1304,6 +1337,7 @@ mod app_updater {
         let current_version = env!("CARGO_PKG_VERSION").to_string();
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(12))
+            .redirect(updater_redirect_policy())
             .user_agent(format!("IvoryPersonal/{current_version}"))
             .build()
             .map_err(|e| format!("Güncelleme istemcisi oluşturulamadı: {e}"))?;
@@ -1321,6 +1355,10 @@ mod app_updater {
             ));
         }
 
+        // TODO(security): Verify detached Ed25519 signature over `latest.json` against a pinned
+        // release public key before trusting asset URLs/SHA-256 digests. `ed25519-dalek` is not
+        // currently in the offline Cargo cache (`ring` is only transitive via rustls); add the
+        // crate explicitly when online and verify `signature` header/field here.
         let manifest: ReleaseManifest = response
             .json()
             .await
@@ -1460,6 +1498,7 @@ mod app_updater {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(30))
+            .redirect(updater_redirect_policy())
             .user_agent(format!("IvoryPersonal/{current_version}"))
             .build()
             .map_err(|e| format!("İndirme istemcisi oluşturulamadı: {e}"))?;
@@ -1597,9 +1636,62 @@ mod app_updater {
 
         #[test]
         fn rejects_unsafe_file_names() {
-            assert!(sanitize_file_name("../evil.apk").is_err() || sanitize_file_name("../evil.apk").unwrap() == "evil.apk");
+            assert!(sanitize_file_name("../evil.apk").is_err());
+            assert!(sanitize_file_name("dir/evil.apk").is_err());
+            assert!(sanitize_file_name("..\\evil.exe").is_err());
+            assert!(sanitize_file_name("foo..bar.apk").is_err());
             assert!(sanitize_file_name("..").is_err());
-            assert!(sanitize_file_name("ivory-0.3.1.apk").is_ok());
+            assert!(sanitize_file_name("").is_err());
+            assert!(sanitize_file_name("ivory-1.0.0.apk").is_ok());
+        }
+
+        #[test]
+        fn allows_only_https_repo_prefix_for_updates() {
+            assert!(is_allowed_update_url(
+                "https://github.com/thepelops/ivory-personal/releases/download/v1.0.0/app.apk"
+            ));
+            assert!(!is_allowed_update_url(
+                "http://github.com/thepelops/ivory-personal/releases/download/v1.0.0/app.apk"
+            ));
+            assert!(!is_allowed_update_url(
+                "https://evil.example/thepelops/ivory-personal/app.apk"
+            ));
+            assert!(!is_allowed_update_url(
+                "https://objects.githubusercontent.com/github-production-release-asset/123"
+            ));
+        }
+
+        #[test]
+        fn allows_only_github_release_cdn_hosts_on_redirects() {
+            let repo = reqwest::Url::parse(
+                "https://github.com/thepelops/ivory-personal/releases/download/v1.0.0/app.apk",
+            )
+            .unwrap();
+            let objects = reqwest::Url::parse(
+                "https://objects.githubusercontent.com/github-production-release-asset/123",
+            )
+            .unwrap();
+            let release_assets = reqwest::Url::parse(
+                "https://release-assets.githubusercontent.com/github-production-release-asset/123",
+            )
+            .unwrap();
+            let http_objects = reqwest::Url::parse(
+                "http://objects.githubusercontent.com/github-production-release-asset/123",
+            )
+            .unwrap();
+            let evil = reqwest::Url::parse("https://evil.example/app.apk").unwrap();
+            let raw = reqwest::Url::parse("https://raw.githubusercontent.com/a/b/c").unwrap();
+            let lookalike =
+                reqwest::Url::parse("https://objects.githubusercontent.com.evil.com/app.apk")
+                    .unwrap();
+
+            assert!(is_allowed_update_redirect_url(&repo));
+            assert!(is_allowed_update_redirect_url(&objects));
+            assert!(is_allowed_update_redirect_url(&release_assets));
+            assert!(!is_allowed_update_redirect_url(&http_objects));
+            assert!(!is_allowed_update_redirect_url(&evil));
+            assert!(!is_allowed_update_redirect_url(&raw));
+            assert!(!is_allowed_update_redirect_url(&lookalike));
         }
     }
 }

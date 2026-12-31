@@ -1,5 +1,28 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 (Güvenlik & Eşlik Sıkılaştırması) — 31 Aralık 2026
+
+Denetim bulguları doğrultusunda LAN Sync güvenliği, çevrimdışı CSP, güncelleyici yönlendirme politikası, Rust↔TS eşliği ve doküman/worktree temizliği tamamlandı.
+
+### Güvenlik ve Ağ Sertleştirme (`src-tauri/src/lan.rs`, `src-tauri/src/lib.rs`)
+- **LAN Sync v2 fail-closed & HMAC-SHA256:** Eski `X-Ivory-Manual-Sync: 1` kimlik doğrulama atlama yolu kaldırıldı (`401 manual_sync_disabled`). `/api/ivory/v2/sync` şifresiz POST isteklerini (`400 encryption_required`) ve şifreleme hatalarında düz metin yanıtları (`500 encrypt_failed`) reddeder. Düz metin `X-Ivory-Sync-Key` yerine HMAC-SHA256 (`X-Ivory-Timestamp`, `X-Ivory-Nonce`, `X-Ivory-Signature`, ±300 sn saat farkı, 512 kayıtlık replay önbelleği) zorunlu hâle getirildi.
+- **Eşleme & DoS sınırları:** `pair-complete` hedef IP/`device_id` bağlı ve tek kullanımlık; `pair-reject` IP doğrulamalı; `pair-request` `serde_json::json!` kaçışlı, IP başına hız sınırlı (2 sn) ve bekleyen istek limitli (global 32, IP başına 4). Bağlantı ve yük sınırları `MAX_CONCURRENT_CONNS = 8`, `MAX_PAYLOAD_BYTES = 32 MiB` olarak daraltıldı.
+- **Güncelleyici & dosya güvenliği:** `check_update` / `download_verified` için `updater_redirect_policy()` eklendi (ilk URL yalnızca `https://github.com/thepelops/ivory-personal/`; yönlendirmelerde en fazla 5 HTTPS atlaması ve yalnızca aynı önek veya tam olarak `objects.githubusercontent.com` / `release-assets.githubusercontent.com`). `sanitize_file_name` `/`, `\` ve `..` dizelerini doğrudan reddeder; `USER_AGENT` `"IvoryPersonal/1.0.0"` olarak güncellendi.
+- **Planlanan:** `latest.json` için ayrık Ed25519 imza doğrulaması (`TODO(security)`) ve LAN eşleştirmede X25519/ECDH anahtar değişimi çevrimdışı Cargo önbelleğinde ilgili kasalar bulunmadığından (`ed25519-dalek`, `x25519-dalek`) sonraki sürümlere bırakıldı.
+
+### Çevrimdışı CSP, Rust↔TS Eşlik ve Temizlik
+- **Tam çevrimdışı yazı tipleri & CSP:** `src/utils/fonts.ts` içindeki çalışma zamanı Google Fonts CDN `<link>` enjeksiyonu kaldırıldı; `src-tauri/tauri.conf.json` içindeki `style-src`/`font-src` Google Fonts izinleri temizlendi ve `backgroundColor` `#09090b` (Mora) ile hizalandı.
+- **`ivory-core` v1.0.0 & TS eşliği:** `crates/ivory-core` sürümü `1.0.0`'a yükseltildi (`hmac = "0.12"` `hmac_sha256_hex` / sabit-zamanlı `verify_hmac_sha256_hex` için aktif kullanımda tutuldu). `sync.rs` içine eşit `updated_at` için deterministik/değişmeli SHA-256 tie-breaker eklendi. `lanSync.ts` `computeShortCodeLocal` FNV-1a'dan Rust ile birebir SHA-256 formülüne geçirildi, `isValidIncomingPlan`/`Entry` ID doğrulaması `SAFE_ENTITY_ID_RE` ile sıkılaştırıldı; `src/utils/crypto.ts` `decryptText` içine `.trim()` eklendi.
+- **Bağımlılık, Tailwind ve worktree temizliği:** Kullanılmayan `clsx` ve `tailwind-merge` paketleri `package.json` / `package-lock.json` dosyalarından çevrimdışı kaldırıldı. `tailwind.config.js` `theme-tokens.css` (Mora tokenları + `DM Sans` / `Newsreader` / `Ivory Iosevka`) ve `darkMode: ['class', "[data-color-mode='dark']"]` ile hizalandı. Birleştirilmiş 3 worktree (`fix_wire_animation`, `ivory_personal_redesign`, `redesign_ui_planning`) onarılıp kaldırıldı; dal ref'leri ve 7 `backup/*` dalı korundu. `AGENTS.md`, `PROJE_NOTLARI.md`, `SECURITY.md` ve skill dosyaları güncellendi.
+
+### Doğrulama
+- `npm run lint` (`oxlint`): **0 hata**, 188 uyarı.
+- `npm run test:unit`: **58/58** geçti (12 suite).
+- `npm run build` (`tsc -b && vite build`): **0 hata** (`dist-personal/`).
+- `cargo test --manifest-path crates/ivory-core/Cargo.toml`: **22/22** geçti, 0 uyarı.
+- `cargo test --manifest-path src-tauri/Cargo.toml`: **17/17** geçti, 0 uyarı (`#10`).
+- `cargo check --manifest-path src-tauri/Cargo.toml`: **0 hata, 0 uyarı**.
+
 ## 1.0.0 — 30 Aralık 2026
 
 Ivory Personal'ın ilk kararlı `1.0.0` sürümü (`Android versionCode: 10000`). Arayüz, tasarım sistemi, bağlantılar, ayarlar ve defter motoru baştan aşağı yenilendi.

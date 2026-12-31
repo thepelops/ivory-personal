@@ -10,9 +10,9 @@
     "frontendDist": "../dist-personal"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "Ivory Personal", "url": "personal.html", "width": 1400, "height": 900, "minWidth": 360, "minHeight": 580, "decorations": false, "visible": false, "backgroundColor": "#121212" }],
+    "windows": [{ "label": "main", "title": "Ivory Personal", "url": "personal.html", "width": 1400, "height": 900, "minWidth": 360, "minHeight": 580, "decorations": false, "visible": false, "backgroundColor": "#09090b" }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

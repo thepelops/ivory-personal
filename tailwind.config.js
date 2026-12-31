@@ -4,7 +4,7 @@ export default {
     "./personal.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
-  darkMode: 'class',
+  darkMode: ['class', "[data-color-mode='dark']"],
   theme: {
     extend: {
       colors: {
@@ -22,10 +22,11 @@ export default {
           950: '#15110B',
         },
         mora: {
-          800: '#1E1E24',
-          850: '#18181E',
-          900: '#121216',
-          950: '#0C0C0E',
+          700: '#18181e',
+          800: '#15151a',
+          850: '#111115',
+          900: '#101014',
+          950: '#09090b',
         },
         sage: {
           50: '#F5F7F4',
@@ -44,11 +45,9 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        serif: ['Newsreader', 'Georgia', 'serif'],
-        mono: ['"JetBrains Mono"', 'monospace'],
-        terminal: ['"Share Tech Mono"', '"JetBrains Mono"', 'monospace'],
-        vt323: ['"VT323"', 'monospace'],
+        sans: ['"DM Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Noto Sans"', 'sans-serif'],
+        serif: ['Newsreader', 'Georgia', '"Times New Roman"', 'serif'],
+        mono: ['"Ivory Iosevka"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       boxShadow: {
         '2xs': '0 1px 2px 0 rgba(0, 0, 0, 0.04)',

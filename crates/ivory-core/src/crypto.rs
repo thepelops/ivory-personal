@@ -3,9 +3,12 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use hmac::{Hmac, Mac};
 use pbkdf2::pbkdf2_hmac;
 use rand::{rngs::OsRng, RngCore};
 use sha2::{Digest, Sha256};
+
+type HmacSha256 = Hmac<Sha256>;
 
 const PASSWORD_SALT: &str = "ivory_salt_v1";
 const PBKDF2_ITERATIONS: u32 = 100_000;
@@ -22,6 +25,40 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         let _ = write!(&mut out, "{b:02x}");
     }
     out
+}
+
+/// Computes lowercase hex HMAC-SHA256 for authenticated LAN sync requests.
+pub fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> Result<String, String> {
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(key)
+        .map_err(|_| "HMAC anahtarı oluşturulamadı.".to_string())?;
+    mac.update(message);
+    let result = mac.finalize().into_bytes();
+    let mut out = String::with_capacity(64);
+    for b in result {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    Ok(out)
+}
+
+/// Verifies a 64-char hex HMAC-SHA256 signature in constant time.
+pub fn verify_hmac_sha256_hex(key: &[u8], message: &[u8], signature_hex: &str) -> bool {
+    let clean = signature_hex.trim();
+    if clean.len() != 64 || !clean.is_ascii() {
+        return false;
+    }
+    let mut sig_bytes = [0u8; 32];
+    for (i, slot) in sig_bytes.iter_mut().enumerate() {
+        let Ok(b) = u8::from_str_radix(&clean[i * 2..i * 2 + 2], 16) else {
+            return false;
+        };
+        *slot = b;
+    }
+    let Ok(mut mac) = <HmacSha256 as Mac>::new_from_slice(key) else {
+        return false;
+    };
+    mac.update(message);
+    mac.verify_slice(&sig_bytes).is_ok()
 }
 
 /// Generates `num_bytes` cryptographically secure random bytes encoded as lowercase hex.
@@ -139,5 +176,31 @@ mod tests {
         let encrypted = encrypt_batch(&items, "parola").expect("encrypt batch");
         let decrypted = decrypt_batch(&encrypted, "parola").expect("decrypt batch");
         assert_eq!(decrypted, items);
+    }
+
+    #[test]
+    fn hmac_sha256_matches_rfc4231_and_verifies_strictly() {
+        // RFC 4231 Test Case 2 (key = "Jefe", data = "what do ya want for nothing?")
+        let mac = hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?").expect("hmac");
+        assert_eq!(
+            mac,
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        assert!(verify_hmac_sha256_hex(
+            b"Jefe",
+            b"what do ya want for nothing?",
+            &mac
+        ));
+        assert!(!verify_hmac_sha256_hex(
+            b"Wrong",
+            b"what do ya want for nothing?",
+            &mac
+        ));
+        assert!(!verify_hmac_sha256_hex(
+            b"Jefe",
+            b"tampered message",
+            &mac
+        ));
+        assert!(!verify_hmac_sha256_hex(b"Jefe", b"x", "not-hex"));
     }
 }

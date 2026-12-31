@@ -14,6 +14,7 @@ import {
 } from '../src/personal/workspace/model.ts';
 import {
   computeNotesFingerprint,
+  computeShortCodeLocal,
   computeWorkspaceFingerprint,
   createLanSyncBundle,
   mergeIncomingPaymentEntries,
@@ -23,7 +24,8 @@ import {
   serializeLanWirePayload,
   verifyIncomingLogoAsset,
 } from '../src/personal/workspace/lanSync.ts';
-import { encryptText } from '../src/utils/crypto.ts';
+import { decryptText, encryptText } from '../src/utils/crypto.ts';
+import { ensureAllFonts, ensureFont, ensureFonts } from '../src/utils/fonts.ts';
 
 function makeNote(overrides: Partial<Note> = {}): Note {
   return {
@@ -365,5 +367,68 @@ describe('LAN Sync v1/v2 envelopes, merging, bundles, and logo verification', ()
     assert.notEqual(base, computeWorkspaceFingerprint(notes, [], [e1]));
     assert.notEqual(base, computeWorkspaceFingerprint(notes, [p1], []));
     assert.equal(base, computeWorkspaceFingerprint(notes, [p1], [e1]));
+  });
+
+  it('computes shortCode matching Rust SHA-256 big-endian u32 % 1_000_000 formula', async () => {
+    const vectors = ['', 'abc', 'ivory-device-001', 'cihaz-türkçe-ğüşiöç'];
+    for (const deviceId of vectors) {
+      const digestHex = await sha256(new TextEncoder().encode(deviceId));
+      const firstWord = Number.parseInt(digestHex.slice(0, 8), 16) >>> 0;
+      const raw = firstWord % 1_000_000;
+      const expected = `${String(Math.floor(raw / 1000)).padStart(3, '0')} ${String(raw % 1000).padStart(3, '0')}`;
+      assert.equal(computeShortCodeLocal(deviceId), expected);
+    }
+    // Known SHA-256("abc") starts with 0xba7816bf = 3128432319 -> % 1_000_000 = 432319 -> "432 319"
+    assert.equal(computeShortCodeLocal('abc'), '432 319');
+  });
+
+  it('rejects unsafe IDs in incoming payment plans and entries', () => {
+    const unsafeIds = ['../evil', 'plan with space', 'a'.repeat(161), 'plan/slash', 'id:colon'];
+    const badPlans = unsafeIds.map(id => makePlan({ id }));
+    const badEntries = [
+      ...unsafeIds.map(id => makeEntry({ id })),
+      makeEntry({ id: 'entry-ok', planId: '../bad-plan' }),
+      makeEntry({ id: 'entry-ok-2', planId: 'a'.repeat(161) }),
+    ];
+    const validPlan = makePlan({ id: 'plan_ok-1' });
+    const validEntry = makeEntry({ id: 'entry_ok-1', planId: 'plan_ok-1' });
+
+    const parsed = parseIncomingLanWirePayload(JSON.stringify({
+      version: 2,
+      notes: [],
+      paymentPlans: [...badPlans, validPlan],
+      paymentEntries: [...badEntries, validEntry],
+    }));
+    assert.deepEqual(parsed.paymentPlans.map(p => p.id), ['plan_ok-1']);
+    assert.deepEqual(parsed.paymentEntries.map(e => e.id), ['entry_ok-1']);
+  });
+
+  it('decryptText trims surrounding whitespace on base64 input', async () => {
+    const cipher = await encryptText('merhaba dünya', 'test-pin');
+    const decrypted = await decryptText(`  \n\t${cipher}\r\n  `, 'test-pin');
+    assert.equal(decrypted, 'merhaba dünya');
+  });
+
+  it('ensureFonts family never injects remote stylesheet link tags', () => {
+    const appended: unknown[] = [];
+    const prevDocument = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = {
+      baseURI: 'http://localhost/',
+      head: { appendChild: (el: unknown) => appended.push(el) },
+      createElement: () => ({ rel: '', href: '', onerror: null, remove() {} }),
+      querySelectorAll: () => [],
+    };
+    try {
+      ensureFont('sans');
+      ensureFonts(['serif', 'mono', 'caveat']);
+      ensureAllFonts();
+      assert.equal(appended.length, 0);
+    } finally {
+      if (prevDocument === undefined) {
+        delete (globalThis as { document?: unknown }).document;
+      } else {
+        (globalThis as { document?: unknown }).document = prevDocument;
+      }
+    }
   });
 });

@@ -97,16 +97,17 @@ export async function encryptText(text: string, password: string): Promise<strin
 }
 
 export async function decryptText(encryptedBase64: string, password: string): Promise<string> {
+  const trimmedBase64 = encryptedBase64.trim();
   const invoke = getTauriInvoke();
   if (invoke) {
     try {
-      return await invoke<string>('core_decrypt_text', { encryptedBase64, password });
+      return await invoke<string>('core_decrypt_text', { encryptedBase64: trimmedBase64, password });
     } catch {
       throw new Error('Şifre çözülemedi. Lütfen şifrenizi kontrol edin.');
     }
   }
   try {
-    const combined = base64ToUint8Array(encryptedBase64);
+    const combined = base64ToUint8Array(trimmedBase64);
 
     const salt = combined.slice(0, 16);
     const iv = combined.slice(16, 28);

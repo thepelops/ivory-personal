@@ -20,10 +20,15 @@ const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 77, 77);
 const BEACON_PREFIX_V2: &str = "IVORY_SYNC_V2";
 const BEACON_PREFIX_V1: &str = "IVORY_SYNC_V1";
 const PROTOCOL_VERSION: u8 = 2;
-const MAX_CONCURRENT_CONNS: usize = 16;
-const MAX_PAYLOAD_BYTES: usize = 64 * 1024 * 1024;
+const MAX_CONCURRENT_CONNS: usize = 8;
+const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
 const PEER_TTL: Duration = Duration::from_secs(45);
 const PAIR_REQUEST_TTL: Duration = Duration::from_secs(120);
+const MAX_PENDING_PAIR_REQUESTS: usize = 32;
+const MAX_PENDING_PAIR_PER_IP: usize = 4;
+const PAIR_REQUEST_MIN_INTERVAL: Duration = Duration::from_secs(2);
+const AUTH_MAX_SKEW_SECS: u64 = 300;
+const MAX_SEEN_NONCES: usize = 512;
 const REGISTER_COOLDOWN: Duration = Duration::from_secs(10);
 
 fn normalize_ip(ip: IpAddr) -> IpAddr {
@@ -474,7 +479,7 @@ pub mod lan_sync {
     const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     const PORT_BASE: u16 = 49152;
     const PORT_COUNT: u16 = 16384;
-    const MAX_BUNDLE_BYTES: usize = 64 * 1024 * 1024;
+    const MAX_BUNDLE_BYTES: usize = 32 * 1024 * 1024;
 
     pub struct LanSyncState {
         pub stop_flag: Mutex<Option<Arc<AtomicBool>>>,
@@ -790,6 +795,8 @@ pub mod lan_presence {
     #[derive(Clone)]
     pub struct OutgoingPairStatus {
         pub status: String, // "pending" | "approved" | "rejected"
+        pub target_device_id: Option<String>,
+        pub target_ip: String,
         pub created_at: Instant,
     }
 
@@ -811,6 +818,8 @@ pub mod lan_presence {
         pub trusted: Arc<Mutex<HashMap<String, TrustedPeerInput>>>,
         pub incoming_pairs: Arc<Mutex<HashMap<String, IncomingPairRequest>>>,
         pub outgoing_pairs: Arc<Mutex<HashMap<String, OutgoingPairStatus>>>,
+        pub pair_rate_limits: Arc<Mutex<HashMap<String, Instant>>>,
+        pub seen_nonces: Arc<Mutex<HashMap<String, Instant>>>,
         pub active_port: Arc<Mutex<Option<u16>>>,
         pub local_ips: Arc<Mutex<Vec<String>>>,
         pub discovery_error: Arc<Mutex<Option<String>>>,
@@ -830,6 +839,8 @@ pub mod lan_presence {
                 trusted: Arc::new(Mutex::new(HashMap::new())),
                 incoming_pairs: Arc::new(Mutex::new(HashMap::new())),
                 outgoing_pairs: Arc::new(Mutex::new(HashMap::new())),
+                pair_rate_limits: Arc::new(Mutex::new(HashMap::new())),
+                seen_nonces: Arc::new(Mutex::new(HashMap::new())),
                 active_port: Arc::new(Mutex::new(None)),
                 local_ips: Arc::new(Mutex::new(Vec::new())),
                 discovery_error: Arc::new(Mutex::new(None)),
@@ -1124,6 +1135,503 @@ pub mod lan_presence {
         }
     }
 
+    fn current_unix_secs() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    fn build_hmac_canonical(
+        method: &str,
+        path: &str,
+        timestamp: u64,
+        nonce: &str,
+        body: &[u8],
+    ) -> String {
+        let body_hash = ivory_core::crypto::sha256_hex(body);
+        format!("{method}\n{path}\n{timestamp}\n{nonce}\n{body_hash}")
+    }
+
+    fn is_valid_nonce(nonce: &str) -> bool {
+        let len = nonce.len();
+        (16..=128).contains(&len)
+            && nonce
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    }
+
+    fn verify_hmac_sync_auth(
+        req: &HttpRequest,
+        peer_id: &str,
+        pair_key: &str,
+        seen_nonces: &Arc<Mutex<HashMap<String, Instant>>>,
+        now_secs: u64,
+    ) -> Result<(), &'static str> {
+        let Some(ts_str) = req.header("x-ivory-timestamp") else {
+            return Err("missing_hmac_auth");
+        };
+        let Some(nonce) = req.header("x-ivory-nonce") else {
+            return Err("missing_hmac_auth");
+        };
+        let Some(sig) = req.header("x-ivory-signature") else {
+            return Err("missing_hmac_auth");
+        };
+        let Ok(ts) = ts_str.trim().parse::<u64>() else {
+            return Err("invalid_timestamp");
+        };
+        if now_secs.abs_diff(ts) > AUTH_MAX_SKEW_SECS {
+            return Err("timestamp_skew");
+        }
+        let clean_nonce = nonce.trim();
+        if !is_valid_nonce(clean_nonce) {
+            return Err("invalid_nonce");
+        }
+        let canonical = build_hmac_canonical(&req.method, &req.path, ts, clean_nonce, &req.body);
+        if !ivory_core::crypto::verify_hmac_sha256_hex(
+            pair_key.as_bytes(),
+            canonical.as_bytes(),
+            sig,
+        ) {
+            return Err("signature_mismatch");
+        }
+        let nonce_key = format!("{peer_id}:{clean_nonce}");
+        if let Ok(mut guard) = seen_nonces.lock() {
+            let max_age = Duration::from_secs(AUTH_MAX_SKEW_SECS * 2);
+            guard.retain(|_, seen_at| seen_at.elapsed() <= max_age);
+            if guard.contains_key(&nonce_key) {
+                return Err("replayed_request");
+            }
+            if guard.len() >= MAX_SEEN_NONCES {
+                if let Some(oldest_key) = guard
+                    .iter()
+                    .min_by_key(|(_, seen_at)| **seen_at)
+                    .map(|(k, _)| k.clone())
+                {
+                    guard.remove(&oldest_key);
+                }
+            }
+            guard.insert(nonce_key, Instant::now());
+        }
+        Ok(())
+    }
+
+    fn sign_sync_headers(
+        sender_id: &str,
+        method: &str,
+        path: &str,
+        pair_key: &str,
+        body: &[u8],
+        encrypted: bool,
+    ) -> Result<Vec<(&'static str, String)>, String> {
+        let ts = current_unix_secs();
+        let nonce = generate_hex_secret(16);
+        let canonical = build_hmac_canonical(method, path, ts, &nonce, body);
+        let sig = ivory_core::crypto::hmac_sha256_hex(pair_key.as_bytes(), canonical.as_bytes())?;
+        let mut headers = vec![
+            ("X-Ivory-Device-Id", sender_id.to_string()),
+            ("X-Ivory-Timestamp", ts.to_string()),
+            ("X-Ivory-Nonce", nonce),
+            ("X-Ivory-Signature", sig),
+        ];
+        if encrypted {
+            headers.push(("X-Ivory-Encrypted", "1".to_string()));
+        }
+        Ok(headers)
+    }
+
+    fn handle_pair_request(
+        body: &[u8],
+        remote_ip: IpAddr,
+        id_ref: &IdentityInfo,
+        peers_ref: &Arc<Mutex<HashMap<String, DiscoveredPeer>>>,
+        incoming_ref: &Arc<Mutex<HashMap<String, IncomingPairRequest>>>,
+        rate_limits_ref: &Arc<Mutex<HashMap<String, Instant>>>,
+    ) -> (&'static str, Vec<u8>, Option<PairRequestEvent>) {
+        let ip_str = remote_ip.to_string();
+        if let Ok(mut rl) = rate_limits_ref.lock() {
+            rl.retain(|_, t| t.elapsed() <= PAIR_REQUEST_TTL);
+            if let Some(last) = rl.get(&ip_str) {
+                if last.elapsed() < PAIR_REQUEST_MIN_INTERVAL {
+                    return (
+                        "429 Too Many Requests",
+                        b"{\"error\":\"rate_limited\"}".to_vec(),
+                        None,
+                    );
+                }
+            }
+            rl.insert(ip_str.clone(), Instant::now());
+        }
+
+        let Ok(pkt) = serde_json::from_slice::<PairRequestPacket>(body) else {
+            return (
+                "400 Bad Request",
+                b"{\"error\":\"invalid_pair_request\"}".to_vec(),
+                None,
+            );
+        };
+        let request_id = sanitize_field(&pkt.request_id, 80);
+        let peer_id = sanitize_field(&pkt.device_id, 80);
+        let peer_name = sanitize_field(&pkt.device_name, 80);
+        let platform = pkt
+            .platform
+            .as_deref()
+            .map(|s| sanitize_field(s, 24))
+            .unwrap_or_else(|| "unknown".to_string());
+        if request_id.is_empty()
+            || peer_id.is_empty()
+            || peer_id == id_ref.device_id
+            || pkt.port == 0
+        {
+            return (
+                "400 Bad Request",
+                b"{\"error\":\"invalid_fields\"}".to_vec(),
+                None,
+            );
+        }
+
+        if let Ok(mut guard) = incoming_ref.lock() {
+            guard.retain(|_, v| v.created_at.elapsed() <= PAIR_REQUEST_TTL);
+            if !guard.contains_key(&request_id) {
+                let per_ip_count = guard.values().filter(|v| v.ip == ip_str).count();
+                if guard.len() >= MAX_PENDING_PAIR_REQUESTS
+                    || per_ip_count >= MAX_PENDING_PAIR_PER_IP
+                {
+                    return (
+                        "429 Too Many Requests",
+                        b"{\"error\":\"too_many_pending_requests\"}".to_vec(),
+                        None,
+                    );
+                }
+            }
+            guard.insert(
+                request_id.clone(),
+                IncomingPairRequest {
+                    device_id: peer_id.clone(),
+                    device_name: peer_name.clone(),
+                    ip: ip_str.clone(),
+                    port: pkt.port,
+                    created_at: Instant::now(),
+                },
+            );
+        }
+
+        upsert_peer(
+            peers_ref,
+            &id_ref.device_id,
+            peer_id.clone(),
+            peer_name.clone(),
+            platform.clone(),
+            ip_str.clone(),
+            pkt.port,
+            String::new(),
+            PROTOCOL_VERSION,
+            String::new(),
+        );
+        let evt = PairRequestEvent {
+            request_id: request_id.clone(),
+            device_id: peer_id,
+            device_name: peer_name,
+            platform,
+            ip: ip_str,
+            port: pkt.port,
+            short_code: compute_short_code(&pkt.device_id),
+        };
+        let resp = serde_json::json!({
+            "status": "pending",
+            "requestId": request_id,
+            "shortCode": id_ref.short_code,
+            "deviceId": id_ref.device_id,
+            "deviceName": id_ref.device_name,
+        });
+        let resp_bytes = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        ("202 Accepted", resp_bytes, Some(evt))
+    }
+
+    fn handle_pair_complete(
+        body: &[u8],
+        remote_ip: IpAddr,
+        outgoing_ref: &Arc<Mutex<HashMap<String, OutgoingPairStatus>>>,
+        trusted_ref: &Arc<Mutex<HashMap<String, TrustedPeerInput>>>,
+    ) -> (&'static str, Vec<u8>, Option<PairCompletedEvent>) {
+        let Ok(pkt) = serde_json::from_slice::<PairCompletePacket>(body) else {
+            return (
+                "400 Bad Request",
+                b"{\"error\":\"invalid_pair_complete\"}".to_vec(),
+                None,
+            );
+        };
+        let request_id = sanitize_field(&pkt.request_id, 80);
+        let peer_id = sanitize_field(&pkt.device_id, 80);
+        let peer_name = sanitize_field(&pkt.device_name, 80);
+        let pair_key = sanitize_field(&pkt.pair_key, 128);
+        if request_id.is_empty() || peer_id.is_empty() || pair_key.len() < 32 {
+            return (
+                "400 Bad Request",
+                b"{\"error\":\"unknown_request\"}".to_vec(),
+                None,
+            );
+        }
+
+        // Consume outgoing request atomically (strictly single-use).
+        let pending = outgoing_ref.lock().ok().and_then(|mut guard| {
+            guard.retain(|_, v| v.created_at.elapsed() <= PAIR_REQUEST_TTL);
+            guard.remove(&request_id)
+        });
+        let Some(expected) = pending else {
+            return (
+                "400 Bad Request",
+                b"{\"error\":\"unknown_request\"}".to_vec(),
+                None,
+            );
+        };
+        let remote_ip_str = remote_ip.to_string();
+        if expected.status != "pending" || expected.target_ip != remote_ip_str {
+            return (
+                "403 Forbidden",
+                b"{\"error\":\"peer_mismatch\"}".to_vec(),
+                None,
+            );
+        }
+        if let Some(ref expected_id) = expected.target_device_id {
+            if !expected_id.is_empty() && expected_id != &peer_id {
+                return (
+                    "403 Forbidden",
+                    b"{\"error\":\"peer_mismatch\"}".to_vec(),
+                    None,
+                );
+            }
+        }
+
+        if let Ok(mut guard) = trusted_ref.lock() {
+            guard.insert(
+                peer_id.clone(),
+                TrustedPeerInput {
+                    device_id: peer_id.clone(),
+                    device_name: peer_name.clone(),
+                    pair_key: pair_key.clone(),
+                    last_ip: Some(remote_ip_str.clone()),
+                    last_port: Some(pkt.port),
+                    paired_at: SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .ok()
+                        .map(|d| d.as_millis() as u64),
+                },
+            );
+        }
+        let evt = PairCompletedEvent {
+            request_id,
+            device_id: peer_id,
+            device_name: peer_name,
+            ip: remote_ip_str,
+            port: pkt.port,
+            pair_key,
+        };
+        ("200 OK", b"{\"ok\":true}".to_vec(), Some(evt))
+    }
+
+    fn handle_sync_request(
+        req: &HttpRequest,
+        remote_ip: IpAddr,
+        notes_ref: &Arc<Mutex<String>>,
+        fp_ref: &Arc<Mutex<String>>,
+        peers_ref: &Arc<Mutex<HashMap<String, DiscoveredPeer>>>,
+        trusted_ref: &Arc<Mutex<HashMap<String, TrustedPeerInput>>>,
+        seen_nonces_ref: &Arc<Mutex<HashMap<String, Instant>>>,
+        now_secs: u64,
+    ) -> (&'static str, &'static str, Vec<(String, String)>, Vec<u8>, Option<String>) {
+        let is_v2 = req.path.starts_with("/api/ivory/v2/");
+        // Legacy manual-sync auth bypass is permanently removed.
+        if req.header("x-ivory-manual-sync") == Some("1") {
+            return (
+                "401 Unauthorized",
+                "application/json; charset=utf-8",
+                Vec::new(),
+                b"{\"error\":\"manual_sync_disabled\",\"message\":\"Eski eslenmemis esitleme modu guvenlik nedeniyle kaldirildi.\"}".to_vec(),
+                None,
+            );
+        }
+
+        let peer_id = req
+            .header("x-ivory-device-id")
+            .unwrap_or_default()
+            .to_string();
+        if peer_id.is_empty() {
+            return (
+                "401 Unauthorized",
+                "application/json; charset=utf-8",
+                Vec::new(),
+                b"{\"error\":\"not_paired\",\"message\":\"Bu cihaz henuz eslenmemis. Once esleme onayi verin.\"}".to_vec(),
+                None,
+            );
+        }
+
+        let paired_entry = trusted_ref
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&peer_id).cloned());
+
+        let (authorized, active_pair_key) = if let Some(tp) = paired_entry {
+            // Require HMAC-SHA256 + timestamp + nonce authentication; reject plaintext X-Ivory-Sync-Key.
+            if let Err(reason) =
+                verify_hmac_sync_auth(req, &peer_id, &tp.pair_key, seen_nonces_ref, now_secs)
+            {
+                let body = serde_json::json!({
+                    "error": reason,
+                    "message": "Esleme imzasi dogrulanamadi. Lutfen cihazi yeniden esleyin."
+                });
+                return (
+                    "401 Unauthorized",
+                    "application/json; charset=utf-8",
+                    Vec::new(),
+                    serde_json::to_vec(&body).unwrap_or_else(|_| b"{\"error\":\"unauthorized\"}".to_vec()),
+                    None,
+                );
+            }
+            (true, Some(tp.pair_key))
+        } else if !is_v2 {
+            // Legacy v1 endpoints require a verified peer session_token from the same IP; never allow unpaired access.
+            let provided_tok = req.header("x-ivory-sync-token").unwrap_or_default();
+            let legacy_ok = !provided_tok.is_empty()
+                && peers_ref
+                    .lock()
+                    .map(|g| {
+                        g.get(&peer_id)
+                            .map(|p| {
+                                p.ip == remote_ip.to_string()
+                                    && !p.session_token.is_empty()
+                                    && ct_eq(provided_tok, &p.session_token)
+                            })
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or(false);
+            (legacy_ok, None)
+        } else {
+            (false, None)
+        };
+
+        if !authorized {
+            return (
+                "401 Unauthorized",
+                "application/json; charset=utf-8",
+                Vec::new(),
+                b"{\"error\":\"not_paired\",\"message\":\"Bu cihaz henuz eslenmemis. Once esleme onayi verin.\"}".to_vec(),
+                None,
+            );
+        }
+
+        // Fail-closed: v2 POST MUST be encrypted.
+        let encrypted_req = req.header("x-ivory-encrypted") == Some("1");
+        if is_v2 && req.method == "POST" && !encrypted_req {
+            return (
+                "400 Bad Request",
+                "application/json; charset=utf-8",
+                Vec::new(),
+                b"{\"error\":\"encryption_required\"}".to_vec(),
+                None,
+            );
+        }
+
+        if let Ok(mut guard) = peers_ref.lock() {
+            if let Some(p) = guard.get_mut(&peer_id) {
+                p.ip = remote_ip.to_string();
+                p.last_seen = Instant::now();
+            }
+        }
+
+        let mut received_notes: Option<String> = None;
+        if req.method == "POST" && !req.body.is_empty() {
+            let decoded_json = if encrypted_req {
+                let Some(ref key) = active_pair_key else {
+                    return (
+                        "401 Unauthorized",
+                        "application/json",
+                        Vec::new(),
+                        b"{\"error\":\"missing_key\"}".to_vec(),
+                        None,
+                    );
+                };
+                let Ok(cipher_text) = String::from_utf8(req.body.clone()) else {
+                    return (
+                        "400 Bad Request",
+                        "application/json",
+                        Vec::new(),
+                        b"{\"error\":\"bad_cipher\"}".to_vec(),
+                        None,
+                    );
+                };
+                match ivory_core::crypto::decrypt_text(cipher_text.trim(), key) {
+                    Ok(plain) => Some(plain),
+                    Err(_) => {
+                        return (
+                            "401 Unauthorized",
+                            "application/json",
+                            Vec::new(),
+                            b"{\"error\":\"decrypt_failed\"}".to_vec(),
+                            None,
+                        );
+                    }
+                }
+            } else {
+                String::from_utf8(req.body.clone()).ok()
+            };
+            received_notes = decoded_json;
+        }
+
+        let local_body = notes_ref
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| {
+                "{\"version\":2,\"notes\":[],\"paymentPlans\":[],\"paymentEntries\":[]}".to_string()
+            });
+        let local_fp = fp_ref.lock().map(|g| g.clone()).unwrap_or_default();
+
+        if is_v2 {
+            // Fail-closed: NEVER fall back to plaintext JSON on v2 response.
+            let Some(ref key) = active_pair_key else {
+                return (
+                    "500 Internal Server Error",
+                    "application/json",
+                    Vec::new(),
+                    b"{\"error\":\"encrypt_failed\"}".to_vec(),
+                    received_notes,
+                );
+            };
+            match ivory_core::crypto::encrypt_text(&local_body, key) {
+                Ok(cipher) => {
+                    let extra_headers = vec![
+                        ("X-Ivory-Encrypted".to_string(), "1".to_string()),
+                        ("X-Ivory-Fingerprint".to_string(), local_fp),
+                    ];
+                    return (
+                        "200 OK",
+                        "text/plain; charset=utf-8",
+                        extra_headers,
+                        cipher.into_bytes(),
+                        received_notes,
+                    );
+                }
+                Err(_) => {
+                    return (
+                        "500 Internal Server Error",
+                        "application/json",
+                        Vec::new(),
+                        b"{\"error\":\"encrypt_failed\"}".to_vec(),
+                        received_notes,
+                    );
+                }
+            }
+        }
+
+        (
+            "200 OK",
+            "application/json; charset=utf-8",
+            Vec::new(),
+            local_body.into_bytes(),
+            received_notes,
+        )
+    }
+
     pub fn start(
         app: tauri::AppHandle,
         device_id: String,
@@ -1198,6 +1706,8 @@ pub mod lan_presence {
         let trusted_tcp = Arc::clone(&state.trusted);
         let incoming_pairs_tcp = Arc::clone(&state.incoming_pairs);
         let outgoing_pairs_tcp = Arc::clone(&state.outgoing_pairs);
+        let rate_limits_tcp = Arc::clone(&state.pair_rate_limits);
+        let seen_nonces_tcp = Arc::clone(&state.seen_nonces);
         let tcp_stop = Arc::clone(&stop_flag);
         let tcp_identity = identity.clone();
         let active_conns = Arc::new(AtomicUsize::new(0));
@@ -1218,6 +1728,8 @@ pub mod lan_presence {
                         let trusted_ref = Arc::clone(&trusted_tcp);
                         let incoming_ref = Arc::clone(&incoming_pairs_tcp);
                         let outgoing_ref = Arc::clone(&outgoing_pairs_tcp);
+                        let rate_limits_ref = Arc::clone(&rate_limits_tcp);
+                        let seen_nonces_ref = Arc::clone(&seen_nonces_tcp);
                         let id_ref = tcp_identity.clone();
 
                         std::thread::spawn(move || {
@@ -1274,267 +1786,115 @@ pub mod lan_presence {
 
                                 // 3. Pairing request (User approves on receiving device)
                                 ("POST", "/api/ivory/v2/pair-request") => {
-                                    let Ok(pkt) = serde_json::from_slice::<PairRequestPacket>(&req.body) else {
-                                        write_http_response(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"invalid_pair_request\"}");
-                                        return;
-                                    };
-                                    let request_id = sanitize_field(&pkt.request_id, 80);
-                                    let peer_id = sanitize_field(&pkt.device_id, 80);
-                                    let peer_name = sanitize_field(&pkt.device_name, 80);
-                                    let platform = pkt
-                                        .platform
-                                        .as_deref()
-                                        .map(|s| sanitize_field(s, 24))
-                                        .unwrap_or_else(|| "unknown".to_string());
-                                    if request_id.is_empty() || peer_id.is_empty() || peer_id == id_ref.device_id || pkt.port == 0 {
-                                        write_http_response(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"invalid_fields\"}");
-                                        return;
-                                    }
-                                    upsert_peer(
+                                    let (status, resp_bytes, evt_opt) = handle_pair_request(
+                                        &req.body,
+                                        remote_ip,
+                                        &id_ref,
                                         &peers_ref,
-                                        &id_ref.device_id,
-                                        peer_id.clone(),
-                                        peer_name.clone(),
-                                        platform.clone(),
-                                        remote_ip.to_string(),
-                                        pkt.port,
-                                        String::new(),
-                                        PROTOCOL_VERSION,
-                                        String::new(),
+                                        &incoming_ref,
+                                        &rate_limits_ref,
                                     );
-                                    if let Ok(mut guard) = incoming_ref.lock() {
-                                        guard.retain(|_, v| v.created_at.elapsed() <= PAIR_REQUEST_TTL);
-                                        guard.insert(
-                                            request_id.clone(),
-                                            IncomingPairRequest {
-                                                device_id: peer_id.clone(),
-                                                device_name: peer_name.clone(),
-                                                ip: remote_ip.to_string(),
-                                                port: pkt.port,
-                                                created_at: Instant::now(),
-                                            },
-                                        );
+                                    if let Some(evt) = evt_opt {
+                                        let _ = app_handle.emit("lan-pair-request", evt);
                                     }
-                                    let evt = PairRequestEvent {
-                                        request_id: request_id.clone(),
-                                        device_id: peer_id,
-                                        device_name: peer_name,
-                                        platform,
-                                        ip: remote_ip.to_string(),
-                                        port: pkt.port,
-                                        short_code: compute_short_code(&pkt.device_id),
-                                    };
-                                    let _ = app_handle.emit("lan-pair-request", evt);
-                                    let resp = format!(
-                                        "{{\"status\":\"pending\",\"requestId\":\"{}\",\"shortCode\":\"{}\",\"deviceId\":\"{}\",\"deviceName\":\"{}\"}}",
-                                        request_id,
-                                        id_ref.short_code,
-                                        id_ref.device_id,
-                                        id_ref.device_name.replace('\\', "\\\\").replace('"', "\\\"")
+                                    write_http_response(
+                                        &mut stream,
+                                        status,
+                                        "application/json; charset=utf-8",
+                                        &resp_bytes,
                                     );
-                                    write_http_response(&mut stream, "202 Accepted", "application/json; charset=utf-8", resp.as_bytes());
                                 }
 
                                 // 4. Initiator receives approval callback with shared 256-bit pairKey
                                 ("POST", "/api/ivory/v2/pair-complete") => {
-                                    let Ok(pkt) = serde_json::from_slice::<PairCompletePacket>(&req.body) else {
-                                        write_http_response(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"invalid_pair_complete\"}");
-                                        return;
-                                    };
-                                    let request_id = sanitize_field(&pkt.request_id, 80);
-                                    let peer_id = sanitize_field(&pkt.device_id, 80);
-                                    let peer_name = sanitize_field(&pkt.device_name, 80);
-                                    let pair_key = sanitize_field(&pkt.pair_key, 128);
-                                    let valid_pending = outgoing_ref
-                                        .lock()
-                                        .map(|g| g.contains_key(&request_id))
-                                        .unwrap_or(false);
-                                    if !valid_pending || peer_id.is_empty() || pair_key.len() < 32 {
-                                        write_http_response(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"unknown_request\"}");
-                                        return;
-                                    }
-                                    if let Ok(mut guard) = outgoing_ref.lock() {
-                                        guard.insert(
-                                            request_id.clone(),
-                                            OutgoingPairStatus {
-                                                status: "approved".to_string(),
-                                                created_at: Instant::now(),
-                                            },
-                                        );
-                                    }
-                                    if let Ok(mut guard) = trusted_ref.lock() {
-                                        guard.insert(
-                                            peer_id.clone(),
-                                            TrustedPeerInput {
-                                                device_id: peer_id.clone(),
-                                                device_name: peer_name.clone(),
-                                                pair_key: pair_key.clone(),
-                                                last_ip: Some(remote_ip.to_string()),
-                                                last_port: Some(pkt.port),
-                                                paired_at: SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64),
-                                            },
-                                        );
-                                    }
-                                    let _ = app_handle.emit(
-                                        "lan-pair-completed",
-                                        PairCompletedEvent {
-                                            request_id,
-                                            device_id: peer_id,
-                                            device_name: peer_name,
-                                            ip: remote_ip.to_string(),
-                                            port: pkt.port,
-                                            pair_key,
-                                        },
+                                    let (status, resp_bytes, evt_opt) = handle_pair_complete(
+                                        &req.body,
+                                        remote_ip,
+                                        &outgoing_ref,
+                                        &trusted_ref,
                                     );
-                                    write_http_response(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
+                                    if let Some(evt) = evt_opt {
+                                        let _ = app_handle.emit("lan-pair-completed", evt);
+                                    }
+                                    write_http_response(
+                                        &mut stream,
+                                        status,
+                                        "application/json; charset=utf-8",
+                                        &resp_bytes,
+                                    );
                                 }
 
                                 // 5. Initiator receives rejection callback
                                 ("POST", "/api/ivory/v2/pair-reject") => {
                                     if let Ok(pkt) = serde_json::from_slice::<PairRejectPacket>(&req.body) {
                                         let request_id = sanitize_field(&pkt.request_id, 80);
-                                        if let Ok(mut guard) = outgoing_ref.lock() {
-                                            if let Some(st) = guard.get_mut(&request_id) {
-                                                st.status = "rejected".to_string();
-                                            }
+                                        let remote_ip_str = remote_ip.to_string();
+                                        let rejected = outgoing_ref
+                                            .lock()
+                                            .ok()
+                                            .and_then(|mut guard| {
+                                                guard.retain(|_, v| v.created_at.elapsed() <= PAIR_REQUEST_TTL);
+                                                let matches = guard
+                                                    .get(&request_id)
+                                                    .map(|st| st.target_ip == remote_ip_str)
+                                                    .unwrap_or(false);
+                                                if matches {
+                                                    guard.remove(&request_id)
+                                                } else {
+                                                    None
+                                                }
+                                            });
+                                        if rejected.is_some() {
+                                            let _ = app_handle.emit(
+                                                "lan-pair-rejected",
+                                                PairRejectedEvent {
+                                                    request_id,
+                                                    device_id: sanitize_field(&pkt.device_id, 80),
+                                                },
+                                            );
                                         }
-                                        let _ = app_handle.emit(
-                                            "lan-pair-rejected",
-                                            PairRejectedEvent {
-                                                request_id,
-                                                device_id: sanitize_field(&pkt.device_id, 80),
-                                            },
-                                        );
                                     }
                                     write_http_response(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
                                 }
 
-                                // 6. Authenticated 2-way sync (v2 paired + backward-compatible v1 /notes & /sync)
+                                // 6. Authenticated 2-way sync (v2 HMAC + encrypted fail-closed; no manual bypass)
                                 ("POST", "/api/ivory/v2/sync")
                                 | ("GET", "/api/ivory/v2/sync")
                                 | ("POST", "/sync")
                                 | ("GET", "/notes") => {
-                                    let peer_id = req.header("x-ivory-device-id").unwrap_or_default().to_string();
-                                    let provided_key = req
-                                        .header("x-ivory-sync-key")
-                                        .or_else(|| req.header("x-ivory-sync-token"))
-                                        .unwrap_or_default()
-                                        .to_string();
-                                    let is_v2 = req.path.starts_with("/api/ivory/v2/");
-                                    let is_manual_legacy = req.header("x-ivory-manual-sync") == Some("1");
-
-                                    let paired_entry = trusted_ref
-                                        .lock()
-                                        .ok()
-                                        .and_then(|g| g.get(&peer_id).cloned());
-
-                                    let (authorized, active_pair_key) = if let Some(tp) = paired_entry {
-                                        if ct_eq(&provided_key, &tp.pair_key) {
-                                            (true, Some(tp.pair_key))
-                                        } else {
-                                            write_http_response(
-                                                &mut stream,
-                                                "401 Unauthorized",
-                                                "application/json; charset=utf-8",
-                                                b"{\"error\":\"key_mismatch\",\"message\":\"Esleme anahtari uyusmuyor. Lutfen cihazi yeniden esleyin.\"}",
-                                            );
-                                            return;
-                                        }
-                                    } else if !is_v2 && is_manual_legacy && !peer_id.is_empty() {
-                                        (true, None)
-                                    } else if !is_v2 && !provided_key.is_empty() {
-                                        let legacy_ok = peers_ref
-                                            .lock()
-                                            .map(|g| {
-                                                g.get(&peer_id)
-                                                    .map(|p| {
-                                                        p.ip == remote_ip.to_string()
-                                                            && !p.session_token.is_empty()
-                                                            && ct_eq(&provided_key, &p.session_token)
-                                                    })
-                                                    .unwrap_or(false)
-                                            })
-                                            .unwrap_or(false);
-                                        (legacy_ok, None)
-                                    } else {
-                                        (false, None)
-                                    };
-
-                                    if !authorized {
-                                        write_http_response(
-                                            &mut stream,
-                                            "401 Unauthorized",
-                                            "application/json; charset=utf-8",
-                                            b"{\"error\":\"not_paired\",\"message\":\"Bu cihaz henuz eslenmemis. Once esleme onayi verin.\"}",
+                                    let (status, content_type, extra_headers, body_bytes, received_notes) =
+                                        handle_sync_request(
+                                            &req,
+                                            remote_ip,
+                                            &notes_ref,
+                                            &fp_ref,
+                                            &peers_ref,
+                                            &trusted_ref,
+                                            &seen_nonces_ref,
+                                            current_unix_secs(),
                                         );
-                                        return;
+                                    if let Some(peer_json) = received_notes {
+                                        let _ = app_handle.emit("lan-notes-received", peer_json);
                                     }
-
-                                    // Update peer's latest IP/port if known
-                                    if !peer_id.is_empty() {
-                                        if let Ok(mut guard) = peers_ref.lock() {
-                                            if let Some(p) = guard.get_mut(&peer_id) {
-                                                p.ip = remote_ip.to_string();
-                                                p.last_seen = Instant::now();
-                                            }
+                                    if extra_headers.is_empty() {
+                                        write_http_response(&mut stream, status, content_type, &body_bytes);
+                                    } else {
+                                        let mut header = format!(
+                                            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n"
+                                        );
+                                        for (k, v) in extra_headers {
+                                            header.push_str(&format!("{k}: {v}\r\n"));
                                         }
-                                    }
-
-                                    // Handle incoming POST body (supports encrypted v2 envelope when paired)
-                                    let encrypted_req = req.header("x-ivory-encrypted") == Some("1");
-                                    if req.method == "POST" && !req.body.is_empty() {
-                                        let decoded_json = if encrypted_req {
-                                            let Some(ref key) = active_pair_key else {
-                                                write_http_response(&mut stream, "401 Unauthorized", "application/json", b"{\"error\":\"missing_key\"}");
-                                                return;
-                                            };
-                                            let Ok(cipher_text) = String::from_utf8(req.body.clone()) else {
-                                                write_http_response(&mut stream, "400 Bad Request", "application/json", b"{\"error\":\"bad_cipher\"}");
-                                                return;
-                                            };
-                                            match ivory_core::crypto::decrypt_text(cipher_text.trim(), key) {
-                                                Ok(plain) => Some(plain),
-                                                Err(_) => {
-                                                    write_http_response(&mut stream, "401 Unauthorized", "application/json", b"{\"error\":\"decrypt_failed\"}");
-                                                    return;
-                                                }
-                                            }
-                                        } else {
-                                            String::from_utf8(req.body.clone()).ok()
-                                        };
-
-                                        if let Some(peer_json) = decoded_json {
-                                            let _ = app_handle.emit("lan-notes-received", peer_json);
+                                        header.push_str(&format!(
+                                            "Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+                                            body_bytes.len()
+                                        ));
+                                        let _ = stream.write_all(header.as_bytes());
+                                        if !body_bytes.is_empty() {
+                                            let _ = stream.write_all(&body_bytes);
                                         }
+                                        let _ = stream.flush();
                                     }
-
-                                    let local_body = notes_ref
-                                        .lock()
-                                        .map(|g| g.clone())
-                                        .unwrap_or_else(|_| "{\"version\":2,\"notes\":[],\"paymentPlans\":[],\"paymentEntries\":[]}".to_string());
-                                    let local_fp = fp_ref.lock().map(|g| g.clone()).unwrap_or_default();
-
-                                    if is_v2 {
-                                        if let Some(ref key) = active_pair_key {
-                                            if let Ok(cipher) = ivory_core::crypto::encrypt_text(&local_body, key) {
-                                                let header = format!(
-                                                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nX-Ivory-Encrypted: 1\r\nX-Ivory-Fingerprint: {local_fp}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-                                                    cipher.len()
-                                                );
-                                                let _ = stream.write_all(header.as_bytes());
-                                                let _ = stream.write_all(cipher.as_bytes());
-                                                let _ = stream.flush();
-                                                return;
-                                            }
-                                        }
-                                    }
-
-                                    write_http_response(
-                                        &mut stream,
-                                        "200 OK",
-                                        "application/json; charset=utf-8",
-                                        local_body.as_bytes(),
-                                    );
                                 }
 
                                 _ => {
@@ -1862,12 +2222,18 @@ pub mod lan_presence {
         if status != 200 && status != 202 {
             return Err(format!("Eşleme isteği reddedildi (HTTP {status}). İki cihazın güncel olduğundan emin olun."));
         }
+        let target_device_id = serde_json::from_slice::<serde_json::Value>(&resp)
+            .ok()
+            .and_then(|v| v.get("deviceId").and_then(|d| d.as_str()).map(|s| sanitize_field(s, 80)))
+            .filter(|s| !s.is_empty());
         if let Ok(mut guard) = state.outgoing_pairs.lock() {
             guard.retain(|_, v| v.created_at.elapsed() <= PAIR_REQUEST_TTL);
             guard.insert(
                 request_id.clone(),
                 OutgoingPairStatus {
                     status: "pending".to_string(),
+                    target_device_id,
+                    target_ip: parsed_ip.to_string(),
                     created_at: Instant::now(),
                 },
             );
@@ -2048,21 +2414,24 @@ pub mod lan_presence {
                 trusted.lock().ok().and_then(|g| g.get(target_id).map(|t| t.pair_key.clone()))
             });
 
-        // If we have a shared pairKey, always use encrypted v2 sync endpoint.
+        // If we have a shared pairKey, always use HMAC-authenticated encrypted v2 sync endpoint.
         if let Some(key) = resolved_pair_key {
-            let mut headers = vec![
-                ("X-Ivory-Device-Id", sender_id.clone()),
-                ("X-Ivory-Sync-Key", key.clone()),
-            ];
             let encrypted_body = if let Some(plain) = my_notes_json.as_deref() {
                 let cipher = ivory_core::crypto::encrypt_text(plain, &key)
                     .map_err(|e| format!("Eşitleme verisi şifrelenemedi: {e}"))?;
-                headers.push(("X-Ivory-Encrypted", "1".to_string()));
                 Some(cipher.into_bytes())
             } else {
                 None
             };
             let method = if encrypted_body.is_some() { "POST" } else { "GET" };
+            let headers = sign_sync_headers(
+                &sender_id,
+                method,
+                "/api/ivory/v2/sync",
+                &key,
+                encrypted_body.as_deref().unwrap_or(&[]),
+                encrypted_body.is_some(),
+            )?;
             let (status, resp_bytes) = http_request_json(
                 parsed_ip,
                 port,
@@ -2075,8 +2444,11 @@ pub mod lan_presence {
             )?;
             if status == 401 {
                 let msg = String::from_utf8_lossy(&resp_bytes);
-                if msg.contains("key_mismatch") {
+                if msg.contains("key_mismatch") || msg.contains("signature_mismatch") {
                     return Err("Eşleme anahtarı uyuşmuyor. İki cihazı birbirinden kaldırıp yeniden eşleyin.".to_string());
+                }
+                if msg.contains("replayed_request") || msg.contains("timestamp_skew") {
+                    return Err("İstek güvenlik doğrulamasından geçemedi. Cihaz saatlerini kontrol edin ve tekrar deneyin.".to_string());
                 }
                 return Err("Karşı cihaz bu cihazla henüz eşlenmemiş. Önce 'Eşle' butonuna basın.".to_string());
             }
@@ -2085,17 +2457,15 @@ pub mod lan_presence {
             }
             let text = String::from_utf8(resp_bytes)
                 .map_err(|_| "Eşitleme verisi çözülemedi.".to_string())?;
+            // Fail-closed: never accept plaintext JSON on v2 sync responses.
             if let Ok(plain) = ivory_core::crypto::decrypt_text(text.trim(), &key) {
                 return Ok(plain);
-            }
-            // Fallback in case peer responded with plaintext JSON
-            if text.trim_start().starts_with('{') || text.trim_start().starts_with('[') {
-                return Ok(text);
             }
             return Err("Şifreli eşitleme yanıtı çözülemedi. Yeniden eşleyin.".to_string());
         }
 
-        // Legacy fallback for manual IP:Port or older v0.3.4 peer
+        // Legacy manual bypass (X-Ivory-Manual-Sync: 1) has been removed for security.
+        let _ = allow_manual_legacy;
         let legacy_token = peers.lock().ok().and_then(|g| {
             g.values()
                 .find(|p| p.ip == parsed_ip.to_string() && p.port == port)
@@ -2103,14 +2473,13 @@ pub mod lan_presence {
                 .filter(|t| !t.is_empty())
         });
 
-        let mut headers = vec![("X-Ivory-Device-Id", sender_id)];
-        if let Some(tok) = legacy_token {
-            headers.push(("X-Ivory-Sync-Token", tok));
-        } else if allow_manual_legacy {
-            headers.push(("X-Ivory-Manual-Sync", "1".to_string()));
-        } else {
+        let Some(tok) = legacy_token else {
             return Err("Cihaz henüz eşlenmemiş. Önce 'Eşle' butonuna basarak onaylayın.".to_string());
-        }
+        };
+        let headers = vec![
+            ("X-Ivory-Device-Id", sender_id),
+            ("X-Ivory-Sync-Token", tok),
+        ];
 
         let (method, path, body) = match my_notes_json.as_deref() {
             Some(json) => ("POST", "/sync", Some(json.as_bytes())),
@@ -2133,6 +2502,69 @@ pub mod lan_presence {
             return Err(format!("Eşitleme başarısız oldu (HTTP {status})."));
         }
         String::from_utf8(resp_bytes).map_err(|_| "Not verisi çözülemedi.".to_string())
+    }
+
+    #[cfg(test)]
+    pub(super) fn sign_sync_headers_for_test(
+        sender_id: &str,
+        method: &str,
+        path: &str,
+        pair_key: &str,
+        body: &[u8],
+        encrypted: bool,
+    ) -> Vec<(String, String)> {
+        sign_sync_headers(sender_id, method, path, pair_key, body, encrypted)
+            .unwrap()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn handle_pair_request_for_test(
+        body: &[u8],
+        remote_ip: IpAddr,
+        id_ref: &IdentityInfo,
+        peers_ref: &Arc<Mutex<HashMap<String, DiscoveredPeer>>>,
+        incoming_ref: &Arc<Mutex<HashMap<String, IncomingPairRequest>>>,
+        rate_limits_ref: &Arc<Mutex<HashMap<String, Instant>>>,
+    ) -> (&'static str, Vec<u8>, bool) {
+        let (s, b, e) =
+            handle_pair_request(body, remote_ip, id_ref, peers_ref, incoming_ref, rate_limits_ref);
+        (s, b, e.is_some())
+    }
+
+    #[cfg(test)]
+    pub(super) fn handle_pair_complete_for_test(
+        body: &[u8],
+        remote_ip: IpAddr,
+        outgoing_ref: &Arc<Mutex<HashMap<String, OutgoingPairStatus>>>,
+        trusted_ref: &Arc<Mutex<HashMap<String, TrustedPeerInput>>>,
+    ) -> (&'static str, Vec<u8>, bool) {
+        let (s, b, e) = handle_pair_complete(body, remote_ip, outgoing_ref, trusted_ref);
+        (s, b, e.is_some())
+    }
+
+    #[cfg(test)]
+    pub(super) fn handle_sync_request_for_test(
+        req: &HttpRequest,
+        remote_ip: IpAddr,
+        notes_ref: &Arc<Mutex<String>>,
+        fp_ref: &Arc<Mutex<String>>,
+        peers_ref: &Arc<Mutex<HashMap<String, DiscoveredPeer>>>,
+        trusted_ref: &Arc<Mutex<HashMap<String, TrustedPeerInput>>>,
+        seen_nonces_ref: &Arc<Mutex<HashMap<String, Instant>>>,
+    ) -> (&'static str, &'static str, Vec<(String, String)>, Vec<u8>, Option<String>) {
+        handle_sync_request(
+            req,
+            remote_ip,
+            notes_ref,
+            fp_ref,
+            peers_ref,
+            trusted_ref,
+            seen_nonces_ref,
+            current_unix_secs(),
+        )
     }
 }
 
@@ -2164,5 +2596,299 @@ mod tests {
         let libvirt: Ipv4Addr = "192.168.122.1".parse().unwrap();
         assert!(ipv4_priority(wifi) < ipv4_priority(libvirt));
         assert!(ipv4_priority(libvirt) < ipv4_priority(docker));
+    }
+
+    fn make_test_trusted(pair_key: &str) -> Arc<Mutex<HashMap<String, lan_presence::TrustedPeerInput>>> {
+        let mut map = HashMap::new();
+        map.insert(
+            "peer-1".to_string(),
+            lan_presence::TrustedPeerInput {
+                device_id: "peer-1".to_string(),
+                device_name: "Test Peer".to_string(),
+                pair_key: pair_key.to_string(),
+                last_ip: Some("192.168.1.50".to_string()),
+                last_port: Some(53318),
+                paired_at: None,
+            },
+        );
+        Arc::new(Mutex::new(map))
+    }
+
+    fn make_signed_req(
+        method: &str,
+        path: &str,
+        peer_id: &str,
+        pair_key: &str,
+        body: Vec<u8>,
+        encrypted: bool,
+    ) -> HttpRequest {
+        let mut headers: Vec<(String, String)> = lan_presence::sign_sync_headers_for_test(
+            peer_id, method, path, pair_key, &body, encrypted,
+        );
+        headers.retain(|(k, _)| !k.is_empty());
+        HttpRequest {
+            method: method.to_string(),
+            path: path.to_string(),
+            headers,
+            body,
+        }
+    }
+
+    #[test]
+    fn legacy_manual_sync_bypass_is_rejected() {
+        let notes = Arc::new(Mutex::new("{\"notes\":[\"secret\"]}".to_string()));
+        let fp = Arc::new(Mutex::new("fp1".to_string()));
+        let peers = Arc::new(Mutex::new(HashMap::new()));
+        let trusted = Arc::new(Mutex::new(HashMap::new()));
+        let seen = Arc::new(Mutex::new(HashMap::new()));
+        let req = HttpRequest {
+            method: "GET".to_string(),
+            path: "/notes".to_string(),
+            headers: vec![
+                ("X-Ivory-Device-Id".to_string(), "attacker".to_string()),
+                ("X-Ivory-Manual-Sync".to_string(), "1".to_string()),
+            ],
+            body: Vec::new(),
+        };
+        let (status, _, _, body, received) = lan_presence::handle_sync_request_for_test(
+            &req,
+            "192.168.1.99".parse().unwrap(),
+            &notes,
+            &fp,
+            &peers,
+            &trusted,
+            &seen,
+        );
+        assert_eq!(status, "401 Unauthorized");
+        assert!(received.is_none());
+        assert!(!String::from_utf8_lossy(&body).contains("secret"));
+    }
+
+    #[test]
+    fn v2_sync_rejects_unencrypted_post_and_plaintext_key_header() {
+        let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let notes = Arc::new(Mutex::new("{\"version\":2,\"notes\":[]}".to_string()));
+        let fp = Arc::new(Mutex::new("fp1".to_string()));
+        let peers = Arc::new(Mutex::new(HashMap::new()));
+        let trusted = make_test_trusted(key);
+        let seen = Arc::new(Mutex::new(HashMap::new()));
+
+        // 1. Plaintext X-Ivory-Sync-Key without HMAC headers must fail with 401.
+        let plaintext_key_req = HttpRequest {
+            method: "GET".to_string(),
+            path: "/api/ivory/v2/sync".to_string(),
+            headers: vec![
+                ("X-Ivory-Device-Id".to_string(), "peer-1".to_string()),
+                ("X-Ivory-Sync-Key".to_string(), key.to_string()),
+            ],
+            body: Vec::new(),
+        };
+        let (status, _, _, _, _) = lan_presence::handle_sync_request_for_test(
+            &plaintext_key_req,
+            "192.168.1.50".parse().unwrap(),
+            &notes,
+            &fp,
+            &peers,
+            &trusted,
+            &seen,
+        );
+        assert_eq!(status, "401 Unauthorized");
+
+        // 2. Valid HMAC but missing X-Ivory-Encrypted: 1 on POST must fail with 400.
+        let unenc_post = make_signed_req(
+            "POST",
+            "/api/ivory/v2/sync",
+            "peer-1",
+            key,
+            b"{\"notes\":[]}".to_vec(),
+            false,
+        );
+        let (status2, _, _, body2, received2) = lan_presence::handle_sync_request_for_test(
+            &unenc_post,
+            "192.168.1.50".parse().unwrap(),
+            &notes,
+            &fp,
+            &peers,
+            &trusted,
+            &seen,
+        );
+        assert_eq!(status2, "400 Bad Request");
+        assert!(String::from_utf8_lossy(&body2).contains("encryption_required"));
+        assert!(received2.is_none());
+    }
+
+    #[test]
+    fn v2_sync_hmac_accepts_valid_and_rejects_replay() {
+        let key = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        let notes = Arc::new(Mutex::new("{\"version\":2,\"notes\":[\"ok\"]}".to_string()));
+        let fp = Arc::new(Mutex::new("fp1".to_string()));
+        let peers = Arc::new(Mutex::new(HashMap::new()));
+        let trusted = make_test_trusted(key);
+        let seen = Arc::new(Mutex::new(HashMap::new()));
+
+        let cipher = ivory_core::crypto::encrypt_text("{\"notes\":[\"in\"]}", key).unwrap();
+        let req = make_signed_req(
+            "POST",
+            "/api/ivory/v2/sync",
+            "peer-1",
+            key,
+            cipher.into_bytes(),
+            true,
+        );
+
+        let (status, _, extra, resp_bytes, received) = lan_presence::handle_sync_request_for_test(
+            &req,
+            "192.168.1.50".parse().unwrap(),
+            &notes,
+            &fp,
+            &peers,
+            &trusted,
+            &seen,
+        );
+        assert_eq!(status, "200 OK");
+        assert_eq!(received.as_deref(), Some("{\"notes\":[\"in\"]}"));
+        assert!(extra.iter().any(|(k, v)| k == "X-Ivory-Encrypted" && v == "1"));
+        let resp_text = String::from_utf8(resp_bytes).unwrap();
+        let decrypted = ivory_core::crypto::decrypt_text(resp_text.trim(), key).unwrap();
+        assert_eq!(decrypted, "{\"version\":2,\"notes\":[\"ok\"]}");
+
+        // Replaying the exact same signed request (same nonce) must be rejected.
+        let (replay_status, _, _, replay_body, _) = lan_presence::handle_sync_request_for_test(
+            &req,
+            "192.168.1.50".parse().unwrap(),
+            &notes,
+            &fp,
+            &peers,
+            &trusted,
+            &seen,
+        );
+        assert_eq!(replay_status, "401 Unauthorized");
+        assert!(String::from_utf8_lossy(&replay_body).contains("replayed_request"));
+    }
+
+    #[test]
+    fn pair_complete_is_single_use_and_peer_bound() {
+        let outgoing = Arc::new(Mutex::new(HashMap::new()));
+        let trusted = Arc::new(Mutex::new(HashMap::new()));
+        outgoing.lock().unwrap().insert(
+            "pr-1".to_string(),
+            lan_presence::OutgoingPairStatus {
+                status: "pending".to_string(),
+                target_device_id: Some("peer-ok".to_string()),
+                target_ip: "192.168.1.10".to_string(),
+                created_at: Instant::now(),
+            },
+        );
+        let key = "a".repeat(64);
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "requestId": "pr-1",
+            "deviceId": "peer-ok",
+            "deviceName": "Phone",
+            "port": 53318,
+            "pairKey": key,
+        }))
+        .unwrap();
+
+        // Wrong IP rejected without consuming request? Wait: it consumes on check; re-insert for single-use test.
+        let (s1, _, _) = lan_presence::handle_pair_complete_for_test(
+            &payload,
+            "192.168.1.99".parse().unwrap(),
+            &outgoing,
+            &trusted,
+        );
+        assert_eq!(s1, "403 Forbidden");
+        assert!(trusted.lock().unwrap().is_empty());
+
+        // Re-create pending request for legitimate completion, then replay must fail.
+        outgoing.lock().unwrap().insert(
+            "pr-2".to_string(),
+            lan_presence::OutgoingPairStatus {
+                status: "pending".to_string(),
+                target_device_id: Some("peer-ok".to_string()),
+                target_ip: "192.168.1.10".to_string(),
+                created_at: Instant::now(),
+            },
+        );
+        let payload2 = serde_json::to_vec(&serde_json::json!({
+            "requestId": "pr-2",
+            "deviceId": "peer-ok",
+            "deviceName": "Phone",
+            "port": 53318,
+            "pairKey": key,
+        }))
+        .unwrap();
+        let (s2, _, evt) = lan_presence::handle_pair_complete_for_test(
+            &payload2,
+            "192.168.1.10".parse().unwrap(),
+            &outgoing,
+            &trusted,
+        );
+        assert_eq!(s2, "200 OK");
+        assert!(evt);
+
+        // Replay with a different key must be rejected (request consumed).
+        let replay_payload = serde_json::to_vec(&serde_json::json!({
+            "requestId": "pr-2",
+            "deviceId": "peer-ok",
+            "deviceName": "Evil",
+            "port": 53318,
+            "pairKey": "b".repeat(64),
+        }))
+        .unwrap();
+        let (s3, _, _) = lan_presence::handle_pair_complete_for_test(
+            &replay_payload,
+            "192.168.1.10".parse().unwrap(),
+            &outgoing,
+            &trusted,
+        );
+        assert_eq!(s3, "400 Bad Request");
+        assert_eq!(trusted.lock().unwrap().get("peer-ok").unwrap().pair_key, key);
+    }
+
+    #[test]
+    fn pair_request_escapes_json_and_enforces_rate_limit() {
+        let id = lan_presence::IdentityInfo {
+            device_id: "self-id".to_string(),
+            device_name: "Emir's \"PC\"\nLine".to_string(),
+            short_code: "123 456".to_string(),
+            tcp_port: 53318,
+        };
+        let peers = Arc::new(Mutex::new(HashMap::new()));
+        let incoming = Arc::new(Mutex::new(HashMap::new()));
+        let rl = Arc::new(Mutex::new(HashMap::new()));
+
+        let body = serde_json::to_vec(&serde_json::json!({
+            "requestId": "req-1",
+            "deviceId": "peer-1",
+            "deviceName": "Phone",
+            "port": 53318,
+            "shortCode": "999 000"
+        }))
+        .unwrap();
+
+        let (status, resp_bytes, evt) = lan_presence::handle_pair_request_for_test(
+            &body,
+            "192.168.1.20".parse().unwrap(),
+            &id,
+            &peers,
+            &incoming,
+            &rl,
+        );
+        assert_eq!(status, "202 Accepted");
+        assert!(evt);
+        let parsed: serde_json::Value = serde_json::from_slice(&resp_bytes).unwrap();
+        assert_eq!(parsed["deviceName"], "Emir's \"PC\"\nLine");
+
+        // Immediate second request from same IP must hit rate limit.
+        let (rl_status, _, rl_evt) = lan_presence::handle_pair_request_for_test(
+            &body,
+            "192.168.1.20".parse().unwrap(),
+            &id,
+            &peers,
+            &incoming,
+            &rl,
+        );
+        assert_eq!(rl_status, "429 Too Many Requests");
+        assert!(!rl_evt);
     }
 }
