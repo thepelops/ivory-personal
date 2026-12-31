@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.net.Uri
@@ -19,12 +20,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -48,20 +49,45 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     configureSystemBarsAndDisplay()
+    registerBackPressHandler()
+  }
+
+  private fun registerBackPressHandler() {
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        val webView = bridgeWebView
+        if (webView == null) {
+          isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          isEnabled = true
+          return
+        }
+        webView.evaluateJavascript(
+          "(function(){try{return !!(window.__ivoryHandleBackPress&&window.__ivoryHandleBackPress());}catch(e){return false;}})();"
+        ) { result ->
+          val consumed = result != null && result.trim().equals("true", ignoreCase = true)
+          if (!consumed) {
+            if (webView.canGoBack()) {
+              webView.goBack()
+            } else {
+              isEnabled = false
+              onBackPressedDispatcher.onBackPressed()
+              isEnabled = true
+            }
+          }
+        }
+      }
+    })
   }
 
   override fun onResume() {
     super.onResume()
-    applyImmersiveStickyNavigation()
     requestHighRefreshRateDisplayMode()
     acquireMulticastLock()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) {
-      applyImmersiveStickyNavigation()
-    }
   }
 
   override fun onPause() {
@@ -105,38 +131,37 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  private fun isSystemNightMode(): Boolean {
+    val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    return mode == Configuration.UI_MODE_NIGHT_YES
+  }
+
+  private fun applySystemBarAppearance(isLight: Boolean) {
+    // Matched to src/personal/theme-tokens.css: Fildişi #f5f2ec / Mora #09090b
+    val bgHex = if (isLight) "#f5f2ec" else "#09090b"
+    val bgColor = Color.parseColor(bgHex)
+    window.statusBarColor = bgColor
+    window.navigationBarColor = bgColor
+    window.decorView.setBackgroundColor(bgColor)
+    bridgeWebView?.setBackgroundColor(bgColor)
+    (bridgeWebView?.parent as? View)?.setBackgroundColor(bgColor)
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.isAppearanceLightStatusBars = isLight
+    controller.isAppearanceLightNavigationBars = isLight
+  }
+
   private fun configureSystemBarsAndDisplay() {
     try {
-      window.statusBarColor = Color.parseColor("#121212")
-      window.navigationBarColor = Color.parseColor("#121212")
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         window.attributes = window.attributes.apply {
           layoutInDisplayCutoutMode =
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
       }
-      val controller = WindowCompat.getInsetsController(window, window.decorView)
-      controller.isAppearanceLightStatusBars = false
-      controller.isAppearanceLightNavigationBars = false
-      applyImmersiveStickyNavigation()
+      applySystemBarAppearance(!isSystemNightMode())
     } catch (_: Throwable) {
     }
     requestHighRefreshRateDisplayMode()
-  }
-
-  /**
-   * Hides the bottom Android gesture/navigation bar in Immersive Sticky mode
-   * (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE) so resting a palm or brushing the bottom edge
-   * while writing with a stylus never exits the application on a single touch/swipe.
-   */
-  private fun applyImmersiveStickyNavigation() {
-    try {
-      val controller = WindowCompat.getInsetsController(window, window.decorView)
-      controller.systemBarsBehavior =
-        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-      controller.hide(WindowInsetsCompat.Type.navigationBars())
-    } catch (_: Throwable) {
-    }
   }
 
   /**
@@ -176,8 +201,10 @@ class MainActivity : TauriActivity() {
   @SuppressLint("SetJavaScriptEnabled")
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    val isLight = !isSystemNightMode()
+    val bgColor = Color.parseColor(if (isLight) "#f5f2ec" else "#09090b")
     bridgeWebView = webView
-    webView.setBackgroundColor(Color.parseColor("#121212"))
+    webView.setBackgroundColor(bgColor)
     webView.overScrollMode = View.OVER_SCROLL_NEVER
     webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
@@ -190,7 +217,6 @@ class MainActivity : TauriActivity() {
 
     webView.addJavascriptInterface(IvoryAndroidSafBridge(), "__IVORY_ANDROID__")
 
-    val bgColor = Color.parseColor("#121212")
     window.decorView.setBackgroundColor(bgColor)
     (webView.parent as? View)?.setBackgroundColor(bgColor)
 
@@ -390,16 +416,7 @@ class MainActivity : TauriActivity() {
     fun setSystemBarTheme(isLight: Boolean) {
       runOnUiThread {
         try {
-          val bgHex = if (isLight) "#ECEAE4" else "#111113"
-          val bgColor = Color.parseColor(bgHex)
-          window.statusBarColor = bgColor
-          window.navigationBarColor = bgColor
-          window.decorView.setBackgroundColor(bgColor)
-          bridgeWebView?.setBackgroundColor(bgColor)
-          (bridgeWebView?.parent as? View)?.setBackgroundColor(bgColor)
-          val controller = WindowCompat.getInsetsController(window, window.decorView)
-          controller.isAppearanceLightStatusBars = isLight
-          controller.isAppearanceLightNavigationBars = isLight
+          applySystemBarAppearance(isLight)
         } catch (_: Throwable) {
         }
       }

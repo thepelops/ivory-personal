@@ -1584,6 +1584,75 @@ button.payments-kpi-card:hover {
   border-color: var(--accent-primary);
 }
 
+/* Turkish formatted date overlay keeping native YYYY-MM-DD value */
+.payment-date-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 36px 0 11px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-fast) var(--ease-editorial);
+}
+
+.payment-date-field:hover {
+  border-color: var(--border-strong);
+}
+
+.payment-date-field:focus-within {
+  border-color: var(--accent-primary);
+}
+
+.payment-date-display {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.payment-date-icon {
+  position: absolute;
+  right: 11px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.payment-date-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.payment-date-native::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Full-width segmented controls inside payment dialogs */
+.payment-form .ip-segmented {
+  width: 100%;
+  display: flex;
+}
+
+.payment-form .ip-segmented-option {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+}
+
 .payment-textarea {
   min-height: 70px;
   resize: vertical;
@@ -1786,6 +1855,13 @@ button.payments-kpi-card:hover {
 }
 
 @media (max-width: 767px) {
+  .payments-export-menu {
+    left: 0;
+    right: auto;
+    min-width: min(230px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
   .payments-kpi-grid {
     grid-template-columns: 1fr;
   }

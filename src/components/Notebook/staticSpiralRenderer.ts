@@ -362,6 +362,10 @@ function getSharedRenderer(): StaticSpiralWebGLRenderer | null {
   return sharedRenderer;
 }
 
+export function isStaticSpiralReady(): boolean {
+  return Boolean(sharedRenderer && !sharedRenderer.isLost());
+}
+
 export function renderStaticSpiralToCanvas(
   target: HTMLCanvasElement,
   params: {

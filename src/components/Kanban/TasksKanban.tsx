@@ -1274,11 +1274,20 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <button
                   type="submit"
                   disabled={!quickTitle.trim()}
-                  className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 disabled:opacity-45 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--accent-button)',
-                    color: 'var(--on-accent)',
-                  }}
+                  className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
+                  style={
+                    quickTitle.trim()
+                      ? {
+                          backgroundColor: 'var(--accent-button)',
+                          color: 'var(--on-accent)',
+                          border: '1px solid transparent',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-elevated)',
+                          color: 'var(--text-muted)',
+                          border: '1px solid var(--border-subtle)',
+                        }
+                  }
                 >
                   <Plus className="w-4 h-4" />
                   <span>Ekle</span>
@@ -1297,7 +1306,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
 
           {/* Arama & Filtre şeridi */}
           <div className="mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Görev filtreleri">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1 sm:mx-0 sm:px-0 sm:flex-wrap" role="group" aria-label="Görev filtreleri">
               {FILTER_OPTIONS.map((opt) => {
                 const isActive = activeFilter === opt.key;
                 return (
@@ -1306,7 +1315,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setActiveFilter(opt.key)}
-                    className="min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                     style={{
                       backgroundColor: isActive ? 'var(--accent-button)' : 'var(--bg-card)',
                       borderColor: isActive ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -1333,7 +1342,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 type="button"
                 aria-pressed={hideCompleted}
                 onClick={() => setHideCompleted((prev) => !prev)}
-                className="min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: hideCompleted ? 'var(--accent-soft)' : 'var(--bg-card)',
                   borderColor: hideCompleted ? 'var(--accent-border)' : 'var(--border-subtle)',
@@ -1387,7 +1396,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
           <div
             role="tablist"
             aria-label="Görev durumları"
-            className="flex md:hidden items-center gap-1.5 mb-4 p-1 border rounded-[var(--radius-sm)] overflow-x-auto"
+            className="flex md:hidden items-center gap-1.5 mb-4 p-1.5 border rounded-[var(--radius-sm)] overflow-x-auto max-w-full box-border"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1402,7 +1411,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setMobileTab(col.key)}
-                  className="flex-1 min-h-[44px] px-2.5 py-2 text-[12px] font-semibold rounded-[var(--radius-xs)] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  className="flex-1 min-w-fit min-h-[44px] px-2.5 py-2 text-[12px] font-semibold rounded-[var(--radius-xs)] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',

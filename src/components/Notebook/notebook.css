@@ -612,7 +612,7 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
   .notebook-back-button,.notebook-paper-button { min-width:36px; min-height:36px; height:36px; padding:0 6px; }
   .notebook-reader-name { justify-content:center; }
   .notebook-reader-name strong { font-size:13px; }
-  .notebook-page-list { position:absolute; z-index:80; top:42px; bottom:0; left:0; width:176px; border-right:1px solid var(--border-strong); box-shadow:var(--shadow-elevated); }
+  .notebook-page-list { position:absolute; z-index:80; top:88px; bottom:0; left:0; width:176px; border-right:1px solid var(--border-strong); box-shadow:var(--shadow-elevated); }
   .notebook-page-popover { position:fixed; top:calc(48px + env(safe-area-inset-top,0px)); left:8px; right:8px; transform:none; width:auto; max-width:calc(100vw - 16px); }
 }
 @media(max-width:480px) {

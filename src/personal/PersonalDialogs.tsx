@@ -1,7 +1,8 @@
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useDialog } from '../utils/useDialog';
+import { hasBackLayerAbove, popTopBackLayer, pushBackLayerWithId } from './backLayerStack';
 
 export type PersonalDialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -54,8 +55,28 @@ export function PersonalDialog({
   onClose,
 }: PersonalDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const descriptionId = useId();
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const entry = pushBackLayerWithId(() => onCloseRef.current(), 'dialog');
+    const guardEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (hasBackLayerAbove(entry.id)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        popTopBackLayer();
+      }
+    };
+    document.addEventListener('keydown', guardEscape, true);
+    return () => {
+      document.removeEventListener('keydown', guardEscape, true);
+      entry.unregister();
+    };
+  }, []);
   useDialog(true, ref, onClose);
 
   const lead = subtitle ?? description;

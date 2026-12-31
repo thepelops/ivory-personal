@@ -1,5 +1,34 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 (Android Mobil Uyum & Çevrimdışı Tipografi) — 31 Aralık 2026
+
+Android cihaz ve dar ekran testleri doğrultusunda sistem çubukları, geri tuşu katman yönetimi, dokunmatik araç çubuğu, çevrimdışı yazı tipi listesi ve mobil arayüz iyileştirmeleri tamamlandı.
+
+### Android Kabuk & Geri Tuşu (`MainActivity.kt`, `themes.xml`, `backLayerStack.ts`)
+- **Tema uyumlu sistem çubukları & açılış:** `values/themes.xml`, `values-night/themes.xml`, `values/colors.xml` ve `MainActivity.kt` `theme-tokens.css` ile hizalandı (`#f5f2ec` Fildişi / `#09090b` Mora); zorunlu immersive gizleme kaldırılarak kenardan kenara açık/koyu sistem çubuğu görünümü sağlandı.
+- **LIFO geri katman yığını:** `src/personal/backLayerStack.ts` eklendi ve `MainActivity.kt` `OnBackPressedCallback` → `window.__ivoryHandleBackPress()` köprüsü kuruldu; Android geri tuşu ve `Escape` artık önce en üstteki `PersonalSelect`, `SidebarFolderMenu` veya `PersonalDialog` katmanını kapatır.
+
+### Mobil Yerleşim, Defter Performansı & Dokunma Hedefleri
+- **Duyarlı tuval/defter araç çubuğu:** `<= 640px` ekranlarda iki satırlı araç çubuğu (`84px` / dokunmatik `88px`), `pointer: coarse` için `>= 36–40px` dokunma hedefleri ve kısayol ipuçlarının gizlenmesi eklendi; `notebookFitViewport` (`topInset: 96px`) ve `.notebook-page-list` (`top: 88px`) üst boşlukları Wire-O spiral çakışmasını önleyecek şekilde güncellendi.
+- **Defter açılış ve çizim performansı:** `staticSpiralRenderer` soğuk açılışta ilk kareyi bloklamadan çizilir (`isStaticSpiralReady`); sayfa çevirme sesi `requestIdleCallback` ile ertelenir; dokunmatik cihazlarda gölge bulanıklığı ve önbellek çözünürlüğü (`1536px` / `1.75x`) optimize edildi; dar ekranda yeni defter varsayılanı tek sayfa (`single`) oldu ve çift sayfa seçildiğinde bilgilendirme notu eklendi.
+- **Ödemeler, Görevler, Zihin Ağı & Dil Birliği:** Ödeme tarih alanına native `date` değerini koruyan `GG.AA.YYYY` Türkçe görünüm katmanı ve mobil `Yedeği İndir` sola hizalaması eklendi; Görevler pasif `Ekle` butonu kontrastı ve yatay filtre/sekme kaydırması düzeltildi; Zihin Ağı boş durum canvas/zoom katmanı ve Not/Tuval boş durum ekranları mobilde sadeleştirildi; arayüz metinleri `sen` kipine ve erişilebilirlik etiketlerine (`aria-label`) hizalandı.
+
+### Tam Çevrimdışı Yazı Tipi Listesi (`src/utils/fonts.ts`)
+- Yazı tipi seçicisi (`FontPicker`, `NoteEditor`, `NotebookFontPopover`) yalnızca çevrimdışı yerleşik 3 font (`DM Sans`, `Newsreader`, `Ivory Iosevka`) ve 3 sistem fontuna (`Sistem Sans`, `Sistem Serif`, `Sistem Mono`) sadeleştirildi; eski 30+ Google Fonts ID'si geriye dönük uyumluluk için yerleşik fontlara eşlendi, yeni not varsayılanı `DM Sans` (`sans`) yapıldı.
+
+### Doğrulama
+- `npm run lint` (`oxlint`, canlı): **0 hata**, 188 uyarı.
+- `npm run test:unit` (canlı): **58/58** geçti (12 suite).
+- **Android APK (`arm64-v8a`):** `npm run android:build:arm64` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) + `apksigner` 36.0.0 ile üretildi ve doğrulandı — `18513857` bayt (~18 MB), SHA-256 `c95fcc7df8613733a1b1901435da246212041b37002b3c4b4c07a458a2524de3`, imzalı (`CN=Ivory Personal, O=PelopsLab, C=TR`).
+- **AVD Canlı Doğrulama (`Pixel_Telefon` / `emulator-5554`, `1080x2400`, `420dpi`, `android-36`, `adb install -r`):**
+  - **PASS:** P0-1 (`Yedeği İndir` sola hizalama), P0-2 (2 satırlı mobil defter araç çubuğu & spiral temizliği), P0-3 (Bağlantılar boş durum canvas/zoom gizleme), P1-1 (dar ekran Tek Sayfa varsayılanı + Çift Sayfa uyarısı), P1-2 (Görevler kontrast/filtre + Profil `pb-1`), P2/P3 (`Odak Başlat`, Tuvaller boş kartı, `sen` dili) ve `logcat` (0 çökme / 0 JS hatası).
+  - **Kısmi PASS (atlanan alt durumlar):** P0-4 LIFO geri tuşu (`Ayarlar` ve `Yeni defter` dialogları PASS; `SidebarFolderMenu` ve `Yeni ödeme` içi `PersonalSelect` atlandı); P1-3 açılış/fontlar (Mora `#09090b` splash & sistem çubukları ve 3 yerleşik + 3 sistem fontu PASS; Fildişi `#f5f2ec` açık tema açılış splash'i atlandı).
+
+### Sonraki Küçük İyileştirmeler (Bloklayıcı Değil)
+- `MainActivity.kt` `evaluateJavascript` geri çağrısına `!isFinishing && !isDestroyed` koruması ve `PersonalApp.tsx` mobil çekmece (`navOpen`) / komut paleti (`palette`) için `backLayerStack` kaydı eklenmesi.
+- `scripts/build-android-apk.sh` kopyalama döngüsünde eski `universal` APK'nın yeni `arm64` çıktısını ezme riskinin giderilmesi.
+- Görevler yatay sekme şeridinde (`1080px`/`420dpi`) `Tamamlandı 0` sağ kenar hafif kırpılması ve Ödemeler ilk yüklemede en alttaki `+ İlk ödemeni ekle` butonunun alt sistem çubuğuyla çakışmasının (`safe-bottom`) iyileştirilmesi.
+
 ## 1.0.0 (Güvenlik & Eşlik Sıkılaştırması) — 31 Aralık 2026
 
 Denetim bulguları doğrultusunda LAN Sync güvenliği, çevrimdışı CSP, güncelleyici yönlendirme politikası, Rust↔TS eşliği ve doküman/worktree temizliği tamamlandı.

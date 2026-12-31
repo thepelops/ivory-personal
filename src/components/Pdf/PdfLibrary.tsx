@@ -105,7 +105,7 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
     if (!files.length || isBusy) return;
     const valid = files.filter(file => file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'));
     if (!valid.length) {
-      setErrorMessage('Lütfen geçerli bir PDF (.pdf) dosyası seçin.');
+      setErrorMessage('Lütfen geçerli bir PDF (.pdf) dosyası seç.');
       return;
     }
     setErrorMessage('');
@@ -201,7 +201,7 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
               PDF&apos;ler
               <span className="personal-heading-count">{sortedNotes.length} PDF</span>
             </h1>
-            <p>PDF belgelerinizi yükleyin, kalemle işaretleyin, yer imi ekleyin ve çalışın.</p>
+            <p>PDF belgelerini yükle, kalemle işaretle, yer imi ekle ve çalış.</p>
           </div>
           <button
             type="button"
@@ -314,8 +314,8 @@ export const PdfLibrary: React.FC<PdfLibraryProps> = ({
             </div>
             <h2>Henüz PDF yüklenmedi</h2>
             <p>
-              Ders notlarınızı, test kitapçıklarınızı veya makalelerinizi yükleyin; kalemle çözün,
-              gece filtresiyle okuyun ve yer imleriyle takip edin.
+              Ders notlarını, test kitapçıklarını veya makalelerini yükle; kalemle çöz,
+              gece filtresiyle oku ve yer imleriyle takip et.
             </p>
             <button
               type="button"

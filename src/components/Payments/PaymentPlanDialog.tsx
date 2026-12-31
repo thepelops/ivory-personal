@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Calendar, Globe, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { FormField, FormSection, SegmentedControl } from '../../personal/ui/Primitives';
 import type {
@@ -101,6 +101,14 @@ function makePlanId(): string {
   return `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function formatIsoDateTr(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+  const [y, m, d] = parts;
+  if (!y || !m || !d) return iso;
+  return `${d.padStart(2, '0')}.${m.padStart(2, '0')}.${y}`;
+}
+
 export function PaymentPlanDialog({
   plan,
   todayIso,
@@ -169,7 +177,7 @@ export function PaymentPlanDialog({
       }
       const clean = extractDomainFromInput(domain);
       if (!clean) {
-        if (manual) setLogoFeedback('Geçerli bir alan adı girin (ör. netflix.com).');
+        if (manual) setLogoFeedback('Geçerli bir alan adı gir (ör. netflix.com).');
         return;
       }
       if (!manual && attemptedDomainsRef.current.has(clean)) {
@@ -246,7 +254,7 @@ export function PaymentPlanDialog({
       const buf = new Uint8Array(await file.arrayBuffer());
       const detected = detectRasterBytes(buf);
       if (!detected) {
-        setLogoFeedback('Yalnızca PNG, JPG, WEBP veya ICO dosyası yükleyin.');
+        setLogoFeedback('Yalnızca PNG, JPG, WEBP veya ICO dosyası yükle.');
         return;
       }
       const assetPath = await putLogoAsset(buf, detected.ext);
@@ -272,7 +280,7 @@ export function PaymentPlanDialog({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Lütfen bir ödeme veya site adı girin.');
+      setError('Lütfen bir ödeme veya site adı gir.');
       return;
     }
     if (trimmedName.length > 120) {
@@ -282,12 +290,12 @@ export function PaymentPlanDialog({
 
     const amountMinor = parseAmountToMinor(amountText);
     if (amountMinor === null) {
-      setError('Geçerli bir tutar girin (ör. 199,90 veya ücretsiz deneme için 0).');
+      setError('Geçerli bir tutar gir (ör. 199,90 veya ücretsiz deneme için 0).');
       return;
     }
 
     if (!isValidIsoDate(nextDueDate)) {
-      setError('Geçerli bir tarih seçin.');
+      setError('Geçerli bir tarih seç.');
       return;
     }
 
@@ -315,7 +323,7 @@ export function PaymentPlanDialog({
       ? extractDomainFromInput(siteDomainOverride)
       : resolvedFromName.domain;
     if (siteDomainOverride.trim() && !finalDomain) {
-      setError('Geçerli bir alan adı girin (ör. spotify.com).');
+      setError('Geçerli bir alan adı gir (ör. spotify.com).');
       return;
     }
 
@@ -366,8 +374,8 @@ export function PaymentPlanDialog({
       title={isEditing ? 'Ödemeyi düzenle' : 'Yeni ödeme'}
       subtitle={
         isEditing
-          ? 'Plan bilgilerini ve yenileme tarihini güncelleyin.'
-          : 'Üç alanla hızlıca ekleyin; ek ayarlar için Detaylar bölümünü açın.'
+          ? 'Plan bilgilerini ve yenileme tarihini güncelle.'
+          : 'Üç alanla hızlıca ekle; ek ayarlar için Detaylar bölümünü aç.'
       }
       size="md"
       onClose={onClose}
@@ -468,13 +476,20 @@ export function PaymentPlanDialog({
         {/* 3. Core Field: Tarih + Sıklık */}
         <div className="payment-form-grid-2">
           <FormField label="Tarih" htmlFor="plan-due-date" required>
-            <input
-              id="plan-due-date"
-              type="date"
-              className="payment-input"
-              value={nextDueDate}
-              onChange={(e) => setNextDueDate(e.target.value)}
-            />
+            <div className="payment-date-field">
+              <span className="payment-date-display" aria-hidden="true">
+                {nextDueDate ? formatIsoDateTr(nextDueDate) : 'GG.AA.YYYY'}
+              </span>
+              <Calendar size={15} className="payment-date-icon" aria-hidden="true" />
+              <input
+                id="plan-due-date"
+                type="date"
+                className="payment-input payment-date-native"
+                value={nextDueDate}
+                onChange={(e) => setNextDueDate(e.target.value)}
+                aria-label={`Ödeme tarihi (${nextDueDate ? formatIsoDateTr(nextDueDate) : 'seçilmedi'})`}
+              />
+            </div>
           </FormField>
           <FormField label="Sıklık">
             <SegmentedControl<PaymentCadence>

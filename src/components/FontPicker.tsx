@@ -3,7 +3,7 @@ import { Check, Eye, EyeOff, RotateCcw, Search, Star, X } from 'lucide-react';
 import { FONT_OPTIONS, ensureFont, ensureFonts, getFontOption, readFavoriteFonts, toggleFavoriteFont } from '../utils/fonts';
 import type { NoteFont } from '../types/note';
 
-const categories = ['Tümü', 'Favoriler', 'Sade', 'Kitap', 'Kod', 'El yazısı', 'Yuvarlak', 'Karakter'];
+const categories = ['Tümü', 'Favoriler', 'Sade', 'Kitap', 'Kod'];
 const sample = 'Küçük bir fikir, güzel bir başlangıç.\nBugün öğrendiklerim ve yarın için düşündüklerim. 0123456789';
 const normalize = (value: string) => value.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 
@@ -94,7 +94,7 @@ export function FontPicker({ value, onChange }: { value: NoteFont; onChange: (fo
         {legacy && <p className="studio-font-legacy">Bu yazı tipi yeni listede yer almıyor. Başka birini seçene kadar önceki seçimin korunur.</p>}
       </div>
     )}
-    <div className="studio-font-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Yazı tipi ara" placeholder="Yazı tipi ara…" value={query} onChange={event => setQuery(event.target.value)}/>{query && <button type="button" aria-label="Aramayı temizle" onClick={() => setQuery('')}><X size={16}/></button>}</div>
+    <div className="studio-font-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Yazı tipi ara" placeholder="Yazı tipi ara…" value={query} onChange={event => setQuery(event.target.value)} title="Yazı tipi ara"/>{query && <button type="button" aria-label="Aramayı temizle" onClick={() => setQuery('')}><X size={16}/></button>}</div>
     <div className="studio-font-filters" role="group" aria-label="Yazı tipi kategorileri">{categories.map(item => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item === 'Favoriler' && favorites.length > 0 ? `Favoriler (${favorites.length})` : item}</button>)}</div>
     <p className="studio-font-count" role="status">{visible.length} yazı tipi</p>
     <div ref={gridRef} className="studio-font-grid" role="radiogroup" aria-label="Varsayılan yazı tipi">
@@ -118,7 +118,7 @@ export function FontPicker({ value, onChange }: { value: NoteFont; onChange: (fo
               {value === font.id && <Check className="studio-font-check" size={16} aria-hidden="true"/>}
             </span>
           </span>
-          <span className="studio-font-card-style">{font.category}</span>
+          <span className="studio-font-card-style">{font.bundled ? `${font.category} · Yerleşik` : `${font.category} · Sistem`}</span>
         </label>;
       })}
     </div>

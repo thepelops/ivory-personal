@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
+import { pushBackLayer } from '../personal/backLayerStack';
 import './PersonalSelect.css';
 
 export interface PersonalSelectOption {
@@ -324,9 +325,11 @@ export const PersonalSelect: React.FC<PersonalSelectProps> = ({
     optionRefs.current[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
   }, [isOpen, highlightedIndex]);
 
-  // Outside pointerdown, Escape capture, scroll & resize repositioning
+  // Register on back-layer stack + outside pointerdown, Escape capture, scroll & resize repositioning
   useEffect(() => {
     if (!isOpen) return;
+
+    const unregisterBackLayer = pushBackLayer(() => closeMenu(true), 'select');
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
@@ -363,6 +366,7 @@ export const PersonalSelect: React.FC<PersonalSelectProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
+      unregisterBackLayer();
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('scroll', handleScroll, true);

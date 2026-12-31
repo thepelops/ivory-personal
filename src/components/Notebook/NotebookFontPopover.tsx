@@ -23,7 +23,7 @@ import {
   NOTEBOOK_INK_PRESETS,
 } from './notebookTypography';
 
-const CATEGORIES = ['Tümü', 'Favoriler', 'Özel', 'Sade', 'Kitap', 'El yazısı', 'Kod', 'Yuvarlak', 'Karakter'] as const;
+const CATEGORIES = ['Tümü', 'Favoriler', 'Özel', 'Sade', 'Kitap', 'Kod'] as const;
 
 const normalize = (value: string) =>
   value

@@ -50,11 +50,11 @@ export function RecordPaymentDialog({
 
     const amountMinor = parseAmountToMinor(amountText);
     if (amountMinor === null) {
-      setError('Geçerli bir tutar girin (ör. 299,90).');
+      setError('Geçerli bir tutar gir (ör. 299,90).');
       return;
     }
     if (!isValidIsoDate(paidAt)) {
-      setError('Geçerli bir ödeme tarihi seçin.');
+      setError('Geçerli bir ödeme tarihi seç.');
       return;
     }
 

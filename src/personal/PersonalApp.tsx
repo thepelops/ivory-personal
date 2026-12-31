@@ -258,7 +258,7 @@ function parseRateInput(raw: string): number | null {
   if (!Number.isFinite(num) || num <= 0 || num > 100_000) return null;
   return num;
 }
-function makeNote(mode: Note['mode'] = 'document', title = '', font: Note['font'] = 'mono'): Note {
+function makeNote(mode: Note['mode'] = 'document', title = '', font: Note['font'] = 'sans'): Note {
   const now = Date.now();
   return { id: crypto.randomUUID(), title, content: '', mode, font, tags: [], isFavorite: false, isPinned: false, isLocked: false, createdAt: now, updatedAt: now, ...(mode === 'canvas' ? { canvasElements: [], canvasPaper: 'dots' } : {}) };
 }
@@ -313,7 +313,7 @@ export function PersonalApp() {
   const [permanentIds, setPermanentIds] = useState<string[] | null>(null);
   const [selectedTrashIds, setSelectedTrashIds] = useState<string[]>([]);
   const [workspaceName, setWorkspaceName] = useState('Kişisel alan');
-  const [settings, setSettings] = useState<AppSettings>({ ...defaultSettings, theme: 'noir', themeMode: 'dark', showMascot: false, defaultFont: 'mono', uiSoundsEnabled: false });
+  const [settings, setSettings] = useState<AppSettings>({ ...defaultSettings, theme: 'noir', themeMode: 'dark', showMascot: false, defaultFont: 'sans', uiSoundsEnabled: false });
   const [busy, setBusy] = useState(false);
   const [navigating, setNavigating] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string; variant: 'info' | 'success' | 'error'; undo?: () => void } | null>(null);
@@ -1487,7 +1487,7 @@ export function PersonalApp() {
     const eur = parseRateInput(manualFxDraft.EUR);
     const gbp = parseRateInput(manualFxDraft.GBP);
     if (!usd || !eur || !gbp) {
-      setError('Lütfen USD, EUR ve GBP için geçerli pozitif kur değerleri girin.');
+      setError('Lütfen USD, EUR ve GBP için geçerli pozitif kur değerleri gir.');
       return;
     }
     const next: FxRatesCache = {
@@ -2097,12 +2097,12 @@ export function PersonalApp() {
               <span>{activeSectionLabel}</span>
             </div>
           </div>
-          <button className="personal-global-search" onClick={() => setPalette(true)}><Search size={14} /><span>Ara veya bir komut yaz</span><kbd>Ctrl K</kbd></button>
+          <button className="personal-global-search" aria-label="Ara veya bir komut yaz" onClick={() => setPalette(true)}><Search size={14} /><span>Ara veya bir komut yaz</span><kbd>Ctrl K</kbd></button>
           <div className="personal-top-right">
             <div className="personal-top-actions">
               <div className="personal-top-group" role="group" aria-label="Kayıt ve eşitleme">
                 {topbarSaveButton}
-                <button type="button" className="personal-top-btn-lan" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
+                <button type="button" className="personal-top-btn-lan" aria-label="Yerel Wi-Fi Eşitleme" title="Yerel Wi-Fi Eşitleme" onClick={() => setLanSyncOpen(true)}><Wifi size={15} strokeWidth={1.75} /></button>
               </div>
               <span className="personal-top-divider" aria-hidden="true" />
               <div className="personal-top-group" role="group" aria-label="Odak araçları">
@@ -2148,7 +2148,7 @@ export function PersonalApp() {
     )}
     {navOpen && <button className="personal-nav-shade" aria-label="Gezinmeyi kapat" onClick={() => setNavOpen(false)} />}
     <aside className={`personal-nav ${navOpen ? 'is-open' : ''}`}>
-      <div className="personal-nav-caption">Çalışma alanı<button aria-label="Gezinmeyi kapat" className="personal-mobile-nav" onClick={() => setNavOpen(false)}><X size={16} /></button></div>
+      <div className="personal-nav-caption">Gezinme<button aria-label="Gezinmeyi kapat" className="personal-mobile-nav" onClick={() => setNavOpen(false)}><X size={16} /></button></div>
       <nav aria-label="Ana gezinme">
         {navigationGroups.map((group, groupIndex) => (
           <div key={group.id} className={`personal-nav-group ${groupIndex > 0 ? 'has-sep' : ''}`}>
@@ -2236,11 +2236,11 @@ export function PersonalApp() {
         {!ws.folders.length && <p>Henüz klasör yok.</p>}
       </div>
       <div className="personal-nav-system">
-        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi Eşitleme" aria-pressed={lanSyncOpen} onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
+        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi Eşitleme" onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
           <Wifi size={16} />
           <span>Yerel Wi-Fi Eşitleme</span>
         </button>
-        <button type="button" className="personal-nav-utility" aria-label="Ayarlar" aria-pressed={settingsOpen} onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
+        <button type="button" className="personal-nav-utility" aria-label="Ayarlar" onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
           <Settings size={16} />
           <span>Ayarlar</span>
         </button>
@@ -2314,7 +2314,31 @@ export function PersonalApp() {
             </div>
           );
         })}
-        {!filtered.length && <div className="personal-list-empty">Bu listede çalışma yok.</div>}
+        {!filtered.length && (
+          <div className="personal-list-empty">
+            <span className="personal-list-empty-icon" aria-hidden="true">
+              {view === 'canvas' ? <PenTool size={20} /> : <FileText size={20} />}
+            </span>
+            <h3>{view === 'canvas' ? 'Henüz tuval yok' : 'Henüz not yok'}</h3>
+            <p>
+              {query.trim()
+                ? 'Aramana uyan çalışma bulunamadı.'
+                : view === 'canvas'
+                  ? 'Serbest çizim, şema ve fikir haritaları için ilk tuvalini oluştur.'
+                  : 'İlk notunu oluşturarak yazmaya başlayabilirsin.'}
+            </p>
+            {!query.trim() && (
+              <button
+                type="button"
+                className="personal-btn-primary"
+                onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}
+              >
+                <Plus size={15} />
+                <span>{view === 'canvas' ? 'Yeni tuval' : 'Yeni not'}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>}
     <main className={`personal-main ${editorView ? 'is-editor' : ''}`}>
@@ -2412,7 +2436,7 @@ export function PersonalApp() {
                 </>
               )
             ) : (
-              <div className="personal-empty"><span className="personal-empty-symbol" aria-hidden="true">·</span><h2>Henüz bir şey yok</h2><p>İlk notunu veya tuvalini oluşturarak başlayabilirsin.</p><button onClick={() => requestCreateWithFolder('document')}><Plus size={15} />Yeni not</button></div>
+              <div className="personal-empty"><h2>Henüz bir şey yok</h2><p>İlk notunu veya tuvalini oluşturarak başlayabilirsin.</p><button onClick={() => requestCreateWithFolder('document')}><Plus size={15} />Yeni not</button></div>
             )}
           </div>
         );

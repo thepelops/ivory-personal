@@ -438,6 +438,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   const isShapeTool = SHAPE_TOOLS.includes(tool);
   const isWriteMode = isNotebookMode && tool === 'write';
   const isPhone = availableWidth < 540;
+  const isNarrowToolbar = availableWidth <= 900;
   const showDesktopTitle = !isVerticalDock && availableWidth >= 980 && !isNotebookMode && !isPdfStudyMode && typeof onChangeTitle === 'function';
   const showInlineSizeDots = !isWriteMode && availableWidth >= 1120 && (tool === 'pen' || tool === 'highlighter' || isShapeTool);
   const showInsertButton = !isPhone;
@@ -919,7 +920,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                   </div>
                 )}
 
-                {onChangeNotebookFontSize && !isPhone && (
+                {onChangeNotebookFontSize && (
                   <div className="canvas-bar-group" role="group" aria-label="Yazı boyutu">
                     <button type="button" data-bar-btn className="ivory-rail-action is-compact" disabled={notebookFontSize <= NOTEBOOK_FONT_SIZES[0]} onMouseDown={keepEditorSelection} onClick={() => stepNotebookFontSize(-1)} aria-label="Yazı boyutunu küçült">A−</button>
                     <span className="ivory-rail-readout tabular-nums">{notebookFontSize}</span>
@@ -1230,28 +1231,30 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
               </button>
             )}
 
-            <div className="ivory-dock-switcher" role="group" aria-label="Araç çubuğu konumu">
-              {DOCK_OPTIONS.map(option => {
-                const isActive = effectiveDock === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    data-bar-btn
-                    className="ivory-rail-action ivory-dock-btn"
-                    aria-pressed={isActive}
-                    data-active={isActive ? 'true' : undefined}
-                    onClick={() => handleSelectDock(option.value)}
-                    aria-label={option.ariaLabel}
-                    title={option.title}
-                  >
-                    {renderDockIcon(option.value, 'w-3.5 h-3.5')}
-                  </button>
-                );
-              })}
-            </div>
+            {(!isNarrowToolbar || isVerticalDock) && (
+              <div className="ivory-dock-switcher" role="group" aria-label="Araç çubuğu konumu">
+                {DOCK_OPTIONS.map(option => {
+                  const isActive = effectiveDock === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-bar-btn
+                      className="ivory-rail-action ivory-dock-btn"
+                      aria-pressed={isActive}
+                      data-active={isActive ? 'true' : undefined}
+                      onClick={() => handleSelectDock(option.value)}
+                      aria-label={option.ariaLabel}
+                      title={option.title}
+                    >
+                      {renderDockIcon(option.value, 'w-3.5 h-3.5')}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {onToggleRailHidden && (!isPhone || isVerticalDock) && (
+            {onToggleRailHidden && (!isNarrowToolbar || isVerticalDock) && (
               <button
                 type="button"
                 data-bar-btn
@@ -1675,19 +1678,19 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         >
           <button type="button" role="menuitem" data-active={tool === 'rect' ? 'true' : undefined} onClick={() => handleSelectShape('rect')}>
             <Square className="w-4 h-4" aria-hidden="true" />
-            <span>Dikdörtgen (R)</span>
+            <span>Dikdörtgen<span className="canvas-shortcut-hint"> (R)</span></span>
           </button>
           <button type="button" role="menuitem" data-active={tool === 'circle' ? 'true' : undefined} onClick={() => handleSelectShape('circle')}>
             <Circle className="w-4 h-4" aria-hidden="true" />
-            <span>Elips (O)</span>
+            <span>Elips<span className="canvas-shortcut-hint"> (O)</span></span>
           </button>
           <button type="button" role="menuitem" data-active={tool === 'line' ? 'true' : undefined} onClick={() => handleSelectShape('line')}>
             <Minus className="w-4 h-4" aria-hidden="true" />
-            <span>Çizgi (L)</span>
+            <span>Çizgi<span className="canvas-shortcut-hint"> (L)</span></span>
           </button>
           <button type="button" role="menuitem" data-active={tool === 'arrow' ? 'true' : undefined} onClick={() => handleSelectShape('arrow')}>
             <MoveRight className="w-4 h-4" aria-hidden="true" />
-            <span>Ok (A)</span>
+            <span>Ok<span className="canvas-shortcut-hint"> (A)</span></span>
           </button>
           <div className="canvas-menu-sep" role="separator" />
           <button type="button" role="menuitemcheckbox" aria-checked={rulerEnabled} data-active={rulerEnabled ? 'true' : undefined} onClick={() => { onToggleRuler(); onSetOpenMenu(null); }}>
@@ -1696,7 +1699,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           </button>
           <button type="button" role="menuitem" aria-pressed={tool === 'laser'} data-active={tool === 'laser' ? 'true' : undefined} onClick={() => { onSelectTool('laser'); onSetOpenMenu(null); }}>
             <CircleDot className="w-4 h-4" aria-hidden="true" />
-            <span>Lazer İşaretçi (Q)</span>
+            <span>Lazer İşaretçi<span className="canvas-shortcut-hint"> (Q)</span></span>
           </button>
         </div>,
         document.body
@@ -1713,7 +1716,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         >
           <button type="button" role="menuitem" data-active={tool === 'text' ? 'true' : undefined} onClick={() => { onSelectTool('text'); onSetOpenMenu(null); }}>
             <Type className="w-4 h-4" aria-hidden="true" />
-            <span>Metin kutusu (T)</span>
+            <span>Metin kutusu<span className="canvas-shortcut-hint"> (T)</span></span>
           </button>
           <button type="button" role="menuitem" data-active={tool === 'sticky' ? 'true' : undefined} onClick={() => { onSelectTool('sticky'); onSetOpenMenu(null); }}>
             <StickyNote className="w-4 h-4" aria-hidden="true" />
@@ -1821,19 +1824,22 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             </>
           )}
 
-          {/* Quick Zoom Row */}
-          <div className="canvas-menu-control">
-            <div className="flex items-center justify-between gap-1">
-              <button type="button" className="ivory-menu-mini-btn" onClick={onZoomOut} aria-label="Uzaklaştır" title="Uzaklaştır"><ZoomOut className="w-3.5 h-3.5" /></button>
-              <button type="button" className="ivory-menu-mini-btn flex-1 tabular-nums" onClick={onZoomReset} aria-label="Yüzde 100">{Math.round(zoom * 100)}%</button>
-              <button type="button" className="ivory-menu-mini-btn" onClick={onZoomIn} aria-label="Yakınlaştır" title="Yakınlaştır"><ZoomIn className="w-3.5 h-3.5" /></button>
-              {!isPdfStudyMode && (
-                <button type="button" className="ivory-menu-mini-btn" onClick={() => { onFitToView(); onSetOpenMenu(null); }} aria-label="Sığdır" title="Sığdır"><Maximize2 className="w-3.5 h-3.5" /></button>
-              )}
-            </div>
-          </div>
-
-          <div className="canvas-menu-sep" role="separator" />
+          {/* Quick Zoom Row — omit on narrow/notebook views where the bottom-left HUD already displays zoom */}
+          {!isNotebookMode && !isNarrowToolbar && (
+            <>
+              <div className="canvas-menu-control">
+                <div className="flex items-center justify-between gap-1">
+                  <button type="button" className="ivory-menu-mini-btn" onClick={onZoomOut} aria-label="Uzaklaştır" title="Uzaklaştır"><ZoomOut className="w-3.5 h-3.5" /></button>
+                  <button type="button" className="ivory-menu-mini-btn flex-1 tabular-nums" onClick={onZoomReset} aria-label="Yüzde 100">{Math.round(zoom * 100)}%</button>
+                  <button type="button" className="ivory-menu-mini-btn" onClick={onZoomIn} aria-label="Yakınlaştır" title="Yakınlaştır"><ZoomIn className="w-3.5 h-3.5" /></button>
+                  {!isPdfStudyMode && (
+                    <button type="button" className="ivory-menu-mini-btn" onClick={() => { onFitToView(); onSetOpenMenu(null); }} aria-label="Sığdır" title="Sığdır"><Maximize2 className="w-3.5 h-3.5" /></button>
+                  )}
+                </div>
+              </div>
+              <div className="canvas-menu-sep" role="separator" />
+            </>
+          )}
 
           <button type="button" role="menuitemcheckbox" aria-checked={stylusOnlyDraw} data-active={stylusOnlyDraw ? 'true' : undefined} onClick={() => onToggleStylusOnlyDraw(!stylusOnlyDraw)}>
             <Hand className="w-4 h-4" aria-hidden="true" />
@@ -1845,7 +1851,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           </button>
           <button type="button" role="menuitem" aria-pressed={tool === 'laser'} data-active={tool === 'laser' ? 'true' : undefined} onClick={() => { onSelectTool('laser'); onSetOpenMenu(null); }}>
             <CircleDot className="w-4 h-4" aria-hidden="true" />
-            <span>Lazer İşaretçi (Q)</span>
+            <span>Lazer İşaretçi<span className="canvas-shortcut-hint"> (Q)</span></span>
           </button>
 
           {onToggleRailHidden && (

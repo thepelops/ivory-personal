@@ -558,6 +558,12 @@ export function drawNotebookDeskBackdrop(
   ctx.restore();
 }
 
+function isCoarseDevice(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)').matches
+    : false;
+}
+
 export function drawNotebookCoverAndSpine(
   ctx: CanvasRenderingContext2D,
   pages: NotebookPageRenderSpec[],
@@ -572,6 +578,7 @@ export function drawNotebookCoverAndSpine(
   const last = pages[pages.length - 1];
   const safeZoom = Math.max(0.05, paperZoom);
   const darkCover = isDarkColor(coverColor);
+  const coarse = isCoarseDevice();
 
   const coverPadX = singlePage ? 14 : 11.5;
   const coverPadTop = singlePage ? 15 : 1;
@@ -586,31 +593,31 @@ export function drawNotebookCoverAndSpine(
   ctx.save();
   if (singlePage) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
-    ctx.shadowBlur = 44;
+    ctx.shadowBlur = coarse ? 22 : 44;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 18;
+    ctx.shadowOffsetY = coarse ? 10 : 18;
     roundedRect(ctx, coverX, coverY, coverW, coverH, radius);
     ctx.fillStyle = coverColor;
     ctx.fill();
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = coarse ? 6 : 10;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 4;
+    ctx.shadowOffsetY = coarse ? 2.5 : 4;
     ctx.fill();
   } else {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
-    ctx.shadowBlur = 28;
+    ctx.shadowBlur = coarse ? 16 : 28;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 10;
+    ctx.shadowOffsetY = coarse ? 6 : 10;
     roundedRect(ctx, coverX, coverY, coverW, coverH, radius);
     ctx.fillStyle = coverColor;
     ctx.fill();
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
-    ctx.shadowBlur = 6;
+    ctx.shadowBlur = coarse ? 4 : 6;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 2.5;
+    ctx.shadowOffsetY = coarse ? 2 : 2.5;
     ctx.fill();
   }
   ctx.restore();
@@ -1391,9 +1398,10 @@ export function drawCachedNotebookSpread(
   const worldH = maxY - minY + padT + padB;
 
   // Quantize cache resolution to discrete buckets so smooth pinch-zoom never rebuilds every frame
-  const targetScale = Math.min(2.25, Math.max(0.75, drawZoom * dpr));
+  const coarse = isCoarseDevice();
+  const targetScale = Math.min(coarse ? 1.75 : 2.25, Math.max(0.75, drawZoom * dpr));
   const scaleBucket = Math.round(targetScale * 2) / 2;
-  const maxDim = 2048;
+  const maxDim = coarse ? 1536 : 2048;
   const effectiveScale = Math.min(scaleBucket, maxDim / Math.max(1, worldW), maxDim / Math.max(1, worldH));
   const pixelW = Math.max(1, Math.round(worldW * effectiveScale));
   const pixelH = Math.max(1, Math.round(worldH * effectiveScale));

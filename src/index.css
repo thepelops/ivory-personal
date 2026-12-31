@@ -556,16 +556,29 @@ img, video { max-width: 100%; }
 
 .ivory-rail-zone.is-left {
   justify-content: flex-start;
+  flex-shrink: 0;
 }
 
 .ivory-rail-zone.is-center {
   justify-content: center;
   gap: 4px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ivory-rail-zone.is-center::-webkit-scrollbar {
+  display: none;
+}
+
+.ivory-rail-zone.is-center > * {
+  flex-shrink: 0;
 }
 
 .ivory-rail-zone.is-right {
   justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 .ivory-nb-pager {
@@ -1018,42 +1031,127 @@ img, video { max-width: 100%; }
   color: var(--accent-primary);
 }
 
-@media (max-width: 539px) {
-  .ivory-canvas-rail:not(.is-dock-vertical) {
-    gap: 2px;
-    padding: 0 max(3px, env(safe-area-inset-right, 0px)) 0 max(3px, env(safe-area-inset-left, 0px));
+@media (pointer: coarse) {
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-action,
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-action.is-compact {
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
   }
-  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-action {
-    min-width: 28px;
-    width: 28px;
-    height: 32px;
-    min-height: 32px;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nb-pager-btn {
+    min-width: 34px !important;
+    width: 34px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+  }
+  .canvas-shortcut-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-dock-switcher,
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zen-btn {
+    display: none;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-center {
+    justify-content: flex-start;
+    padding-inline: 2px;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .canvas-bar-group {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .ivory-canvas-rail:not(.is-dock-vertical) {
+    height: auto;
+    min-height: 84px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 42px 42px;
+    gap: 0 4px;
+    padding: 0 max(4px, env(safe-area-inset-right, 0px)) 0 max(4px, env(safe-area-inset-left, 0px));
+    overflow: visible;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-left {
+    grid-column: 1;
+    grid-row: 1;
+    height: 42px;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-right {
+    grid-column: 2;
+    grid-row: 1;
+    height: 42px;
+    justify-content: flex-end;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    height: 42px;
+    border-top: 1px solid var(--border-subtle);
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 0 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
   .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nib-btn {
-    width: 28px;
-    min-width: 28px;
+    width: 36px;
+    min-width: 36px;
+    height: 40px;
+    min-height: 40px;
   }
   .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nib-svg {
-    width: 21px;
-    height: 34px;
+    width: 22px;
+    height: 35px;
   }
   .ivory-canvas-rail:not(.is-dock-vertical) .ivory-ink-wells {
-    padding: 6px 3px;
-    gap: 4px;
+    padding: 4px 4px;
+    gap: 6px;
+    max-width: none;
+    overflow: visible;
+    flex-shrink: 0;
   }
   .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-sep {
-    margin: 0 1px;
+    margin: 0 2px;
   }
-  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-dock-switcher {
-    margin-left: 1px;
-    padding: 0;
-    gap: 0;
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-nb-pager {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
   }
-  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-dock-btn {
-    min-width: 22px !important;
-    width: 22px !important;
-    height: 24px !important;
-    min-height: 24px !important;
+}
+
+@media (max-width: 640px) and (pointer: coarse) {
+  .ivory-canvas-rail:not(.is-dock-vertical) {
+    min-height: 88px;
+    grid-template-rows: 44px 44px;
+  }
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-left,
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-right,
+  .ivory-canvas-rail:not(.is-dock-vertical) .ivory-rail-zone.is-center {
+    height: 44px;
+  }
+}
+
+/* NoteEditor P2-7 overrides: clean selected mode option & balanced format strip */
+html[data-ivory-personal] .studio-editor-mode-option.is-selected {
+  border-color: transparent;
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent-primary);
+}
+
+@container note-toolbar (max-width: 720px) {
+  html[data-ivory-personal] .studio-editor-format-bar {
+    justify-content: space-between;
+  }
+  html[data-ivory-personal] .studio-editor-format-bar .studio-editor-format-btn {
+    flex: 1 1 0;
+    max-width: 48px;
+    min-width: 36px;
   }
 }
 

@@ -1400,9 +1400,56 @@ html[data-ivory-personal] .select-all {
 }
 
 .personal-list-empty {
-  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  margin: 24px 12px;
+  padding: 28px 18px;
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 12.5px;
+}
+
+.personal-list-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-sidebar);
+  color: var(--accent-primary);
+}
+
+.personal-list-empty h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.personal-list-empty p {
+  margin: 0 0 8px;
+  max-width: 240px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.personal-list-empty button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
 }
 
 .personal-item-folder-chip {
@@ -3761,6 +3808,22 @@ html[data-ivory-personal] .studio-document mark {
     height: 36px;
   }
   .personal-global-search { min-height: 36px; height: 36px; }
+  .personal-global-search kbd { display: none; }
+  .personal-folder-heading button {
+    min-width: 38px;
+    min-height: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  .personal-item-menu-trigger {
+    min-width: 38px;
+    min-height: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  .personal-today-bar > button {
+    min-height: 38px;
+  }
   .personal-nav nav { gap: 2px; }
   .personal-nav nav button,
   .personal-folder-select-btn,
@@ -3840,6 +3903,35 @@ html[data-ivory-personal] .studio-document mark {
   .personal-editor-open.has-list .personal-main { display: flex; }
   .personal-editor-open .personal-list { display: none; }
   .personal-home { padding: 16px 14px max(20px, var(--safe-bottom)); }
+  .personal-today-bar {
+    gap: 6px 10px;
+    padding: 10px 2px 12px;
+  }
+  .personal-today-bar .personal-today-focus {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+    margin-top: 4px;
+    padding: 0 14px;
+    min-height: 38px;
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+  }
+  /* P0-3: Hide crowded graph canvas & zoom HUD on mobile empty/zero-links overlay */
+  .mnv-stage.is-empty-state .mnv-canvas,
+  .mnv-stage.is-empty-state .mnv-hud-bottom-left {
+    display: none !important;
+  }
+  .mnv-stage.is-empty-state .mnv-empty-overlay {
+    position: relative;
+    inset: auto;
+    min-height: 260px;
+  }
+  .mnv-filterbar-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
   .personal-home h1 { font-size: 34px; }
   .personal-home-intro { font-size: 12.5px; }
   .personal-quick-create { margin: 18px 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

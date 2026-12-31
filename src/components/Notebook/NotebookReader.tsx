@@ -263,12 +263,21 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     }
   }, [pages]);
   useEffect(() => {
+    let active = true;
     ensureFont(notebook.font);
-    void ensureCustomFontLoaded(notebook.notebookCustomFontId).then(() => setFontVersion(v => v + 1));
-    void ensureAllCustomFontsLoaded().then(() => setFontVersion(v => v + 1));
+    const pending: Promise<unknown>[] = [
+      ensureCustomFontLoaded(notebook.notebookCustomFontId),
+      ensureAllCustomFontsLoaded(),
+    ];
     if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(() => setFontVersion(v => v + 1));
+      pending.push(document.fonts.ready);
     }
+    void Promise.allSettled(pending).then(() => {
+      if (active) setFontVersion(v => v + 1);
+    });
+    return () => {
+      active = false;
+    };
   }, [notebook.font, notebook.notebookCustomFontId]);
   useEffect(() => {
     const onCustomFontsChanged = () => setFontVersion(v => v + 1);
@@ -312,7 +321,19 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     alive.current = true;
     return () => { alive.current = false; queuedTarget.current = null; releaseTurnResources(); };
   }, [releaseTurnResources]);
-  useEffect(() => { soundEngine.preparePageTurn(); }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => soundEngine.preparePageTurn(), { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timeoutId = window.setTimeout(() => soundEngine.preparePageTurn(), 600);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
   useEffect(() => {
     const root = stageRef.current; if (!root) return;
     const query = window.matchMedia(compactNotebookQuery);

@@ -551,6 +551,35 @@
   }
 }
 
+@media (pointer: coarse) {
+  /* Genişletilmiş dokunma alanları (>= 40px) — görsel switch zarif kalır */
+  .personal-dialog.personal-settings-dialog .personal-switch {
+    position: relative;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-switch::before {
+    content: '';
+    position: absolute;
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 40px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-accent-strip {
+    gap: 10px;
+  }
+
+  .personal-dialog.personal-settings-dialog .personal-accent-strip .personal-accent-swatch {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .personal-dialog.personal-settings-dialog .personal-settings-nav-item,
   .personal-settings-nav-icon,

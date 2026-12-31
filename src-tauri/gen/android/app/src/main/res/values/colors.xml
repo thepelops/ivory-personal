@@ -7,4 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Ivory Personal theme tokens matched to src/personal/theme-tokens.css -->
+    <color name="ivory_light_bg">#FFF5F2EC</color>
+    <color name="ivory_dark_bg">#FF09090B</color>
 </resources>

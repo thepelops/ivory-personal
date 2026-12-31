@@ -96,9 +96,9 @@ const NOTEBOOK_SPREAD_WIDTH = NOTEBOOK_PAGE_WIDTH * 2 + NOTEBOOK_PAGE_GUTTER;
 function notebookFitViewport(rootWidth: number, rootHeight: number, visibleCount: number): Viewport {
   const bookWidth = visibleCount === 1 ? NOTEBOOK_PAGE_WIDTH : NOTEBOOK_SPREAD_WIDTH;
   const isCompact = rootWidth <= 640;
-  // Use tighter horizontal/top padding on phones so the page fills the screen comfortably instead of shrinking to ~51%.
+  // Account for the 2-row responsive toolbar on phones so the Wire-O spiral stays completely clear.
   const horizontalMargin = isCompact ? 16 : 56;
-  const topInset = isCompact ? 18 : 78;
+  const topInset = isCompact ? 96 : 78;
   const bottomInset = isCompact ? 58 : 38;
   const scale = Math.min((rootWidth - horizontalMargin) / bookWidth, (rootHeight - (topInset + bottomInset)) / NOTEBOOK_PAGE_HEIGHT, 1);
   const zoom = Math.max(0.08, scale);

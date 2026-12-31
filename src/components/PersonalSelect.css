@@ -14,7 +14,7 @@
   padding: 6px 10px;
   background: var(--bg-input);
   color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   font-family: var(--ui);
   font-size: 13px;
@@ -119,6 +119,10 @@ button.personal-select-trigger.personal-select-inline:focus-visible {
 }
 
 @media (pointer: coarse), (max-width: 767px) {
+  button.personal-select-trigger {
+    min-height: 40px;
+  }
+
   button.personal-select-trigger.payments-select {
     min-height: 40px;
   }

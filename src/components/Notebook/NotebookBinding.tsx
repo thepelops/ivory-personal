@@ -3,7 +3,7 @@ import { PAGE_WIDTH } from './notebookModel';
 import { isDarkPaper } from './notebookTypography';
 import { readWirePalette } from './pageTurnRenderer';
 import { BINDING_CENTERS, BINDING_HOLE_RX, BINDING_HOLE_RY, BINDING_Y } from './spiralGeometry';
-import { renderStaticSpiralToCanvas } from './staticSpiralRenderer';
+import { isStaticSpiralReady, renderStaticSpiralToCanvas } from './staticSpiralRenderer';
 
 const VIEW_TOP = -27;
 const VIEW_HEIGHT = 53;
@@ -126,8 +126,13 @@ export const NotebookBinding = memo(function NotebookBinding({
       });
     };
 
-    // Immediate first paint so the idle wire appears with zero flash.
-    draw(true);
+    // Paint synchronously when the shared WebGL2 pipeline is already warm;
+    // on cold open, yield to the browser first frame so the notebook stage appears immediately.
+    if (isStaticSpiralReady()) {
+      draw(true);
+    } else {
+      scheduleDraw(true);
+    }
 
     const mutationObserver = new MutationObserver(() => scheduleDraw(true));
     mutationObserver.observe(document.documentElement, {

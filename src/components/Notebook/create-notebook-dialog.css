@@ -756,6 +756,14 @@
 }
 
 /* Footer kısayol ipucu */
+.cnb-layout-note {
+  grid-column: 2;
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .cnb-footer-hint {
   margin-right: auto;
   font-size: 11.5px;
@@ -796,6 +804,10 @@
     height: 30px;
     min-width: 30px;
     min-height: 30px;
+  }
+
+  .cnb-footer-hint {
+    display: none;
   }
 }
 

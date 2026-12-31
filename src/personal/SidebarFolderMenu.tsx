@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { pushBackLayer } from './backLayerStack';
 
 interface SidebarFolderMenuProps {
   folderName: string;
@@ -40,6 +41,10 @@ export function SidebarFolderMenu({ folderName, onEdit, onDelete }: SidebarFolde
 
   useEffect(() => {
     if (!open) return;
+    const unregisterBackLayer = pushBackLayer(() => {
+      setOpen(false);
+      triggerRef.current?.focus();
+    }, 'menu');
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
@@ -58,6 +63,7 @@ export function SidebarFolderMenu({ folderName, onEdit, onDelete }: SidebarFolde
     window.addEventListener('resize', onScrollOrResize);
     window.addEventListener('scroll', onScrollOrResize, true);
     return () => {
+      unregisterBackLayer();
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', onScrollOrResize);

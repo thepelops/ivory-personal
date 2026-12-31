@@ -110,6 +110,13 @@ const PAPER_COLOR_OPTIONS: ReadonlyArray<PaperPreset> = [
 const WIRE_O_POSITIONS = [15, 31, 47, 63, 79, 95, 111, 127, 143, 159];
 const SEWN_STITCH_Y = [22, 54, 86, 118, 150];
 const HEX = /^#[0-9a-f]{6}$/i;
+const NARROW_NOTEBOOK_QUERY = '(max-width: 767px)';
+
+function isNarrowViewport(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(NARROW_NOTEBOOK_QUERY).matches
+    : false;
+}
 
 function isDarkHex(hex: string): boolean {
   if (!HEX.test(hex)) return false;
@@ -428,12 +435,22 @@ export function CreateNotebookDialog({
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const isEdit = mode === 'edit';
 
+  const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(() => isNarrowViewport());
   const [title, setTitle] = useState(initial?.title ?? (isEdit ? '' : 'Yeni defter'));
   const [cover, setCover] = useState(initial?.cover ?? defaultCoverColor);
   const [paper, setPaper] = useState<NotebookPaperKind>(initial?.paper ?? 'ruled');
   const [paperColor, setPaperColor] = useState(initial?.paperColor ?? PAPER_COLOR_OPTIONS[0].color);
-  const [layout, setLayout] = useState<NotebookSpreadKind>(initial?.layout ?? 'spread');
+  const [layout, setLayout] = useState<NotebookSpreadKind>(() => initial?.layout ?? (isNarrowViewport() ? 'single' : 'spread'));
   const [folderId, setFolderId] = useState<string | null>(lockedFolderId ?? initial?.folderId ?? null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(NARROW_NOTEBOOK_QUERY);
+    const sync = () => setIsNarrowScreen(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     const input = titleInputRef.current;
@@ -582,7 +599,7 @@ export function CreateNotebookDialog({
 
           <div className="cnb-colophon">
             <span>{layout === 'single' ? 'Tek sayfa · Spiral' : 'Çift sayfa · İplik dikişli'}</span>
-            <span>{`${paperName} · ${activePaperPreset.name}`}</span>
+            <span>{isNarrowScreen && layout === 'spread' ? 'Dar ekranda otomatik tek sayfa gösterilir' : `${paperName} · ${activePaperPreset.name}`}</span>
           </div>
         </aside>
 
@@ -641,6 +658,11 @@ export function CreateNotebookDialog({
                     );
                   })}
                 </div>
+                {isNarrowScreen && layout === 'spread' && (
+                  <p className="cnb-layout-note" role="note">
+                    Dar ekranda otomatik tek sayfa gösterilir. Geniş ekranda çift sayfa olarak açılır.
+                  </p>
+                )}
               </div>
             )}
 

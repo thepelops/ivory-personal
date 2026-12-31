@@ -113,7 +113,7 @@ function getLinkTypeLabel(type: GraphLink['type']): string {
 
 function getLinkTypeExplanation(type: GraphLink['type']): string {
   if (type === 'manual') return 'Doğrudan eklenmiş manuel bağlantı. Tek tıkla koparılabilir.';
-  if (type === 'wiki') return 'Not içeriğindeki [[wikilink]] referansından oluştu. Kaynak nottan düzenleyin.';
+  if (type === 'wiki') return 'Not içeriğindeki [[wikilink]] referansından oluştu. Kaynak nottan düzenle.';
   return 'Ortak etiket nedeniyle otomatik oluştu.';
 }
 
@@ -1317,7 +1317,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         </div>
       ) : (
         /* 3B. INTERACTIVE NETWORK CANVAS VIEW */
-        <div className="mnv-stage">
+        <div className={`mnv-stage${(!graphData.nodes.length || (!hasAnyLinks && !dismissEmptyBanner)) ? ' is-empty-state' : ''}`}>
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
@@ -1339,7 +1339,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 </div>
                 <h2 className="mnv-empty-title">
                   {!hasAnyItems
-                    ? 'Bağlantılarınız burada görünür'
+                    ? 'Bağlantıların burada görünür'
                     : !showOrphans
                       ? 'Henüz bağlantılı öğe yok'
                       : !hasAnyLinks

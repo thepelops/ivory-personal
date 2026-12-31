@@ -329,7 +329,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <section
-      className="h-full overflow-y-auto px-[14px] py-4 sm:px-[28px] sm:py-7 text-[var(--text-primary)]"
+      className="h-full overflow-y-auto px-[14px] pt-4 pb-10 sm:px-[28px] sm:pt-7 sm:pb-12 text-[var(--text-primary)]"
       aria-label="Profil ve çalışma özeti"
     >
       <div className="w-full min-h-full flex flex-col">
@@ -364,12 +364,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span className="hidden sm:inline-block h-5 w-px bg-[var(--border-subtle)] mx-0.5" aria-hidden="true" />
 
             <label className="inline-flex items-center gap-2.5 text-xs text-[var(--text-secondary)] min-h-[34px] cursor-pointer select-none">
-              <span className="whitespace-nowrap">Çalışma sürelerimi hatırla</span>
+              <span className="whitespace-nowrap">Çalışma süremi takip et</span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={stats.recordStudyTime}
-                aria-label="Çalışma sürelerimi hatırla"
+                aria-label="Çalışma süremi takip et"
                 className={`personal-switch${stats.recordStudyTime ? ' is-on' : ''}`}
                 onClick={() => setRecordStudyTime(!stats.recordStudyTime)}
               >
@@ -382,9 +382,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {/* KPI Özeti Bandı */}
         <div className="border-b border-[var(--border-subtle)]">
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
-            <div className="py-4 sm:py-5 sm:pr-6 space-y-1.5">
-              <div className="text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
-                <Flame size={13} className="text-[var(--accent-primary)]" aria-hidden="true" />
+            <div className="py-4 sm:py-5 sm:pr-6 flex flex-col justify-between gap-2">
+              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                <Flame size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                 <span>Seri</span>
               </div>
               <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
@@ -392,14 +392,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span className="text-sm font-medium text-[var(--text-secondary)]">gün</span>
               </div>
             </div>
-            <div className="py-4 sm:py-5 sm:px-6 space-y-1.5">
-              <div className="text-xs text-[var(--text-muted)]">Odak süresi</div>
+            <div className="py-4 sm:py-5 sm:px-6 flex flex-col justify-between gap-2">
+              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center">Odak süresi</div>
               <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
                 {formatDuration(focusMin)}
               </div>
             </div>
-            <div className="py-4 sm:py-5 sm:pl-6 space-y-1.5">
-              <div className="text-xs text-[var(--text-muted)]">Pomodoro oturumu</div>
+            <div className="py-4 sm:py-5 sm:pl-6 flex flex-col justify-between gap-2">
+              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center">Pomodoro oturumu</div>
               <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
                 {NUM_FMT.format(stats.pomodoroSessions)}
               </div>
@@ -567,7 +567,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </svg>
                 </div>
 
-                <div className="grid grid-cols-7 mt-2 text-center">
+                <div className="grid grid-cols-7 mt-2 pb-1 text-center">
                   {last7DaysCombined.map((day, idx) => {
                     const isSelected = selectedDayIndex === idx;
                     return (

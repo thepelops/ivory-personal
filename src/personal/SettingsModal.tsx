@@ -1423,6 +1423,7 @@ export function SettingsModal({
                   ref={backRef}
                   type="button"
                   className="personal-settings-back"
+                  aria-label="Ayarlar listesine dön"
                   onClick={backToList}
                 >
                   <ArrowLeft size={16} aria-hidden="true" />

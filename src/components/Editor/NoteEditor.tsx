@@ -2305,13 +2305,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         type="search"
                         value={fontSearch}
                         onChange={e => setFontSearch(e.target.value)}
-                        placeholder="Font ara (Unbounded, Iosevka, Kitap…)"
+                        placeholder="Font ara (DM Sans, Newsreader, Iosevka…)"
                         aria-label="Yazı tipi ara"
                       />
                     </div>
 
                     <div className="studio-editor-font-categories" role="tablist" aria-label="Font kategorileri">
-                      {(['Tümü', 'Favoriler', 'Sade', 'Kitap', 'Karakter', 'Kod', 'El yazısı', 'Yuvarlak'] as const).map(cat => (
+                      {(['Tümü', 'Favoriler', 'Sade', 'Kitap', 'Kod'] as const).map(cat => (
                         <button
                           key={cat}
                           type="button"
