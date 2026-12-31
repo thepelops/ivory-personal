@@ -19,6 +19,7 @@ import {
   Network,
   List,
   Sliders,
+  SlidersHorizontal,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -51,6 +52,7 @@ import {
 } from '../../personal/entityMeta';
 import { PersonalSelect, EntityCombobox, type EntityComboboxOption } from '../PersonalSelect';
 import { ChipFilterGroup, SearchInput, SegmentedControl } from '../../personal/ui/Primitives';
+import { pushBackLayer } from '../../personal/backLayerStack';
 import './mind-network.css';
 
 export type NetworkViewMode = 'network' | 'list';
@@ -187,6 +189,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   // UI Drawers & Overlays
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<GraphNode | null>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -976,11 +979,18 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
     }
   };
 
+  // Register mobile filter bottom sheet on back-layer stack (Android back + Escape)
+  useEffect(() => {
+    if (!isMobileFilterOpen) return;
+    return pushBackLayer(() => setIsMobileFilterOpen(false), 'graph-mobile-filters');
+  }, [isMobileFilterOpen]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (selectedNode) setSelectedNode(null);
+        if (isMobileFilterOpen) setIsMobileFilterOpen(false);
+        else if (selectedNode) setSelectedNode(null);
         else if (isSettingsOpen) setIsSettingsOpen(false);
         else if (isStatsOpen) setIsStatsOpen(false);
       } else if (e.key === 'Enter' && viewMode === 'network' && selectedNode?.noteId) {
@@ -989,7 +999,21 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedNode, isSettingsOpen, isStatsOpen, onSelectNote, viewMode]);
+  }, [isMobileFilterOpen, selectedNode, isSettingsOpen, isStatsOpen, onSelectNote, viewMode]);
+
+  const activeFilterCount =
+    (searchQuery.trim() ? 1 : 0) +
+    (entityFilter !== 'all' ? 1 : 0) +
+    (viewMode === 'network' && !showOrphans ? 1 : 0);
+
+  const handleResetMobileFilters = () => {
+    setSearchQuery('');
+    setEntityFilter('all');
+    if (viewMode === 'network' && !showOrphans) {
+      setShowOrphans(true);
+      alphaRef.current = 1.0;
+    }
+  };
 
   const hasAnyItems = activeItems.length > 0;
   const hasAnyLinks = graphData.links.length > 0;
@@ -1023,6 +1047,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         <div className="mnv-header-actions">
           <SegmentedControl<NetworkViewMode>
             size="sm"
+            className="mnv-view-segmented"
             ariaLabel="Bağlantılar görünüm modu"
             value={viewMode}
             onChange={setViewMode}
@@ -1036,21 +1061,40 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             <button
               type="button"
               onClick={handlePrimaryCreateLink}
-              className="mnv-btn mnv-btn-primary"
+              className="mnv-btn mnv-btn-primary mnv-create-link-btn"
               title="İki çalışma arasında bağlantı kur"
               aria-label="Bağlantı kur"
             >
-              <Link2 size={14} strokeWidth={1.9} />
-              <span>Bağlantı kur</span>
+              <Plus size={15} strokeWidth={2} className="mnv-show-mobile" aria-hidden="true" />
+              <Link2 size={14} strokeWidth={1.9} className="mnv-hide-mobile" aria-hidden="true" />
+              <span className="mnv-hide-mobile">Bağlantı kur</span>
+              <span className="mnv-show-mobile">Bağ</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setIsMobileFilterOpen(true)}
+            className={`mnv-btn mnv-btn-icon mnv-mobile-filter-trigger${activeFilterCount > 0 ? ' is-filtered' : ''}`}
+            title="Filtreler"
+            aria-label={activeFilterCount > 0 ? `Filtreler (${activeFilterCount} aktif)` : 'Filtreler'}
+            aria-expanded={isMobileFilterOpen}
+            aria-haspopup="dialog"
+          >
+            <SlidersHorizontal size={16} strokeWidth={1.85} aria-hidden="true" />
+            {activeFilterCount > 0 && (
+              <span className="mnv-mobile-filter-badge" aria-hidden="true">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
 
           {viewMode === 'network' && (
             <>
               <button
                 type="button"
                 onClick={handleFitView}
-                className="mnv-btn mnv-btn-icon hidden sm:inline-flex"
+                className="mnv-btn mnv-btn-icon hidden sm:inline-flex mnv-desktop-only"
                 title="Görünümü Sığdır"
                 aria-label="Görünümü Sığdır"
               >
@@ -1062,7 +1106,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   setIsStatsOpen(false);
                   setIsSettingsOpen((open) => !open);
                 }}
-                className={`mnv-btn${isSettingsOpen ? ' mnv-btn-active' : ''}`}
+                className={`mnv-btn mnv-desktop-only${isSettingsOpen ? ' mnv-btn-active' : ''}`}
                 title="Görünüm ve Ağ Ayarları"
                 aria-label="Görünüm ve Ağ Ayarları"
                 aria-expanded={isSettingsOpen}
@@ -1074,6 +1118,161 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           )}
         </div>
       </header>
+
+      {/* Mobile Filter Bottom Sheet (<= 767px) */}
+      {isMobileFilterOpen && (
+        <div
+          className="mnv-mobile-filter-backdrop"
+          role="presentation"
+          onClick={() => setIsMobileFilterOpen(false)}
+        >
+          <section
+            className="mnv-mobile-filter-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Arama ve filtreler"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mnv-mobile-filter-handle" aria-hidden="true" />
+            <div className="mnv-mobile-filter-head">
+              <div className="mnv-mobile-filter-title-wrap">
+                <h2 className="mnv-mobile-filter-title">Filtreler</h2>
+                {activeFilterCount > 0 && (
+                  <span className="mnv-mobile-filter-count">{activeFilterCount} aktif</span>
+                )}
+              </div>
+              <div className="mnv-mobile-filter-head-actions">
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    className="mnv-mobile-filter-reset"
+                    onClick={handleResetMobileFilters}
+                  >
+                    Temizle
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mnv-btn mnv-btn-icon mnv-btn-ghost mnv-mobile-close-btn"
+                  onClick={() => setIsMobileFilterOpen(false)}
+                  aria-label="Filtreleri kapat"
+                >
+                  <X size={18} strokeWidth={1.9} />
+                </button>
+              </div>
+            </div>
+
+            <div className="mnv-mobile-filter-body">
+              <div className="mnv-mobile-filter-section">
+                <span className="mnv-mobile-filter-label">Ara</span>
+                <SearchInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder="Öğe, etiket veya bağ ara…"
+                  ariaLabel="Öğe veya etiket ara"
+                />
+              </div>
+
+              <div className="mnv-mobile-filter-section">
+                <span className="mnv-mobile-filter-label">Çalışma türü</span>
+                <div className="mnv-mobile-chip-surface">
+                  <ChipFilterGroup<NetworkEntityFilter>
+                    ariaLabel="Çalışma türü filtresi"
+                    value={entityFilter}
+                    onChange={setEntityFilter}
+                    options={[
+                      { value: 'all', label: 'Tümü', count: kindCounts.all },
+                      { value: 'note', label: 'Not', count: kindCounts.note, icon: <FileText size={12} /> },
+                      { value: 'notebook', label: 'Defter', count: kindCounts.notebook, icon: <BookOpen size={12} /> },
+                      { value: 'canvas', label: 'Tuval', count: kindCounts.canvas, icon: <PenTool size={12} /> },
+                      { value: 'pdf', label: 'PDF', count: kindCounts.pdf, icon: <FileUp size={12} /> },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {viewMode === 'network' && (
+                <>
+                  <div className="mnv-mobile-filter-section">
+                    <span className="mnv-mobile-filter-label">Bağlantı kapsamı</span>
+                    <div
+                      className="mnv-mobile-scope-pill"
+                      role="group"
+                      aria-label="Bağlantı filtresi"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOrphans(true);
+                          alphaRef.current = 1.0;
+                        }}
+                        aria-pressed={showOrphans}
+                        className={`mnv-mobile-scope-btn${showOrphans ? ' is-active' : ''}`}
+                      >
+                        Tümü
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOrphans(false);
+                          alphaRef.current = 1.0;
+                        }}
+                        aria-pressed={!showOrphans}
+                        className={`mnv-mobile-scope-btn${!showOrphans ? ' is-active' : ''}`}
+                      >
+                        Bağlantılılar
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mnv-mobile-filter-section">
+                    <span className="mnv-mobile-filter-label">Görünüm araçları</span>
+                    <div className="mnv-mobile-tools-row">
+                      <button
+                        type="button"
+                        className="mnv-mobile-tool-btn"
+                        onClick={() => {
+                          handleFitView();
+                          setIsMobileFilterOpen(false);
+                        }}
+                      >
+                        <Maximize2 size={15} strokeWidth={1.85} aria-hidden="true" />
+                        <span>Görünümü Sığdır</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="mnv-mobile-tool-btn"
+                        onClick={() => {
+                          setIsMobileFilterOpen(false);
+                          setIsStatsOpen(false);
+                          setIsSettingsOpen(true);
+                        }}
+                      >
+                        <Sliders size={15} strokeWidth={1.85} aria-hidden="true" />
+                        <span>Ağ Ayarları</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mnv-mobile-legend-wrap">
+                    <EdgeLegend />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="mnv-mobile-filter-foot">
+              <button
+                type="button"
+                className="mnv-btn mnv-btn-primary mnv-mobile-apply-btn"
+                onClick={() => setIsMobileFilterOpen(false)}
+              >
+                Uygula
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* 2. FILTER & SEARCH BAR */}
       <div className="mnv-filterbar">

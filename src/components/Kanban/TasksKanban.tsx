@@ -26,6 +26,7 @@ import { soundEngine } from '../../utils/soundEngine';
 import { IvoryLogo } from '../IvoryLogo';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { PersonalSelect } from '../PersonalSelect';
+import { pushBackLayer } from '../../personal/backLayerStack';
 import {
   mergeUnifiedTasks,
   MAX_TASK_TITLE_LENGTH,
@@ -272,7 +273,13 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
 
   const [dialog, setDialog] = useState<TaskDialogState | null>(null);
   const [mobileTab, setMobileTab] = useState<TaskStatus>('todo');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [editingNoteTask, setEditingNoteTask] = useState<{ id: string; text: string; description: string } | null>(null);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    return pushBackLayer(() => setMobileFiltersOpen(false), 'tasks-mobile-filters');
+  }, [mobileFiltersOpen]);
   const [draggingTask, setDraggingTask] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [pulsedTaskId, setPulsedTaskId] = useState<string | null>(null);
@@ -1230,82 +1237,132 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
       >
         <div className="max-w-[min(1440px,94%)] mx-auto w-full">
           {/* Başlık + Tamamlandı Rozeti */}
-          <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+          <div className="mb-3.5 sm:mb-4 flex flex-row items-center justify-between gap-2.5 sm:gap-3 border-b border-[var(--border-subtle)] pb-3 sm:pb-4">
             <div className="min-w-0">
               <h2
-                className="text-2xl sm:text-[28px] font-semibold text-[var(--text-primary)] tracking-tight leading-tight"
+                className="text-[22px] sm:text-[28px] font-semibold text-[var(--text-primary)] tracking-tight leading-tight"
                 style={{ fontFamily: 'var(--serif)' }}
               >
                 Görevler
               </h2>
-              <p className="text-[13.5px] text-[var(--text-muted)] mt-1">
+              <p className="hidden sm:block text-[13.5px] text-[var(--text-muted)] mt-1">
                 Doğrudan görev ekle veya notlarındaki kontrol listelerini tek panodan yönet.
               </p>
             </div>
             <div
-              className="self-start sm:self-auto flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold border rounded-[var(--radius-sm)] shrink-0 tabular-nums"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12px] font-semibold border rounded-[var(--radius-pill)] sm:rounded-[var(--radius-sm)] shrink-0 tabular-nums"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 borderColor: 'var(--accent-border)',
                 color: 'var(--accent-primary)',
               }}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{completedTotal} / {items.length} Tamamlandı</span>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {completedTotal} / {items.length}
+                <span className="hidden sm:inline"> Tamamlandı</span>
+              </span>
             </div>
           </div>
 
-          {/* Tek satır hızlı görev ekleme + Detaylı ekle */}
+          {/* Tek satır hızlı görev ekleme: Mobilde tek yumuşak kapsül, masaüstünde tam şerit */}
           {onCreateTask && (
-            <form
-              onSubmit={handleQuickAdd}
-              className="mb-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-            >
-              <div className="flex-1 min-w-0 flex items-center gap-2">
+            <form onSubmit={handleQuickAdd} className="mb-3 sm:mb-3.5">
+              {/* Mobil birleşik kapsül (< md) */}
+              <div
+                className="flex md:hidden items-center gap-1 pl-3.5 pr-1.5 py-1 border rounded-[var(--radius-lg)] transition-colors focus-within:border-[var(--accent-primary)]"
+                style={{
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
                 <input
                   type="text"
                   value={quickTitle}
                   onChange={(e) => setQuickTitle(e.target.value)}
                   maxLength={MAX_TASK_TITLE_LENGTH}
-                  placeholder="Yeni görev yaz ve Enter’a bas…"
+                  placeholder="Görev ekle…"
                   aria-label="Hızlı görev ekle"
-                  className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 text-[14px] border rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
+                  className="flex-1 min-w-0 min-h-[40px] bg-transparent text-[14px] text-[var(--text-primary)] focus:outline-none placeholder:text-[var(--text-muted)]"
                 />
+                <button
+                  type="button"
+                  onClick={() => openCreateDialog('todo')}
+                  aria-label="Detaylı görev ekle"
+                  title="Detaylı ekle"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-[var(--radius-md)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shrink-0 cursor-pointer transition-colors"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                </button>
                 <button
                   type="submit"
                   disabled={!quickTitle.trim()}
-                  className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
+                  aria-label="Görev ekle"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-[var(--radius-md)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
                   style={
                     quickTitle.trim()
                       ? {
                           backgroundColor: 'var(--accent-button)',
                           color: 'var(--on-accent)',
-                          border: '1px solid transparent',
                         }
                       : {
                           backgroundColor: 'var(--bg-elevated)',
                           color: 'var(--text-muted)',
-                          border: '1px solid var(--border-subtle)',
                         }
                   }
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Ekle</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => openCreateDialog('todo')}
-                className="min-h-[42px] px-3.5 py-2 text-[13px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Detaylı ekle</span>
-              </button>
+
+              {/* Masaüstü şeridi (>= md) */}
+              <div className="hidden md:flex flex-row items-center gap-2">
+                <div className="flex-1 min-w-0 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value)}
+                    maxLength={MAX_TASK_TITLE_LENGTH}
+                    placeholder="Yeni görev yaz ve Enter’a bas…"
+                    aria-label="Hızlı görev ekle"
+                    className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 text-[14px] border rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickTitle.trim()}
+                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
+                    style={
+                      quickTitle.trim()
+                        ? {
+                            backgroundColor: 'var(--accent-button)',
+                            color: 'var(--on-accent)',
+                            border: '1px solid transparent',
+                          }
+                        : {
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-muted)',
+                            border: '1px solid var(--border-subtle)',
+                          }
+                    }
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Ekle</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openCreateDialog('todo')}
+                  className="min-h-[42px] px-3.5 py-2 text-[13px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Detaylı ekle</span>
+                </button>
+              </div>
             </form>
           )}
 
-          {/* Arama & Filtre şeridi */}
-          <div className="mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Arama & Filtre şeridi (Masaüstü >= md doğrudan görünür) */}
+          <div className="hidden md:flex mb-5 flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1 sm:mx-0 sm:px-0 sm:flex-wrap" role="group" aria-label="Görev filtreleri">
               {FILTER_OPTIONS.map((opt) => {
                 const isActive = activeFilter === opt.key;
@@ -1392,43 +1449,170 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
             </div>
           </div>
 
-          {/* Mobil sekme çubuğu (<=767px) */}
-          <div
-            role="tablist"
-            aria-label="Görev durumları"
-            className="flex md:hidden items-center gap-1 mb-4 p-1 border rounded-[var(--radius-sm)] max-w-full box-border"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            {columns.map((col) => {
-              const active = mobileTab === col.key;
-              const mobileLabel = col.key === 'todo' ? 'Bekleyen' : col.key === 'inprogress' ? 'Sürüyor' : 'Tamamlandı';
-              return (
-                <button
-                  key={col.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setMobileTab(col.key)}
-                  className="flex-auto min-w-0 min-h-[42px] px-2 py-1.5 text-[12px] font-semibold rounded-[var(--radius-xs)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                    color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    border: active ? '1px solid var(--accent-border)' : '1px solid transparent',
-                  }}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-[var(--radius-pill)] shrink-0"
-                    style={{ backgroundColor: col.dotColor }}
-                  />
-                  <span>{mobileLabel}</span>
-                  <span className="tabular-nums text-[11px] opacity-80 shrink-0">{col.items.length}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Mobil sekme çubuğu + kompakt arama/filtre açma butonu (< md) */}
+          {(() => {
+            const activeFilterCount =
+              (activeFilter !== 'all' ? 1 : 0) +
+              (hideCompleted ? 1 : 0) +
+              (searchQuery.trim() ? 1 : 0);
+            return (
+              <div className="md:hidden mb-3.5">
+                <div className="flex items-center gap-2">
+                  <div
+                    role="tablist"
+                    aria-label="Görev durumları"
+                    className="flex-1 min-w-0 flex items-center gap-0.5 p-1 border rounded-[var(--radius-lg)] box-border"
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    {columns.map((col) => {
+                      const active = mobileTab === col.key;
+                      const mobileLabel = col.key === 'todo' ? 'Bekleyen' : col.key === 'inprogress' ? 'Sürüyor' : 'Tamamlandı';
+                      return (
+                        <button
+                          key={col.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setMobileTab(col.key)}
+                          className="flex-auto min-w-0 min-h-[40px] px-1.5 py-1.5 text-[11.5px] font-semibold rounded-[var(--radius-md)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-[var(--radius-pill)] shrink-0"
+                            style={{ backgroundColor: col.dotColor }}
+                          />
+                          <span>{mobileLabel}</span>
+                          <span className="tabular-nums text-[11px] opacity-80 shrink-0">{col.items.length}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                    aria-label="Arama ve filtreler"
+                    aria-expanded={mobileFiltersOpen}
+                    title="Arama ve filtreler"
+                    className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center border rounded-[var(--radius-lg)] shrink-0 cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-soft)' : 'var(--bg-card)',
+                      borderColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-border)' : 'var(--border-subtle)',
+                      color: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <Search className="w-4 h-4" />
+                    {activeFilterCount > 0 && (
+                      <span
+                        className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-[var(--radius-pill)] flex items-center justify-center tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--accent-button)',
+                          color: 'var(--on-accent)',
+                        }}
+                      >
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {mobileFiltersOpen && (
+                  <div
+                    className="mt-2.5 p-3 rounded-[var(--radius-md)] flex flex-col gap-2.5"
+                    style={{ backgroundColor: 'var(--bg-elevated)' }}
+                  >
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Görevlerde ara…"
+                        aria-label="Görevlerde ara"
+                        className="w-full min-h-[40px] pl-9 pr-9 py-1.5 text-[13.5px] rounded-[var(--radius-md)] bg-[var(--bg-card)] text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Aramayı temizle"
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Görev filtreleri">
+                      {FILTER_OPTIONS.map((opt) => {
+                        const isActive = activeFilter === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => setActiveFilter(opt.key)}
+                            className="min-h-[36px] px-3 py-1 text-[12px] font-medium rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: isActive ? 'var(--accent-button)' : 'var(--bg-card)',
+                              color: isActive ? 'var(--on-accent)' : 'var(--text-secondary)',
+                            }}
+                          >
+                            <span>{opt.label}</span>
+                            {opt.key === 'overdue' && overdueTotal > 0 && (
+                              <span
+                                className="px-1.5 py-0 rounded-[var(--radius-pill)] text-[11px] font-semibold tabular-nums"
+                                style={{
+                                  backgroundColor: isActive ? 'color-mix(in srgb, var(--on-accent) 20%, transparent)' : 'var(--bad-soft)',
+                                  color: isActive ? 'var(--on-accent)' : 'var(--bad-strong)',
+                                }}
+                              >
+                                {overdueTotal}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        aria-pressed={hideCompleted}
+                        onClick={() => setHideCompleted((prev) => !prev)}
+                        className="min-h-[36px] px-3 py-1 text-[12px] font-medium rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: hideCompleted ? 'var(--accent-soft)' : 'var(--bg-card)',
+                          color: hideCompleted ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {hideCompleted ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>Tamamlananları gizle</span>
+                      </button>
+
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setActiveFilter('all');
+                            setHideCompleted(false);
+                          }}
+                          className="min-h-[36px] px-3 py-1 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-[var(--radius-pill)] cursor-pointer"
+                        >
+                          Temizle
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 3 Eşit Sütun (Masaüstünde yan yana, mobilde seçili sekme) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
@@ -1441,16 +1625,15 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <div
                   key={col.key}
                   data-kanban-column={col.key}
-                  className={`${isVisibleOnMobile ? 'flex' : 'hidden'} md:flex flex-col h-full min-w-0 p-4 sm:p-5 border rounded-[var(--radius-sm)]`}
+                  className={`${isVisibleOnMobile ? 'flex' : 'hidden'} md:flex flex-col h-full min-w-0 p-3.5 sm:p-5 border-0 md:border md:border-t-2 md:border-t-[var(--accent-primary)] rounded-[var(--radius-lg)] md:rounded-[var(--radius-sm)]`}
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: isDropTarget ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    borderTop: '2px solid var(--accent-primary)',
                     boxShadow: isDropTarget ? 'inset 0 0 0 1px var(--accent-primary)' : undefined,
                   }}
                 >
                   <div
-                    className="flex items-center justify-between pb-3 mb-3.5 border-b shrink-0"
+                    className="flex items-center justify-between pb-2.5 md:pb-3 mb-3 md:mb-3.5 border-b shrink-0"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -1495,7 +1678,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     ))}
 
                     {col.items.length === 0 && !isDropTarget && (
-                      <div className="flex-1 min-h-[180px] py-8 px-4 text-center border border-dashed border-[var(--border-subtle)] bg-[var(--bg-main)] flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-sm)]">
+                      <div className="flex-1 min-h-[160px] md:min-h-[180px] py-8 px-4 text-center border-0 md:border md:border-dashed md:border-[var(--border-subtle)] bg-transparent md:bg-[var(--bg-main)] flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-md)] md:rounded-[var(--radius-sm)]">
                         {col.emptyIcon}
                         <p className="text-[13px] text-[var(--text-muted)] font-medium">{col.emptyTitle}</p>
                         {col.emptySub && (

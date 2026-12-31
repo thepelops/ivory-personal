@@ -427,8 +427,32 @@
   align-items: start;
 }
 
-.cnb-prop-row.is-folder .cnb-prop-label {
+.cnb-prop-row.is-folder .cnb-prop-head {
+  display: contents;
+}
+
+.cnb-cover-name.is-mobile {
+  display: none;
+}
+
+.cnb-folder-toggle {
+  display: none;
+}
+
+.cnb-prop-label {
   padding-top: 6px;
+}
+
+.cnb-prop-head {
+  display: contents;
+}
+
+.cnb-cover-name.is-mobile {
+  display: none;
+}
+
+.cnb-folder-toggle {
+  display: none;
 }
 
 .cnb-prop-label {
@@ -791,7 +815,8 @@
   .personal-dialog.create-notebook-dialog .cnb-tone-opt,
   .cnb-tone-sheet,
   .personal-dialog.create-notebook-dialog .cnb-cover-dot,
-  .personal-dialog.create-notebook-dialog .cnb-cover-custom {
+  .personal-dialog.create-notebook-dialog .cnb-cover-custom,
+  .cnb-folder-chevron {
     transition: none;
   }
 }
@@ -811,69 +836,295 @@
   }
 }
 
-/* Mobil (<=680px) */
+/* Mobil (<=680px) — "Sessiz Atölye" Dikey Editoryal Kartela Akışı */
 @media (max-width: 680px) {
   .cnb-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .cnb-stage {
-    padding: 18px 16px 14px;
-    gap: 12px;
+    padding: 16px 16px 12px;
+    gap: 10px;
     border-right: 0;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
   }
 
   .cnb-stage-canvas {
-    min-height: 174px;
+    min-height: 156px;
   }
 
   .cnb-spread-book {
-    width: 224px;
+    width: 210px;
   }
 
   .cnb-spread-pages {
-    height: 156px;
+    height: 144px;
   }
 
   .cnb-spiral-book {
-    width: 146px;
+    width: 136px;
   }
 
   .cnb-spiral-sheet {
-    height: 182px;
+    height: 170px;
   }
 
   .cnb-editor-pane {
-    padding: 18px 18px 16px;
+    padding: 16px 18px 18px;
   }
 
   .personal-dialog.create-notebook-dialog .cnb-title-input {
     font-size: 20px;
+    padding: 6px 0 10px;
+  }
+
+  /* Dikey editoryal kartela akışı — sol 72px etiket sütunu yok */
+  .cnb-prop-list {
+    margin-top: 14px;
+    gap: 14px;
   }
 
   .cnb-prop-row {
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 10px;
-    padding: 11px 0;
-  }
-
-  .cnb-layout-group {
     grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 0;
+    border-bottom: 0;
   }
 
-  .cnb-paper-group {
+  .cnb-prop-row:last-child {
+    padding-bottom: 0;
+  }
+
+  .cnb-prop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .cnb-prop-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .cnb-cover-name.is-mobile {
+    display: inline;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  /* 1. Yapı — 2 yan yana yumuşak kart */
+  .cnb-layout-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
+  .personal-dialog.create-notebook-dialog .cnb-layout-opt {
+    min-height: 48px;
+    padding: 9px 10px;
+    gap: 8px;
+    border-bottom: 0;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+    transition:
+      background-color var(--dur-fast, 150ms) ease,
+      color var(--dur-fast, 150ms) ease,
+      box-shadow var(--dur-fast, 150ms) ease;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-layout-opt.is-selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-primary) 38%, transparent);
+  }
+
+  .cnb-layout-copy strong {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cnb-layout-copy small {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cnb-layout-note {
+    grid-column: 1;
+    margin: 2px 0 0;
+    font-size: 11px;
+  }
+
+  /* 2. Kâğıt — tek satırda 4'lü yumuşak pill */
+  .cnb-paper-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-paper-opt {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 48px;
+    padding: 7px 4px;
+    font-size: 11px;
+    border-bottom: 0;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+    transition:
+      background-color var(--dur-fast, 150ms) ease,
+      color var(--dur-fast, 150ms) ease,
+      box-shadow var(--dur-fast, 150ms) ease;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-paper-opt.is-selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-primary) 38%, transparent);
+  }
+
+  /* 3. Ton — 5 minik kâğıt kartelası tek satırda ferah */
   .cnb-tone-group {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
   }
 
+  .personal-dialog.create-notebook-dialog .cnb-tone-opt {
+    min-height: 52px;
+    padding: 6px 2px;
+    border-radius: var(--radius-md);
+    transition:
+      background-color var(--dur-fast, 150ms) ease,
+      color var(--dur-fast, 150ms) ease;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-tone-opt.is-selected {
+    background: var(--accent-soft);
+  }
+
+  /* 4. Kapak — tek satırda yatay kaydırılabilir 30px renk daireleri */
   .cnb-cover-wrap {
-    flex-wrap: wrap;
-    gap: 8px;
+    display: block;
+  }
+
+  .cnb-cover-wrap .cnb-cover-name {
+    display: none;
+  }
+
+  .cnb-cover-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 10px;
+    padding: 6px 5px;
+    margin: -6px -5px;
+  }
+
+  .cnb-cover-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-cover-dot,
+  .personal-dialog.create-notebook-dialog .cnb-cover-custom {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    flex-shrink: 0;
+  }
+
+  /* 5. Klasör — varsayılan katlanır tek sakin satır */
+  .cnb-prop-row.is-folder {
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent);
+    gap: 0;
+  }
+
+  .cnb-prop-row.is-folder > .cnb-prop-label {
+    display: none;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-folder-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    text-align: left;
+    transition: background-color var(--dur-fast, 150ms) ease;
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-folder-toggle:hover {
+    background: var(--bg-hover);
+  }
+
+  .personal-dialog.create-notebook-dialog .cnb-folder-toggle:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
+  .cnb-folder-toggle-copy {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cnb-folder-toggle-key {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .cnb-folder-toggle-val {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+
+  .cnb-folder-chevron {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform var(--dur-fast, 150ms) var(--ease-editorial, ease);
+  }
+
+  .cnb-folder-chevron.is-open {
+    transform: rotate(180deg);
+  }
+
+  .cnb-folder-panel {
+    display: none;
+    margin-top: 8px;
+  }
+
+  .cnb-folder-wrap.is-open .cnb-folder-panel {
+    display: block;
+  }
+
+  .cnb-folder-wrap .personal-folder-picker-list {
+    max-height: 156px;
+    border-color: color-mix(in srgb, var(--border-subtle) 75%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-elevated) 48%, transparent);
+  }
+
+  .cnb-folder-wrap .personal-folder-picker-option {
+    min-height: 38px;
+    padding: 6px 10px;
   }
 
   .cnb-footer-hint {

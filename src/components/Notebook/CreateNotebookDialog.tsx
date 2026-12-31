@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ChevronDown } from 'lucide-react';
 import type { Folder, Note } from '../../types/note';
 import { PersonalDialog } from '../../personal/PersonalDialogs';
 import { FolderPicker } from '../../personal/FolderPicker';
@@ -431,11 +431,13 @@ export function CreateNotebookDialog({
 }: CreateNotebookDialogProps) {
   const formId = useId();
   const titleId = useId();
+  const folderPanelId = useId();
   const patternBaseId = useId().replace(/:/g, '');
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const isEdit = mode === 'edit';
 
   const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(() => isNarrowViewport());
+  const [folderOpen, setFolderOpen] = useState(false);
   const [title, setTitle] = useState(initial?.title ?? (isEdit ? '' : 'Yeni defter'));
   const [cover, setCover] = useState(initial?.cover ?? defaultCoverColor);
   const [paper, setPaper] = useState<NotebookPaperKind>(initial?.paper ?? 'ruled');
@@ -485,6 +487,8 @@ export function CreateNotebookDialog({
   const darkPaper = activePaperPreset.isDark ?? isDarkHex(paperColor);
   const displayTitle = title.trim() || 'Yeni defter';
   const paperName = PAPERS.find(p => p.id === paper)?.name ?? 'Çizgili';
+  const activeFolderLabel =
+    folders.find(item => item.id === folderId)?.name ?? 'Klasörsüz (Genel)';
   const canSubmit = title.trim().length > 0;
 
   const submit = (event: FormEvent) => {
@@ -738,7 +742,12 @@ export function CreateNotebookDialog({
             </div>
 
             <div className="cnb-prop-row">
-              <span className="cnb-prop-label">Kapak</span>
+              <div className="cnb-prop-head">
+                <span className="cnb-prop-label">Kapak</span>
+                <span className="cnb-cover-name is-mobile" aria-live="polite">
+                  {activeCoverLabel}
+                </span>
+              </div>
               <div className="cnb-cover-wrap">
                 <div className="cnb-cover-group" role="group" aria-label="Kapak rengi">
                   {swatches.map(item => {
@@ -778,13 +787,32 @@ export function CreateNotebookDialog({
             {folders.length > 0 && lockedFolderId === undefined && (
               <div className="cnb-prop-row is-folder">
                 <span className="cnb-prop-label">Klasör</span>
-                <div className="cnb-folder-wrap">
-                  <FolderPicker
-                    folders={folders}
-                    value={folderId}
-                    onChange={setFolderId}
-                    label="Klasör"
-                  />
+                <div className={`cnb-folder-wrap${folderOpen ? ' is-open' : ''}`}>
+                  <button
+                    type="button"
+                    className="cnb-folder-toggle"
+                    aria-expanded={folderOpen}
+                    aria-controls={folderPanelId}
+                    onClick={() => setFolderOpen(open => !open)}
+                  >
+                    <span className="cnb-folder-toggle-copy">
+                      <span className="cnb-folder-toggle-key">Klasör:</span>{' '}
+                      <span className="cnb-folder-toggle-val">{activeFolderLabel}</span>
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      className={`cnb-folder-chevron${folderOpen ? ' is-open' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <div id={folderPanelId} className="cnb-folder-panel">
+                    <FolderPicker
+                      folders={folders}
+                      value={folderId}
+                      onChange={setFolderId}
+                      label="Klasör"
+                    />
+                  </div>
                 </div>
               </div>
             )}

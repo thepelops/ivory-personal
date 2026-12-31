@@ -1,5 +1,25 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 ("Sessiz Atölye" Mobil Sadeleşme) — 31 Aralık 2026
+
+Masaüstü düzenini birebir koruyarak yalnızca dar/mobil ekranlarda (`<= 767px` / `<= 680px`) **Bağlantılar**, **Yeni Defter** ve **Görevler** yüzeyleri çerçeve gürültüsünden arındırıldı ve sakin, tek yüzeyli bir akışa geçirildi.
+
+### Bağlantılar (`MindNetworkView.tsx`, `mind-network.css`)
+- `<= 767px` mobilde 6 satırlık kontrol yığını **2 sakin satıra** indirildi: Satır 1'de `Bağlantılar` + `tabular-nums` sayaç, kompakt `[+ Bağ]` (`--accent-button`, `40px`) ve aktif filtre sayı rozetli `[Filtre]` butonu; Satır 2'de tam genişlik çerçevesiz `Liste | Zihin Ağı` segmented pill.
+- Arama, tür çipleri, `Tümü | Bağlantılılar`, `Görünümü Sığdır`, `Ağ Ayarları` ve lejant `border-top: 2px solid var(--accent-primary)` imza çizgili tek yüzeyli bir bottom-sheet'e alındı (`pushBackLayer` ve `Escape` ile kapanır; P0-3 boş durum koruması sürdürülür).
+
+### Yeni Defter (`CreateNotebookDialog.tsx`, `create-notebook-dialog.css`)
+- `<= 680px` mobilde `72px` sol etiketli tablo yapısı **dikey editoryal kartela akışına** dönüştürüldü: kompakt canlı önizleme (`156px`), 2 yan yana `Yapı` kartı (P1-1 dar ekran çift sayfa uyarısı korundu), tek satır 4'lü `Kâğıt` pill şeridi, 5 ferah `Ton` kartelası, tek satır yatay kaydırılabilir `30px` `Kapak` renk daireleri ve dokununca inline açılan katlanır `Klasör` satırı.
+
+### Görevler (`TasksKanban.tsx`)
+- `< md` mobilde 7 bloklu yığın **3 sakin bloğa** indirildi: kompakt `Görevler` + `0 / 0` rozet başlığı; ayrı `[Detaylı ekle]` butonu yerine tek birleşik `Görev ekle…` kapsülü (`SlidersHorizontal` + `+`); kırpılmasız `Bekleyen | Sürüyor | Tamamlandı` sekme çubuğu + sağında aktif filtre rozetli `[Ara/Filtre]` ikonu.
+- Arama ve filtre çipleri mobilde sekme şeridi altında tek yüzeyli (`--bg-elevated`) inline panel olarak açılır ve `pushBackLayer` ile Android geri tuşunda önce kapanır; sütun ve boş durum çift çerçeve gürültüsü yumuşatıldı.
+
+### Doğrulama
+- `oxlint` (**0 hata**), `npm run test:unit` (**58/58**), `vite build` (`2.50s`, 0 hata).
+- **Android APK (`arm64-v8a`):** `./scripts/build-android-apk.sh --arm64-only` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) — `18517953` bayt, SHA-256 `b5abd7a117b85817a92afbfb1285a49d7b02eebb9be1979b3ee66c9cf30e1078`, `apksigner verify` PASS (`CN=Ivory Personal, O=PelopsLab, C=TR`).
+- **AVD Canlı Doğrulama (`Pixel_Telefon` / `emulator-5554`, Mora koyu tema, `adb install -r` — tümü PASS):** Bağlantılar 2 satır + `[Filtre]` bottom-sheet LIFO, Yeni defter dikey kartela + katlanır `Klasör`, Görevler 3 sakin blok + inline filtre paneli LIFO ve `logcat` (0 hata/çökme).
+
 ## 1.0.0 (Android LIFO & Mobil Cila) — 31 Aralık 2026
 
 Canlı AVD doğrulamalarında saptanan küçük iyileştirmeler ve `SidebarFolderMenu` geri tuşu hatası giderilerek tüm mobil katman/tema kontrolleri tam kapsama alındı.
