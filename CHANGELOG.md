@@ -1,38 +1,42 @@
 # Değişiklik Günlüğü
 
-## 1.0.0 ("Sessiz Atölye" Mobil Sadeleşme) — 31 Aralık 2026
+## 1.0.1 — 31 Aralık 2026
+
+Yerel Wi-Fi eşitleme güvenliği (zorunlu şifreleme + HMAC-SHA256), tam çevrimdışı yazı tipi listesi, Android LIFO geri tuşu/sistem çubuğu uyumu ve Bağlantılar/Yeni Defter/Görevler için "Sessiz Atölye" mobil sadeleşmesi tek sürümde (`Android versionCode: 10001`) toplandı.
+
+### "Sessiz Atölye" Mobil Sadeleşme
 
 Masaüstü düzenini birebir koruyarak yalnızca dar/mobil ekranlarda (`<= 767px` / `<= 680px`) **Bağlantılar**, **Yeni Defter** ve **Görevler** yüzeyleri çerçeve gürültüsünden arındırıldı ve sakin, tek yüzeyli bir akışa geçirildi.
 
-### Bağlantılar (`MindNetworkView.tsx`, `mind-network.css`)
+#### Bağlantılar (`MindNetworkView.tsx`, `mind-network.css`)
 - `<= 767px` mobilde 6 satırlık kontrol yığını **2 sakin satıra** indirildi: Satır 1'de `Bağlantılar` + `tabular-nums` sayaç, kompakt `[+ Bağ]` (`--accent-button`, `40px`) ve aktif filtre sayı rozetli `[Filtre]` butonu; Satır 2'de tam genişlik çerçevesiz `Liste | Zihin Ağı` segmented pill.
 - Arama, tür çipleri, `Tümü | Bağlantılılar`, `Görünümü Sığdır`, `Ağ Ayarları` ve lejant `border-top: 2px solid var(--accent-primary)` imza çizgili tek yüzeyli bir bottom-sheet'e alındı (`pushBackLayer` ve `Escape` ile kapanır; P0-3 boş durum koruması sürdürülür).
 
-### Yeni Defter (`CreateNotebookDialog.tsx`, `create-notebook-dialog.css`)
+#### Yeni Defter (`CreateNotebookDialog.tsx`, `create-notebook-dialog.css`)
 - `<= 680px` mobilde `72px` sol etiketli tablo yapısı **dikey editoryal kartela akışına** dönüştürüldü: kompakt canlı önizleme (`156px`), 2 yan yana `Yapı` kartı (P1-1 dar ekran çift sayfa uyarısı korundu), tek satır 4'lü `Kâğıt` pill şeridi, 5 ferah `Ton` kartelası, tek satır yatay kaydırılabilir `30px` `Kapak` renk daireleri ve dokununca inline açılan katlanır `Klasör` satırı.
 
-### Görevler (`TasksKanban.tsx`)
+#### Görevler (`TasksKanban.tsx`)
 - `< md` mobilde 7 bloklu yığın **3 sakin bloğa** indirildi: kompakt `Görevler` + `0 / 0` rozet başlığı; ayrı `[Detaylı ekle]` butonu yerine tek birleşik `Görev ekle…` kapsülü (`SlidersHorizontal` + `+`); kırpılmasız `Bekleyen | Sürüyor | Tamamlandı` sekme çubuğu + sağında aktif filtre rozetli `[Ara/Filtre]` ikonu.
 - Arama ve filtre çipleri mobilde sekme şeridi altında tek yüzeyli (`--bg-elevated`) inline panel olarak açılır ve `pushBackLayer` ile Android geri tuşunda önce kapanır; sütun ve boş durum çift çerçeve gürültüsü yumuşatıldı.
 
-### Doğrulama
+#### Doğrulama
 - `oxlint` (**0 hata**), `npm run test:unit` (**58/58**), `vite build` (`2.50s`, 0 hata).
 - **Android APK (`arm64-v8a`):** `./scripts/build-android-apk.sh --arm64-only` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) — `18517953` bayt, SHA-256 `b5abd7a117b85817a92afbfb1285a49d7b02eebb9be1979b3ee66c9cf30e1078`, `apksigner verify` PASS (`CN=Ivory Personal, O=PelopsLab, C=TR`).
 - **AVD Canlı Doğrulama (`Pixel_Telefon` / `emulator-5554`, Mora koyu tema, `adb install -r` — tümü PASS):** Bağlantılar 2 satır + `[Filtre]` bottom-sheet LIFO, Yeni defter dikey kartela + katlanır `Klasör`, Görevler 3 sakin blok + inline filtre paneli LIFO ve `logcat` (0 hata/çökme).
 
-## 1.0.0 (Android LIFO & Mobil Cila) — 31 Aralık 2026
+### Android LIFO & Mobil Cila
 
 Canlı AVD doğrulamalarında saptanan küçük iyileştirmeler ve `SidebarFolderMenu` geri tuşu hatası giderilerek tüm mobil katman/tema kontrolleri tam kapsama alındı.
 
-### LIFO Geri Tuşu & Android Kabuk (`MainActivity.kt`, `PersonalApp.tsx`)
+#### LIFO Geri Tuşu & Android Kabuk (`MainActivity.kt`, `PersonalApp.tsx`)
 - **Tek kaynaklı LIFO önceliği:** `PersonalApp.tsx` içindeki geri akışı (`backAction.current()`) başına `if (popTopBackLayer()) return;` eklendi; mobil çekmece (`navOpen`), üst `...` menüsü (`mobileTopMenuOpen`) ve komut paleti (`palette`) `backLayerStack`'e bağlandı. Böylece çekmece açıkken `SidebarFolderMenu` açıldığında 1. geri tuşu yalnızca menüyü kapatır (çekmece açık kalır), 2. geri tuşu çekmeceyi kapatır.
 - **Yaşam döngüsü koruması:** `MainActivity.kt` `evaluateJavascript` geri çağrısına `!isFinishing && !isDestroyed` koruması eklendi.
 
-### Mobil Sekme/Boşluk, Dil & Derleme Betiği (`TasksKanban.tsx`, `payments.css`, `InfiniteCanvas.tsx`, `build-android-apk.sh`)
+#### Mobil Sekme/Boşluk, Dil & Derleme Betiği (`TasksKanban.tsx`, `payments.css`, `InfiniteCanvas.tsx`, `build-android-apk.sh`)
 - **Görevler & Ödemeler mobil cilası:** `TasksKanban.tsx` mobil sekme şeridi `Bekleyen` / `Sürüyor` / `Tamamlandı` (`flex-auto`) düzenine geçirilerek `1080px`/`420dpi` ekranda kırpılmasız ve `...` olmadan sığması sağlandı; `payments.css` mobil boş durum ve alt boşluk ayarıyla `+ İlk ödemeni ekle` butonunun alt gezinme çizgisiyle çakışması giderildi.
 - **Son `siz` kipi kalıntıları & derleme güvenliği:** `InfiniteCanvas.tsx` (`seç.`) ve `PersonalApp.tsx` (`bağla.`) içindeki kalan iki `siz` kipi metni `sen` kipine çevrildi. `scripts/build-android-apk.sh` kopyalama döngüsüne `-newer` marker filtresi eklenerek eski `universal`/`arm64` APK kalıntılarının yeni derleme çıktısını ezmesi önlendi.
 
-### Doğrulama
+#### Doğrulama
 - `oxlint` (**0 hata**), `npm run test:unit` (**58/58**), `vite build` (`2.62s`, 0 hata), `bash -n scripts/build-android-apk.sh` geçti.
 - **Android APK (`arm64-v8a`):** Doğrudan `./scripts/build-android-apk.sh --arm64-only` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) ile üretildi, `-newer` marker filtresi canlı doğrulandı — `18513857` bayt (~18 MB), SHA-256 `a39cfc3519d30746dd3c70be4a868e135b7947d65f11a853133ed8a455306003`, `apksigner verify` 36.0.0 imzalı (`CN=Ivory Personal, O=PelopsLab, C=TR`).
 - **AVD Canlı Doğrulama (`Pixel_Telefon` / `emulator-5554`, `1080x2400`, `420dpi`, `android-36`, `adb install -r` — tüm kontroller PASS):**
@@ -41,23 +45,23 @@ Canlı AVD doğrulamalarında saptanan küçük iyileştirmeler ve `SidebarFolde
   - LIFO geri tuşu: mobil çekmece (`navOpen`), üst `...` menüsü (`mobileTopMenuOpen`), komut paleti (`palette`), `SidebarFolderMenu` (1. geri tuşu yalnız menü, 2. geri tuşu çekmece) ve `SettingsModal` içi `PersonalSelect` (`TRY (₺)`) **PASS**.
   - `logcat`: `FATAL EXCEPTION`, JS `CONSOLE`, `Uncaught`/`TypeError`/`ReferenceError` yok (**PASS**).
 
-## 1.0.0 (Android Mobil Uyum & Çevrimdışı Tipografi) — 31 Aralık 2026
+### Android Mobil Uyum & Çevrimdışı Tipografi
 
 Android cihaz ve dar ekran testleri doğrultusunda sistem çubukları, geri tuşu katman yönetimi, dokunmatik araç çubuğu, çevrimdışı yazı tipi listesi ve mobil arayüz iyileştirmeleri tamamlandı.
 
-### Android Kabuk & Geri Tuşu (`MainActivity.kt`, `themes.xml`, `backLayerStack.ts`)
+#### Android Kabuk & Geri Tuşu (`MainActivity.kt`, `themes.xml`, `backLayerStack.ts`)
 - **Tema uyumlu sistem çubukları & açılış:** `values/themes.xml`, `values-night/themes.xml`, `values/colors.xml` ve `MainActivity.kt` `theme-tokens.css` ile hizalandı (`#f5f2ec` Fildişi / `#09090b` Mora); zorunlu immersive gizleme kaldırılarak kenardan kenara açık/koyu sistem çubuğu görünümü sağlandı.
 - **LIFO geri katman yığını:** `src/personal/backLayerStack.ts` eklendi ve `MainActivity.kt` `OnBackPressedCallback` → `window.__ivoryHandleBackPress()` köprüsü kuruldu; Android geri tuşu ve `Escape` artık önce en üstteki `PersonalSelect`, `SidebarFolderMenu` veya `PersonalDialog` katmanını kapatır.
 
-### Mobil Yerleşim, Defter Performansı & Dokunma Hedefleri
+#### Mobil Yerleşim, Defter Performansı & Dokunma Hedefleri
 - **Duyarlı tuval/defter araç çubuğu:** `<= 640px` ekranlarda iki satırlı araç çubuğu (`84px` / dokunmatik `88px`), `pointer: coarse` için `>= 36–40px` dokunma hedefleri ve kısayol ipuçlarının gizlenmesi eklendi; `notebookFitViewport` (`topInset: 96px`) ve `.notebook-page-list` (`top: 88px`) üst boşlukları Wire-O spiral çakışmasını önleyecek şekilde güncellendi.
 - **Defter açılış ve çizim performansı:** `staticSpiralRenderer` soğuk açılışta ilk kareyi bloklamadan çizilir (`isStaticSpiralReady`); sayfa çevirme sesi `requestIdleCallback` ile ertelenir; dokunmatik cihazlarda gölge bulanıklığı ve önbellek çözünürlüğü (`1536px` / `1.75x`) optimize edildi; dar ekranda yeni defter varsayılanı tek sayfa (`single`) oldu ve çift sayfa seçildiğinde bilgilendirme notu eklendi.
 - **Ödemeler, Görevler, Zihin Ağı & Dil Birliği:** Ödeme tarih alanına native `date` değerini koruyan `GG.AA.YYYY` Türkçe görünüm katmanı ve mobil `Yedeği İndir` sola hizalaması eklendi; Görevler pasif `Ekle` butonu kontrastı ve yatay filtre/sekme kaydırması düzeltildi; Zihin Ağı boş durum canvas/zoom katmanı ve Not/Tuval boş durum ekranları mobilde sadeleştirildi; arayüz metinleri `sen` kipine ve erişilebilirlik etiketlerine (`aria-label`) hizalandı.
 
-### Tam Çevrimdışı Yazı Tipi Listesi (`src/utils/fonts.ts`)
+#### Tam Çevrimdışı Yazı Tipi Listesi (`src/utils/fonts.ts`)
 - Yazı tipi seçicisi (`FontPicker`, `NoteEditor`, `NotebookFontPopover`) yalnızca çevrimdışı yerleşik 3 font (`DM Sans`, `Newsreader`, `Ivory Iosevka`) ve 3 sistem fontuna (`Sistem Sans`, `Sistem Serif`, `Sistem Mono`) sadeleştirildi; eski 30+ Google Fonts ID'si geriye dönük uyumluluk için yerleşik fontlara eşlendi, yeni not varsayılanı `DM Sans` (`sans`) yapıldı.
 
-### Doğrulama
+#### Doğrulama
 - `npm run lint` (`oxlint`, canlı): **0 hata**, 188 uyarı.
 - `npm run test:unit` (canlı): **58/58** geçti (12 suite).
 - **Android APK (`arm64-v8a`):** `npm run android:build:arm64` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) + `apksigner` 36.0.0 ile üretildi ve doğrulandı — `18513857` bayt (~18 MB), SHA-256 `c95fcc7df8613733a1b1901435da246212041b37002b3c4b4c07a458a2524de3`, imzalı (`CN=Ivory Personal, O=PelopsLab, C=TR`).
@@ -65,27 +69,22 @@ Android cihaz ve dar ekran testleri doğrultusunda sistem çubukları, geri tuş
   - **PASS:** P0-1 (`Yedeği İndir` sola hizalama), P0-2 (2 satırlı mobil defter araç çubuğu & spiral temizliği), P0-3 (Bağlantılar boş durum canvas/zoom gizleme), P1-1 (dar ekran Tek Sayfa varsayılanı + Çift Sayfa uyarısı), P1-2 (Görevler kontrast/filtre + Profil `pb-1`), P2/P3 (`Odak Başlat`, Tuvaller boş kartı, `sen` dili) ve `logcat` (0 çökme / 0 JS hatası).
   - **Kısmi PASS (atlanan alt durumlar):** P0-4 LIFO geri tuşu (`Ayarlar` ve `Yeni defter` dialogları PASS; `SidebarFolderMenu` ve `Yeni ödeme` içi `PersonalSelect` atlandı); P1-3 açılış/fontlar (Mora `#09090b` splash & sistem çubukları ve 3 yerleşik + 3 sistem fontu PASS; Fildişi `#f5f2ec` açık tema açılış splash'i atlandı).
 
-### Sonraki Küçük İyileştirmeler (Bloklayıcı Değil)
-- `MainActivity.kt` `evaluateJavascript` geri çağrısına `!isFinishing && !isDestroyed` koruması ve `PersonalApp.tsx` mobil çekmece (`navOpen`) / komut paleti (`palette`) için `backLayerStack` kaydı eklenmesi.
-- `scripts/build-android-apk.sh` kopyalama döngüsünde eski `universal` APK'nın yeni `arm64` çıktısını ezme riskinin giderilmesi.
-- Görevler yatay sekme şeridinde (`1080px`/`420dpi`) `Tamamlandı 0` sağ kenar hafif kırpılması ve Ödemeler ilk yüklemede en alttaki `+ İlk ödemeni ekle` butonunun alt sistem çubuğuyla çakışmasının (`safe-bottom`) iyileştirilmesi.
-
-## 1.0.0 (Güvenlik & Eşlik Sıkılaştırması) — 31 Aralık 2026
+### Güvenlik & Eşlik Sıkılaştırması
 
 Denetim bulguları doğrultusunda LAN Sync güvenliği, çevrimdışı CSP, güncelleyici yönlendirme politikası, Rust↔TS eşliği ve doküman/worktree temizliği tamamlandı.
 
-### Güvenlik ve Ağ Sertleştirme (`src-tauri/src/lan.rs`, `src-tauri/src/lib.rs`)
+#### Güvenlik ve Ağ Sertleştirme (`src-tauri/src/lan.rs`, `src-tauri/src/lib.rs`)
 - **LAN Sync v2 fail-closed & HMAC-SHA256:** Eski `X-Ivory-Manual-Sync: 1` kimlik doğrulama atlama yolu kaldırıldı (`401 manual_sync_disabled`). `/api/ivory/v2/sync` şifresiz POST isteklerini (`400 encryption_required`) ve şifreleme hatalarında düz metin yanıtları (`500 encrypt_failed`) reddeder. Düz metin `X-Ivory-Sync-Key` yerine HMAC-SHA256 (`X-Ivory-Timestamp`, `X-Ivory-Nonce`, `X-Ivory-Signature`, ±300 sn saat farkı, 512 kayıtlık replay önbelleği) zorunlu hâle getirildi.
 - **Eşleme & DoS sınırları:** `pair-complete` hedef IP/`device_id` bağlı ve tek kullanımlık; `pair-reject` IP doğrulamalı; `pair-request` `serde_json::json!` kaçışlı, IP başına hız sınırlı (2 sn) ve bekleyen istek limitli (global 32, IP başına 4). Bağlantı ve yük sınırları `MAX_CONCURRENT_CONNS = 8`, `MAX_PAYLOAD_BYTES = 32 MiB` olarak daraltıldı.
-- **Güncelleyici & dosya güvenliği:** `check_update` / `download_verified` için `updater_redirect_policy()` eklendi (ilk URL yalnızca `https://github.com/thepelops/ivory-personal/`; yönlendirmelerde en fazla 5 HTTPS atlaması ve yalnızca aynı önek veya tam olarak `objects.githubusercontent.com` / `release-assets.githubusercontent.com`). `sanitize_file_name` `/`, `\` ve `..` dizelerini doğrudan reddeder; `USER_AGENT` `"IvoryPersonal/1.0.0"` olarak güncellendi.
+- **Güncelleyici & dosya güvenliği:** `check_update` / `download_verified` için `updater_redirect_policy()` eklendi (ilk URL yalnızca `https://github.com/thepelops/ivory-personal/`; yönlendirmelerde en fazla 5 HTTPS atlaması ve yalnızca aynı önek veya tam olarak `objects.githubusercontent.com` / `release-assets.githubusercontent.com`). `sanitize_file_name` `/`, `\` ve `..` dizelerini doğrudan reddeder; `USER_AGENT` `"IvoryPersonal/1.0.1"` olarak güncellendi.
 - **Planlanan:** `latest.json` için ayrık Ed25519 imza doğrulaması (`TODO(security)`) ve LAN eşleştirmede X25519/ECDH anahtar değişimi çevrimdışı Cargo önbelleğinde ilgili kasalar bulunmadığından (`ed25519-dalek`, `x25519-dalek`) sonraki sürümlere bırakıldı.
 
-### Çevrimdışı CSP, Rust↔TS Eşlik ve Temizlik
+#### Çevrimdışı CSP, Rust↔TS Eşlik ve Temizlik
 - **Tam çevrimdışı yazı tipleri & CSP:** `src/utils/fonts.ts` içindeki çalışma zamanı Google Fonts CDN `<link>` enjeksiyonu kaldırıldı; `src-tauri/tauri.conf.json` içindeki `style-src`/`font-src` Google Fonts izinleri temizlendi ve `backgroundColor` `#09090b` (Mora) ile hizalandı.
-- **`ivory-core` v1.0.0 & TS eşliği:** `crates/ivory-core` sürümü `1.0.0`'a yükseltildi (`hmac = "0.12"` `hmac_sha256_hex` / sabit-zamanlı `verify_hmac_sha256_hex` için aktif kullanımda tutuldu). `sync.rs` içine eşit `updated_at` için deterministik/değişmeli SHA-256 tie-breaker eklendi. `lanSync.ts` `computeShortCodeLocal` FNV-1a'dan Rust ile birebir SHA-256 formülüne geçirildi, `isValidIncomingPlan`/`Entry` ID doğrulaması `SAFE_ENTITY_ID_RE` ile sıkılaştırıldı; `src/utils/crypto.ts` `decryptText` içine `.trim()` eklendi.
+- **`ivory-core` v1.0.1 & TS eşliği:** `crates/ivory-core` (`hmac = "0.12"` `hmac_sha256_hex` / sabit-zamanlı `verify_hmac_sha256_hex` için aktif kullanımda tutuldu). `sync.rs` içine eşit `updated_at` için deterministik/değişmeli SHA-256 tie-breaker eklendi. `lanSync.ts` `computeShortCodeLocal` FNV-1a'dan Rust ile birebir SHA-256 formülüne geçirildi, `isValidIncomingPlan`/`Entry` ID doğrulaması `SAFE_ENTITY_ID_RE` ile sıkılaştırıldı; `src/utils/crypto.ts` `decryptText` içine `.trim()` eklendi.
 - **Bağımlılık, Tailwind ve worktree temizliği:** Kullanılmayan `clsx` ve `tailwind-merge` paketleri `package.json` / `package-lock.json` dosyalarından çevrimdışı kaldırıldı. `tailwind.config.js` `theme-tokens.css` (Mora tokenları + `DM Sans` / `Newsreader` / `Ivory Iosevka`) ve `darkMode: ['class', "[data-color-mode='dark']"]` ile hizalandı. Birleştirilmiş 3 worktree (`fix_wire_animation`, `ivory_personal_redesign`, `redesign_ui_planning`) onarılıp kaldırıldı; dal ref'leri ve 7 `backup/*` dalı korundu. `AGENTS.md`, `PROJE_NOTLARI.md`, `SECURITY.md` ve skill dosyaları güncellendi.
 
-### Doğrulama
+#### Doğrulama
 - `npm run lint` (`oxlint`): **0 hata**, 188 uyarı.
 - `npm run test:unit`: **58/58** geçti (12 suite).
 - `npm run build` (`tsc -b && vite build`): **0 hata** (`dist-personal/`).
