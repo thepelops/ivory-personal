@@ -1,5 +1,26 @@
 # Değişiklik Günlüğü
 
+## 1.0.0 (Android LIFO & Mobil Cila) — 31 Aralık 2026
+
+Canlı AVD doğrulamalarında saptanan küçük iyileştirmeler ve `SidebarFolderMenu` geri tuşu hatası giderilerek tüm mobil katman/tema kontrolleri tam kapsama alındı.
+
+### LIFO Geri Tuşu & Android Kabuk (`MainActivity.kt`, `PersonalApp.tsx`)
+- **Tek kaynaklı LIFO önceliği:** `PersonalApp.tsx` içindeki geri akışı (`backAction.current()`) başına `if (popTopBackLayer()) return;` eklendi; mobil çekmece (`navOpen`), üst `...` menüsü (`mobileTopMenuOpen`) ve komut paleti (`palette`) `backLayerStack`'e bağlandı. Böylece çekmece açıkken `SidebarFolderMenu` açıldığında 1. geri tuşu yalnızca menüyü kapatır (çekmece açık kalır), 2. geri tuşu çekmeceyi kapatır.
+- **Yaşam döngüsü koruması:** `MainActivity.kt` `evaluateJavascript` geri çağrısına `!isFinishing && !isDestroyed` koruması eklendi.
+
+### Mobil Sekme/Boşluk, Dil & Derleme Betiği (`TasksKanban.tsx`, `payments.css`, `InfiniteCanvas.tsx`, `build-android-apk.sh`)
+- **Görevler & Ödemeler mobil cilası:** `TasksKanban.tsx` mobil sekme şeridi `Bekleyen` / `Sürüyor` / `Tamamlandı` (`flex-auto`) düzenine geçirilerek `1080px`/`420dpi` ekranda kırpılmasız ve `...` olmadan sığması sağlandı; `payments.css` mobil boş durum ve alt boşluk ayarıyla `+ İlk ödemeni ekle` butonunun alt gezinme çizgisiyle çakışması giderildi.
+- **Son `siz` kipi kalıntıları & derleme güvenliği:** `InfiniteCanvas.tsx` (`seç.`) ve `PersonalApp.tsx` (`bağla.`) içindeki kalan iki `siz` kipi metni `sen` kipine çevrildi. `scripts/build-android-apk.sh` kopyalama döngüsüne `-newer` marker filtresi eklenerek eski `universal`/`arm64` APK kalıntılarının yeni derleme çıktısını ezmesi önlendi.
+
+### Doğrulama
+- `oxlint` (**0 hata**), `npm run test:unit` (**58/58**), `vite build` (`2.62s`, 0 hata), `bash -n scripts/build-android-apk.sh` geçti.
+- **Android APK (`arm64-v8a`):** Doğrudan `./scripts/build-android-apk.sh --arm64-only` (`JAVA_HOME=/home/fedora-pc/.local/jdk-21`) ile üretildi, `-newer` marker filtresi canlı doğrulandı — `18513857` bayt (~18 MB), SHA-256 `a39cfc3519d30746dd3c70be4a868e135b7947d65f11a853133ed8a455306003`, `apksigner verify` 36.0.0 imzalı (`CN=Ivory Personal, O=PelopsLab, C=TR`).
+- **AVD Canlı Doğrulama (`Pixel_Telefon` / `emulator-5554`, `1080x2400`, `420dpi`, `android-36`, `adb install -r` — tüm kontroller PASS):**
+  - `Fildişi` (`#f5f2ec`) açık tema soğuk açılış splash & koyu status/nav bar ikonları **PASS**.
+  - Ödemeler boş durum (`+ İlk ödemeni ekle` gesture bar üstünde) ve `Görevler` mobil sekme şeridi (`Bekleyen 0 | Sürüyor 0 | Tamamlandı 0` kırpılmasız) **PASS**.
+  - LIFO geri tuşu: mobil çekmece (`navOpen`), üst `...` menüsü (`mobileTopMenuOpen`), komut paleti (`palette`), `SidebarFolderMenu` (1. geri tuşu yalnız menü, 2. geri tuşu çekmece) ve `SettingsModal` içi `PersonalSelect` (`TRY (₺)`) **PASS**.
+  - `logcat`: `FATAL EXCEPTION`, JS `CONSOLE`, `Uncaught`/`TypeError`/`ReferenceError` yok (**PASS**).
+
 ## 1.0.0 (Android Mobil Uyum & Çevrimdışı Tipografi) — 31 Aralık 2026
 
 Android cihaz ve dar ekran testleri doğrultusunda sistem çubukları, geri tuşu katman yönetimi, dokunmatik araç çubuğu, çevrimdışı yazı tipi listesi ve mobil arayüz iyileştirmeleri tamamlandı.

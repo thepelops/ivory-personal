@@ -309,7 +309,7 @@ async function prepareCanvasImage(file: File): Promise<{ data: string; width: nu
     if (blob.size > 900_000) {
       blob = await new Promise<Blob | null>((resolve) => canvas!.toBlob(resolve, blob!.type, 0.58));
     }
-    if (!blob || blob.size > 900_000) throw new Error('Sıkıştırılmış görsel 900 KB sınırını aşıyor. Daha küçük bir görsel seçin.');
+    if (!blob || blob.size > 900_000) throw new Error('Sıkıştırılmış görsel 900 KB sınırını aşıyor. Daha küçük bir görsel seç.');
     return { data: await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

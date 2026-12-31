@@ -63,6 +63,10 @@ if (( ${#missing[@]} > 0 )); then
   exit 1
 fi
 
+BUILD_MARKER="$(mktemp)"
+trap 'rm -f "$BUILD_MARKER"' EXIT
+touch "$BUILD_MARKER"
+
 if (( ARM64_ONLY == 1 )); then
   echo "==> Android arm64 test APK derleniyor (npm run android:build:arm64)..."
   npm run android:build:arm64
@@ -119,20 +123,59 @@ sign_and_copy_apk() {
 }
 
 copied=0
+fresh_apks=()
 if [[ -d "$APK_ROOT" ]]; then
   while IFS= read -r -d '' apk; do
+    fresh_apks+=("$apk")
+  done < <(find "$APK_ROOT" -type f -name '*.apk' -newer "$BUILD_MARKER" -print0 | sort -z)
+fi
+
+if (( ${#fresh_apks[@]} == 0 )); then
+  echo "HATA: $APK_ROOT altında bu derlemede üretilen yeni APK bulunamadı." >&2
+  exit 1
+fi
+
+primary_apk=""
+if (( ARM64_ONLY == 1 )); then
+  for apk in "${fresh_apks[@]}"; do
     apk_base="$(basename "$apk")"
-    cp -f "$apk" "$RELEASE_DIR/"
-    echo "Kopyalandı: dist-releases/$apk_base"
-    if (( ARM64_ONLY == 1 )); then
-      if [[ "$apk_base" == *universal* || "$apk_base" == *arm64* ]]; then
-        sign_and_copy_apk "$apk" "Ivory Personal Android arm64.apk"
-      fi
-    elif [[ "$apk_base" == *universal* ]]; then
-      sign_and_copy_apk "$apk" "Ivory Personal Android.apk"
+    if [[ "$apk_base" == *arm64* ]]; then
+      primary_apk="$apk"
+      break
     fi
-    copied=$((copied + 1))
-  done < <(find "$APK_ROOT" -type f -name '*.apk' -print0)
+  done
+  if [[ -z "$primary_apk" ]]; then
+    for apk in "${fresh_apks[@]}"; do
+      apk_base="$(basename "$apk")"
+      if [[ "$apk_base" == *universal* ]]; then
+        primary_apk="$apk"
+        break
+      fi
+    done
+  fi
+else
+  for apk in "${fresh_apks[@]}"; do
+    apk_base="$(basename "$apk")"
+    if [[ "$apk_base" == *universal* ]]; then
+      primary_apk="$apk"
+      break
+    fi
+  done
+fi
+
+for apk in "${fresh_apks[@]}"; do
+  apk_base="$(basename "$apk")"
+  cp -f "$apk" "$RELEASE_DIR/"
+  echo "Kopyalandı: dist-releases/$apk_base"
+  copied=$((copied + 1))
+done
+
+if [[ -n "$primary_apk" ]]; then
+  if (( ARM64_ONLY == 1 )); then
+    sign_and_copy_apk "$primary_apk" "Ivory Personal Android arm64.apk"
+  else
+    sign_and_copy_apk "$primary_apk" "Ivory Personal Android.apk"
+  fi
 fi
 
 if (( copied == 0 )); then

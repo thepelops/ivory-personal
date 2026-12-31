@@ -1931,7 +1931,13 @@ button.payments-kpi-card:hover {
 
 @media (pointer: coarse), (max-width: 767px) {
   .payments-view {
-    padding: 16px 14px max(24px, var(--safe-bottom, 0px));
+    padding: 14px 14px calc(28px + var(--safe-bottom, 0px));
+    gap: 16px;
+  }
+
+  .payments-empty {
+    padding: 28px 18px;
+    gap: 10px;
   }
 
   .payments-header-actions button,

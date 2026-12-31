@@ -35,6 +35,7 @@ import { HomePaymentsStrip } from '../components/Payments/HomePaymentsStrip';
 import { WorkspaceEngine } from './workspace/engine';
 import { chooseDirectory, hasAndroidBridge, isNative, saveAndroidBackup } from './workspace/directory';
 import { readPreference, writePreference } from './workspace/local';
+import { popTopBackLayer, pushBackLayer } from './backLayerStack';
 import { decode, readManifest, type Payload } from './workspace/model';
 import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
 import { extractTasks, type TaskRecord } from '../utils/tasks';
@@ -391,12 +392,26 @@ export function PersonalApp() {
 
   useEffect(() => {
     if (!mobileTopMenuOpen) return;
+    const unregisterBackLayer = pushBackLayer(() => setMobileTopMenuOpen(false), 'mobile-top-menu');
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileTopMenuOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      unregisterBackLayer();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [mobileTopMenuOpen]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    return pushBackLayer(() => setNavOpen(false), 'mobile-nav');
+  }, [navOpen]);
+
+  useEffect(() => {
+    if (!palette) return;
+    return pushBackLayer(() => setPalette(false), 'command-palette');
+  }, [palette]);
 
   useEffect(() => {
     if (!isTauriRuntime() || !getAutoCheckUpdates()) return;
@@ -1274,6 +1289,7 @@ export function PersonalApp() {
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().startResizeDragging(direction)).catch(() => undefined);
   };
   backAction.current = () => {
+    if (popTopBackLayer()) return;
     if (lanSyncOpen) { setLanSyncOpen(false); return; }
     if (lockOpen) { setLockOpen(false); return; }
     if (settingsOpen) { setSettingsOpen(false); return; }
@@ -1288,6 +1304,7 @@ export function PersonalApp() {
     if (createPrompt) { setCreatePrompt(null); return; }
     if (deleteFolderTarget) { setDeleteFolderTarget(null); return; }
     if (folderModal) { setFolderModal(null); return; }
+    if (mobileTopMenuOpen) { setMobileTopMenuOpen(false); return; }
     if (navOpen) { setNavOpen(false); return; }
     if (inspector) { setInspector(false); return; }
     if (focused) { setFocused(false); return; }
@@ -1770,7 +1787,7 @@ export function PersonalApp() {
   const openFolder = async () => {
     await ws.drain(); const directory = await chooseDirectory(); if (!directory) return;
     const manifest = await directory.read('workspace.json');
-    if (!manifest) throw new Error('Bu klasörde çalışma alanı yok. Önce bir cihaz alanı oluşturup Ayarlar üzerinden klasöre bağlayın.');
+    if (!manifest) throw new Error('Bu klasörde çalışma alanı yok. Önce bir cihaz alanı oluşturup Ayarlar üzerinden klasöre bağla.');
     const engine = await WorkspaceEngine.open(readManifest(decode(manifest))); await engine.attach(directory); await engine.scan(); await ws.activate(engine); setView('home'); setActiveId(null); setBookId(null); setActivePdfId(null); setUnlocked(new Map());
   };
   const attachFolder = async () => { if (!ws.engine) return; await ws.drain(); const directory = await chooseDirectory(); if (directory) { await ws.engine.attach(directory); await ws.sync(); } };

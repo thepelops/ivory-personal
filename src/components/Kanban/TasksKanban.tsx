@@ -1396,7 +1396,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
           <div
             role="tablist"
             aria-label="Görev durumları"
-            className="flex md:hidden items-center gap-1.5 mb-4 p-1.5 border rounded-[var(--radius-sm)] overflow-x-auto max-w-full box-border"
+            className="flex md:hidden items-center gap-1 mb-4 p-1 border rounded-[var(--radius-sm)] max-w-full box-border"
             style={{
               backgroundColor: 'var(--bg-card)',
               borderColor: 'var(--border-subtle)',
@@ -1404,6 +1404,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
           >
             {columns.map((col) => {
               const active = mobileTab === col.key;
+              const mobileLabel = col.key === 'todo' ? 'Bekleyen' : col.key === 'inprogress' ? 'Sürüyor' : 'Tamamlandı';
               return (
                 <button
                   key={col.key}
@@ -1411,7 +1412,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setMobileTab(col.key)}
-                  className="flex-1 min-w-fit min-h-[44px] px-2.5 py-2 text-[12px] font-semibold rounded-[var(--radius-xs)] flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+                  className="flex-auto min-w-0 min-h-[42px] px-2 py-1.5 text-[12px] font-semibold rounded-[var(--radius-xs)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -1422,8 +1423,8 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     className="w-1.5 h-1.5 rounded-[var(--radius-pill)] shrink-0"
                     style={{ backgroundColor: col.dotColor }}
                   />
-                  <span>{col.key === 'inprogress' ? 'Sürüyor' : col.title}</span>
-                  <span className="tabular-nums text-[12px] opacity-80">{col.items.length}</span>
+                  <span>{mobileLabel}</span>
+                  <span className="tabular-nums text-[11px] opacity-80 shrink-0">{col.items.length}</span>
                 </button>
               );
             })}

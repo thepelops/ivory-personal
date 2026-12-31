@@ -65,6 +65,7 @@ class MainActivity : TauriActivity() {
         webView.evaluateJavascript(
           "(function(){try{return !!(window.__ivoryHandleBackPress&&window.__ivoryHandleBackPress());}catch(e){return false;}})();"
         ) { result ->
+          if (isFinishing || isDestroyed) return@evaluateJavascript
           val consumed = result != null && result.trim().equals("true", ignoreCase = true)
           if (!consumed) {
             if (webView.canGoBack()) {
