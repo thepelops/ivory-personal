@@ -814,7 +814,7 @@ mod payments_net {
 
     const MAX_LOGO_BYTES: usize = 256 * 1024;
     const MIN_LOGO_BYTES: usize = 64;
-    const USER_AGENT: &str = "IvoryPersonal/1.0.1";
+    const USER_AGENT: &str = "IvoryPersonal/1.1.0";
 
     #[derive(serde::Serialize, Debug, Clone)]
     pub struct FetchedLogo {

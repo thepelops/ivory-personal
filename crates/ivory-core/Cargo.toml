@@ -1,6 +1,6 @@
 [package]
 name = "ivory-core"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 description = "Platform-independent Rust core for Ivory Personal (SQLite WAL + FTS5 search, Turkish semantic ranking, LCS diff, AES-256-GCM crypto, LWW sync)"
 
