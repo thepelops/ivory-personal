@@ -36,11 +36,7 @@ import {
   PanelLeft,
   Link2,
   Unlink,
-  FileText,
-  BookOpen,
-  PenTool,
-  FileUp,
-  Hash,
+  Lock,
 } from 'lucide-react';
 import {
   getEntityDisplayTitle,
@@ -52,6 +48,9 @@ import {
 } from '../../personal/entityMeta';
 import { PersonalSelect, EntityCombobox, type EntityComboboxOption } from '../PersonalSelect';
 import { ChipFilterGroup, SearchInput, SegmentedControl } from '../../personal/ui/Primitives';
+import { EmptyState } from '../../personal/ui/EmptyState';
+import { IvoryGlyph } from '../../personal/icons/IvoryGlyphs';
+import { IvoryEmptyIcon } from '../../personal/icons/IvoryEmptyIcons';
 import { pushBackLayer } from '../../personal/backLayerStack';
 import './mind-network.css';
 
@@ -74,63 +73,46 @@ export interface MindNetworkViewProps {
   onToggleLink?: (sourceId: string, targetId: string) => void;
 }
 
-function EntityIcon({ kind, size = 12 }: { kind?: EntityKind; size?: number }) {
-  if (kind === 'notebook') return <BookOpen size={size} aria-hidden="true" />;
-  if (kind === 'pdf') return <FileUp size={size} aria-hidden="true" />;
-  if (kind === 'canvas') return <PenTool size={size} aria-hidden="true" />;
-  return <FileText size={size} aria-hidden="true" />;
+function EntityIcon({ kind, size = 15, accent = true }: { kind?: EntityKind; size?: number; accent?: boolean }) {
+  return <IvoryGlyph kind={kind || 'note'} size={size} accent={accent} />;
 }
 
-function NodeKindBadge({ node }: { node: GraphNode }) {
+function NodeKindBadge({ node, compact = false }: { node: GraphNode; compact?: boolean }) {
   if (node.isGhost) {
     return (
-      <span className="mnv-kind-badge">
-        <Sparkles size={11} aria-hidden="true" />
-        <span>Gelecek</span>
+      <span
+        className={`mnv-kind-badge is-ghost${compact ? ' is-compact' : ''}`}
+        title="Gelecek"
+        aria-label={compact ? 'Gelecek' : undefined}
+      >
+        <Sparkles size={13} aria-hidden="true" />
+        {!compact && <span>Gelecek</span>}
       </span>
     );
   }
   if (node.isTag) {
     return (
-      <span className="mnv-kind-badge">
-        <Hash size={11} aria-hidden="true" />
-        <span>Etiket</span>
+      <span
+        className={`mnv-kind-badge is-tag${compact ? ' is-compact' : ''}`}
+        title="Etiket"
+        aria-label={compact ? 'Etiket' : undefined}
+      >
+        <IvoryGlyph kind="tag" size={15} accent />
+        {!compact && <span>Etiket</span>}
       </span>
     );
   }
   const kind: EntityKind = node.entityKind || 'note';
+  const label = getEntityLabel(kind);
   return (
-    <span className={`mnv-kind-badge is-${kind}`}>
-      <EntityIcon kind={kind} size={11} />
-      <span>{getEntityLabel(kind)}</span>
+    <span
+      className={`mnv-kind-badge is-${kind}${compact ? ' is-compact' : ''}`}
+      title={label}
+      aria-label={compact ? label : undefined}
+    >
+      <IvoryGlyph kind={kind} size={15} accent />
+      {!compact && <span>{label}</span>}
     </span>
-  );
-}
-
-function getLinkTypeLabel(type: GraphLink['type']): string {
-  if (type === 'manual') return 'Manuel';
-  if (type === 'wiki') return '[[wikilink]]';
-  return 'Etiket';
-}
-
-function getLinkTypeExplanation(type: GraphLink['type']): string {
-  if (type === 'manual') return 'Doğrudan eklenmiş manuel bağlantı. Tek tıkla koparılabilir.';
-  if (type === 'wiki') return 'Not içeriğindeki [[wikilink]] referansından oluştu. Kaynak nottan düzenle.';
-  return 'Ortak etiket nedeniyle otomatik oluştu.';
-}
-
-function EdgeLegend() {
-  return (
-    <div className="mnv-legend" aria-label="Kenar türü lejantı">
-      <span className="mnv-legend-item">
-        <span className="mnv-legend-line" aria-hidden="true" />
-        <span>Manuel / [[wikilink]]</span>
-      </span>
-      <span className="mnv-legend-item">
-        <span className="mnv-legend-line is-dashed" aria-hidden="true" />
-        <span>Etiket</span>
-      </span>
-    </div>
   );
 }
 
@@ -261,7 +243,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           return {
             value: item.id,
             label: getEntityDisplayTitle(item),
-            icon: <EntityIcon kind={kind} size={14} />,
+            icon: <EntityIcon kind={kind} size={15} accent />,
             badge: label,
             meta: getEntitySnippet(item),
             keywords: `${label} ${item.tags?.join(' ') ?? ''}`,
@@ -944,7 +926,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
       if (!q) return true;
       const sKind = s.entityKind ? getEntityLabel(s.entityKind) : '';
       const tKind = t.entityKind ? getEntityLabel(t.entityKind) : '';
-      const hay = `${s.title} ${t.title} ${sKind} ${tKind} ${getLinkTypeLabel(link.type)}`.toLocaleLowerCase('tr');
+      const hay = `${s.title} ${t.title} ${sKind} ${tKind}`.toLocaleLowerCase('tr');
       return hay.includes(q);
     });
   }, [graphData.links, searchQuery, entityFilter]);
@@ -1017,6 +999,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
   const hasAnyItems = activeItems.length > 0;
   const hasAnyLinks = graphData.links.length > 0;
+  const isEmptyOverlayVisible = !graphData.nodes.length || (!hasAnyLinks && !dismissEmptyBanner);
 
   return (
     <div className="studio-graph mnv-root">
@@ -1038,13 +1021,13 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             <div className="mnv-title-row">
               <h1 className="mnv-title">Bağlantılar</h1>
             </div>
-            <p className="mnv-stats">
+            <p className="mnv-stats tabular-nums">
               {graphData.stats.totalNodes} düğüm · {graphData.stats.totalLinks} bağlantı
             </p>
           </div>
         </div>
 
-        <div className="mnv-header-actions">
+        <div className="mnv-header-center">
           <SegmentedControl<NetworkViewMode>
             size="sm"
             className="mnv-view-segmented"
@@ -1056,39 +1039,9 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               { value: 'network', label: 'Zihin Ağı', icon: <Network size={14} /> },
             ]}
           />
+        </div>
 
-          {onOpenCreateLink && (
-            <button
-              type="button"
-              onClick={handlePrimaryCreateLink}
-              className="mnv-btn mnv-btn-primary mnv-create-link-btn"
-              title="İki çalışma arasında bağlantı kur"
-              aria-label="Bağlantı kur"
-            >
-              <Plus size={15} strokeWidth={2} className="mnv-show-mobile" aria-hidden="true" />
-              <Link2 size={14} strokeWidth={1.9} className="mnv-hide-mobile" aria-hidden="true" />
-              <span className="mnv-hide-mobile">Bağlantı kur</span>
-              <span className="mnv-show-mobile">Bağ</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setIsMobileFilterOpen(true)}
-            className={`mnv-btn mnv-btn-icon mnv-mobile-filter-trigger${activeFilterCount > 0 ? ' is-filtered' : ''}`}
-            title="Filtreler"
-            aria-label={activeFilterCount > 0 ? `Filtreler (${activeFilterCount} aktif)` : 'Filtreler'}
-            aria-expanded={isMobileFilterOpen}
-            aria-haspopup="dialog"
-          >
-            <SlidersHorizontal size={16} strokeWidth={1.85} aria-hidden="true" />
-            {activeFilterCount > 0 && (
-              <span className="mnv-mobile-filter-badge" aria-hidden="true">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
-
+        <div className="mnv-header-actions">
           {viewMode === 'network' && (
             <>
               <button
@@ -1116,6 +1069,38 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </button>
             </>
           )}
+
+          {onOpenCreateLink && (
+            <button
+              type="button"
+              onClick={handlePrimaryCreateLink}
+              className="personal-btn-primary mnv-create-link-btn"
+              title="İki çalışma arasında bağlantı kur"
+              aria-label="Bağlantı kur"
+            >
+              <Plus size={15} strokeWidth={2} className="mnv-show-mobile" aria-hidden="true" />
+              <Link2 size={14} strokeWidth={1.9} className="mnv-hide-mobile" aria-hidden="true" />
+              <span className="mnv-hide-mobile">Bağlantı kur</span>
+              <span className="mnv-show-mobile">Bağla</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsMobileFilterOpen(true)}
+            className={`mnv-btn mnv-btn-icon mnv-mobile-filter-trigger${activeFilterCount > 0 ? ' is-filtered' : ''}`}
+            title="Filtreler"
+            aria-label={activeFilterCount > 0 ? `Filtreler (${activeFilterCount} aktif)` : 'Filtreler'}
+            aria-expanded={isMobileFilterOpen}
+            aria-haspopup="dialog"
+          >
+            <SlidersHorizontal size={16} strokeWidth={1.85} aria-hidden="true" />
+            {activeFilterCount > 0 && (
+              <span className="mnv-mobile-filter-badge tabular-nums" aria-hidden="true">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
@@ -1168,8 +1153,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 <SearchInput
                   value={searchQuery}
                   onChange={setSearchQuery}
-                  placeholder="Öğe, etiket veya bağ ara…"
-                  ariaLabel="Öğe veya etiket ara"
+                  placeholder="Çalışma veya etiket ara…"
+                  ariaLabel="Çalışma veya etiket ara"
                 />
               </div>
 
@@ -1182,10 +1167,10 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                     onChange={setEntityFilter}
                     options={[
                       { value: 'all', label: 'Tümü', count: kindCounts.all },
-                      { value: 'note', label: 'Not', count: kindCounts.note, icon: <FileText size={12} /> },
-                      { value: 'notebook', label: 'Defter', count: kindCounts.notebook, icon: <BookOpen size={12} /> },
-                      { value: 'canvas', label: 'Tuval', count: kindCounts.canvas, icon: <PenTool size={12} /> },
-                      { value: 'pdf', label: 'PDF', count: kindCounts.pdf, icon: <FileUp size={12} /> },
+                      { value: 'note', label: 'Not', count: kindCounts.note, icon: <IvoryGlyph kind="note" size={14} /> },
+                      { value: 'notebook', label: 'Defter', count: kindCounts.notebook, icon: <IvoryGlyph kind="notebook" size={14} /> },
+                      { value: 'canvas', label: 'Tuval', count: kindCounts.canvas, icon: <IvoryGlyph kind="canvas" size={14} /> },
+                      { value: 'pdf', label: 'PDF', count: kindCounts.pdf, icon: <IvoryGlyph kind="pdf" size={14} /> },
                     ]}
                   />
                 </div>
@@ -1253,10 +1238,6 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                       </button>
                     </div>
                   </div>
-
-                  <div className="mnv-mobile-legend-wrap">
-                    <EdgeLegend />
-                  </div>
                 </>
               )}
             </div>
@@ -1281,8 +1262,8 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             <SearchInput
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="Öğe, etiket veya bağ ara…"
-              ariaLabel="Öğe veya etiket ara"
+              placeholder="Çalışma veya etiket ara…"
+              ariaLabel="Çalışma veya etiket ara"
             />
           </div>
           <ChipFilterGroup<NetworkEntityFilter>
@@ -1291,57 +1272,52 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             onChange={setEntityFilter}
             options={[
               { value: 'all', label: 'Tümü', count: kindCounts.all },
-              { value: 'note', label: 'Not', count: kindCounts.note, icon: <FileText size={12} /> },
-              { value: 'notebook', label: 'Defter', count: kindCounts.notebook, icon: <BookOpen size={12} /> },
-              { value: 'canvas', label: 'Tuval', count: kindCounts.canvas, icon: <PenTool size={12} /> },
-              { value: 'pdf', label: 'PDF', count: kindCounts.pdf, icon: <FileUp size={12} /> },
+              { value: 'note', label: 'Not', count: kindCounts.note, icon: <IvoryGlyph kind="note" size={14} /> },
+              { value: 'notebook', label: 'Defter', count: kindCounts.notebook, icon: <IvoryGlyph kind="notebook" size={14} /> },
+              { value: 'canvas', label: 'Tuval', count: kindCounts.canvas, icon: <IvoryGlyph kind="canvas" size={14} /> },
+              { value: 'pdf', label: 'PDF', count: kindCounts.pdf, icon: <IvoryGlyph kind="pdf" size={14} /> },
             ]}
           />
         </div>
 
         <div className="mnv-filterbar-right">
           {viewMode === 'network' && (
-            <>
-              <div
-                className="inline-flex items-center p-0.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-input)]"
-                role="group"
-                aria-label="Bağlantı filtresi"
+            <div
+              className="inline-flex items-center p-0.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-input)]"
+              role="group"
+              aria-label="Bağlantı filtresi"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOrphans(true);
+                  alphaRef.current = 1.0;
+                }}
+                aria-pressed={showOrphans}
+                className={`h-7 px-2.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap transition-colors ${
+                  showOrphans
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOrphans(true);
-                    alphaRef.current = 1.0;
-                  }}
-                  aria-pressed={showOrphans}
-                  className={`h-7 px-2.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap transition-colors ${
-                    showOrphans
-                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Tümü
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOrphans(false);
-                    alphaRef.current = 1.0;
-                  }}
-                  aria-pressed={!showOrphans}
-                  className={`h-7 px-2.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap transition-colors ${
-                    !showOrphans
-                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Bağlantılılar
-                </button>
-              </div>
-              <div className="hidden xl:flex">
-                <EdgeLegend />
-              </div>
-            </>
+                Tümü
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOrphans(false);
+                  alphaRef.current = 1.0;
+                }}
+                aria-pressed={!showOrphans}
+                className={`h-7 px-2.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap transition-colors ${
+                  !showOrphans
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Bağlantılılar
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -1392,39 +1368,36 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
           {!hasAnyLinks ? (
             <div className="flex-1 flex items-center justify-center p-4">
               <div className="mnv-empty-card">
-                <div className="mnv-empty-icon">
-                  <Network size={22} aria-hidden="true" />
-                </div>
-                <h2 className="mnv-empty-title">Henüz bağlantı yok</h2>
-                <p className="mnv-empty-desc">
-                  Not, defter, tuval veya PDF&apos;lerini birbirine bağlayarak bilgi ağını oluştur.
-                </p>
-                <div className="mnv-empty-actions">
-                  {onOpenCreateLink ? (
-                    <button type="button" className="mnv-btn mnv-btn-primary" onClick={handlePrimaryCreateLink}>
-                      <Link2 size={14} aria-hidden="true" />
-                      <span>İlk Bağlantıyı Kur</span>
-                    </button>
-                  ) : !hasAnyItems ? (
-                    <button
-                      type="button"
-                      className="mnv-btn mnv-btn-primary"
-                      onClick={() => onCreateNoteWithTitle('İlk notum')}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      <span>Yeni not oluştur</span>
-                    </button>
-                  ) : null}
-                </div>
+                <EmptyState
+                  icon={<IvoryEmptyIcon kind="links" size={56} />}
+                  title="Henüz bağlantı yok"
+                  description="Not, defter, tuval veya PDF'lerini birbirine bağlayarak bilgi ağını oluştur."
+                  action={
+                    onOpenCreateLink ? (
+                      <button type="button" className="personal-btn-primary inline-flex items-center gap-1.5" onClick={handlePrimaryCreateLink}>
+                        <Link2 size={14} aria-hidden="true" />
+                        <span>İlk Bağlantıyı Kur</span>
+                      </button>
+                    ) : !hasAnyItems ? (
+                      <button
+                        type="button"
+                        className="personal-btn-primary inline-flex items-center gap-1.5"
+                        onClick={() => onCreateNoteWithTitle('İlk notum')}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        <span>Yeni not oluştur</span>
+                      </button>
+                    ) : undefined
+                  }
+                />
               </div>
             </div>
           ) : (
             <>
-              <div className="mnv-list-summary">
+              <div className="mnv-list-summary tabular-nums">
                 <span>
                   {filteredListLinks.length} / {graphData.links.length} bağlantı gösteriliyor
                 </span>
-                <EdgeLegend />
               </div>
 
               {filteredListLinks.length === 0 ? (
@@ -1446,12 +1419,12 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                           onClick={() => source.noteId && onSelectNote(source.noteId)}
                           title={source.title}
                         >
-                          <NodeKindBadge node={source} />
+                          <NodeKindBadge node={source} compact />
                           <span className="mnv-entity-title">{source.title}</span>
                         </button>
 
                         <span className="mnv-row-arrow" aria-hidden="true">
-                          <ArrowRight size={14} />
+                          <ArrowRight size={13} />
                         </span>
 
                         <button
@@ -1464,16 +1437,9 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                           }}
                           title={target.title}
                         >
-                          <NodeKindBadge node={target} />
+                          <NodeKindBadge node={target} compact />
                           <span className="mnv-entity-title">{target.title}</span>
                         </button>
-
-                        <span
-                          className={`mnv-source-tag mnv-row-source-tag is-${link.type}`}
-                          title={getLinkTypeExplanation(link.type)}
-                        >
-                          {getLinkTypeLabel(link.type)}
-                        </span>
 
                         <div className="mnv-row-actions">
                           {source.noteId && (
@@ -1499,10 +1465,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                             </button>
                           ) : (
                             <span
-                              className="text-[11px] text-[var(--text-muted)] px-1.5"
-                              title={getLinkTypeExplanation(link.type)}
+                              className="mnv-row-auto-icon"
+                              title="Otomatik bağlantı"
+                              aria-label="Otomatik bağlantı"
                             >
-                              Otomatik
+                              <Lock size={13} aria-hidden="true" />
                             </span>
                           )}
                         </div>
@@ -1516,7 +1483,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         </div>
       ) : (
         /* 3B. INTERACTIVE NETWORK CANVAS VIEW */
-        <div className={`mnv-stage${(!graphData.nodes.length || (!hasAnyLinks && !dismissEmptyBanner)) ? ' is-empty-state' : ''}`}>
+        <div className={`mnv-stage${isEmptyOverlayVisible ? ' is-empty-state' : ''}`}>
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
@@ -1526,118 +1493,121 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
             onWheel={handleWheel}
+            style={{ pointerEvents: isEmptyOverlayVisible ? 'none' : 'auto' }}
+            aria-hidden={isEmptyOverlayVisible || undefined}
             className="mnv-canvas"
           />
 
           {/* Empty state when no nodes OR no links */}
-          {(!graphData.nodes.length || (!hasAnyLinks && !dismissEmptyBanner)) && (
+          {isEmptyOverlayVisible && (
             <section className="studio-graph-empty mnv-empty-overlay" aria-live="polite">
               <div className="mnv-empty-card">
-                <div className="mnv-empty-icon">
-                  <Network size={22} aria-hidden="true" />
-                </div>
-                <h2 className="mnv-empty-title">
-                  {!hasAnyItems
-                    ? 'Bağlantıların burada görünür'
-                    : !showOrphans
-                      ? 'Henüz bağlantılı öğe yok'
-                      : !hasAnyLinks
-                        ? 'Henüz bağlantı kurulmamış'
-                        : 'Bu görünümde sonuç bulunamadı'}
-                </h2>
-                <p className="mnv-empty-desc">
-                  {!hasAnyItems
-                    ? 'Not, defter, tuval veya PDF oluşturup aralarında köprü kurabilirsin.'
-                    : 'İki çalışmayı doğrudan bağlamak için İlk Bağlantıyı Kur butonunu kullanabilir veya bir notta [[ yazarak hedef seçebilirsin.'}
-                </p>
-                <div className="mnv-empty-actions">
-                  {hasAnyItems && onOpenCreateLink && (
-                    <button type="button" className="mnv-btn mnv-btn-primary" onClick={handlePrimaryCreateLink}>
-                      <Link2 size={14} aria-hidden="true" />
-                      <span>İlk Bağlantıyı Kur</span>
-                    </button>
-                  )}
-                  {!hasAnyItems && (
-                    <button
-                      type="button"
-                      className="mnv-btn mnv-btn-primary"
-                      onClick={() => onCreateNoteWithTitle('İlk notum')}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      <span>Yeni not oluştur</span>
-                    </button>
-                  )}
-                  {hasAnyItems && !graphData.nodes.length && (
-                    <button
-                      type="button"
-                      className="mnv-btn"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedFolderId(null);
-                        setEntityFilter('all');
-                        setShowOrphans(true);
-                        setShowGhosts(true);
-                        setIsLocalMode(false);
-                      }}
-                    >
-                      Tüm öğeleri göster
-                    </button>
-                  )}
-                  {graphData.nodes.length > 0 && !hasAnyLinks && (
-                    <button
-                      type="button"
-                      className="mnv-btn"
-                      onClick={() => setDismissEmptyBanner(true)}
-                    >
-                      Ağı göster
-                    </button>
-                  )}
-                </div>
+                <EmptyState
+                  icon={<IvoryEmptyIcon kind="links" size={56} />}
+                  title={
+                    !hasAnyItems
+                      ? 'Bağlantıların burada görünür'
+                      : !showOrphans
+                        ? 'Henüz bağlantılı öğe yok'
+                        : !hasAnyLinks
+                          ? 'Henüz bağlantı kurulmamış'
+                          : 'Bu görünümde sonuç bulunamadı'
+                  }
+                  description={
+                    !hasAnyItems
+                      ? 'Not, defter, tuval veya PDF oluşturup aralarında köprü kurabilirsin.'
+                      : 'İki çalışmayı doğrudan bağlayarak bilgi ağını hemen oluşturmaya başlayabilirsin.'
+                  }
+                  action={
+                    <>
+                      {hasAnyItems && onOpenCreateLink && (
+                        <button type="button" className="personal-btn-primary inline-flex items-center gap-1.5" onClick={handlePrimaryCreateLink}>
+                          <Link2 size={14} aria-hidden="true" />
+                          <span>İlk Bağlantıyı Kur</span>
+                        </button>
+                      )}
+                      {!hasAnyItems && (
+                        <button
+                          type="button"
+                          className="personal-btn-primary inline-flex items-center gap-1.5"
+                          onClick={() => onCreateNoteWithTitle('İlk notum')}
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          <span>Yeni not oluştur</span>
+                        </button>
+                      )}
+                      {hasAnyItems && !graphData.nodes.length && (
+                        <button
+                          type="button"
+                          className="personal-btn-secondary"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setSelectedFolderId(null);
+                            setEntityFilter('all');
+                            setShowOrphans(true);
+                            setShowGhosts(true);
+                            setIsLocalMode(false);
+                          }}
+                        >
+                          Tüm öğeleri göster
+                        </button>
+                      )}
+                      {graphData.nodes.length > 0 && !hasAnyLinks && (
+                        <button
+                          type="button"
+                          className="personal-btn-secondary"
+                          onClick={() => setDismissEmptyBanner(true)}
+                        >
+                          Ağı göster
+                        </button>
+                      )}
+                    </>
+                  }
+                />
               </div>
             </section>
           )}
 
-          {/* Bottom-Left HUD: Zoom Controls + Edge Legend */}
-          <div className={`mnv-hud-bottom-left${selectedNode ? ' hidden sm:flex' : ''}`}>
-            <div className="mnv-zoom-bar">
-              <button
-                type="button"
-                onClick={() => {
-                  transformRef.current.zoom = Math.min(4.0, transformRef.current.zoom * 1.25);
-                  scheduleRenderRef.current?.();
-                }}
-                className="mnv-zoom-btn"
-                title="Yakınlaştır"
-                aria-label="Yakınlaştır"
-              >
-                <ZoomIn size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  transformRef.current.zoom = Math.max(0.15, transformRef.current.zoom * 0.8);
-                  scheduleRenderRef.current?.();
-                }}
-                className="mnv-zoom-btn"
-                title="Uzaklaştır"
-                aria-label="Uzaklaştır"
-              >
-                <ZoomOut size={15} />
-              </button>
-              <button
-                ref={zoomLabelRef}
-                type="button"
-                onClick={handleFitView}
-                className="mnv-zoom-btn min-w-[50px]"
-                title="Görünümü Ortala"
-              >
-                100%
-              </button>
+          {/* Bottom-Left HUD: Zoom Controls */}
+          {!isEmptyOverlayVisible && (
+            <div className={`mnv-hud-bottom-left${selectedNode ? ' hidden sm:flex' : ''}`}>
+              <div className="mnv-zoom-bar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    transformRef.current.zoom = Math.min(4.0, transformRef.current.zoom * 1.25);
+                    scheduleRenderRef.current?.();
+                  }}
+                  className="mnv-zoom-btn"
+                  title="Yakınlaştır"
+                  aria-label="Yakınlaştır"
+                >
+                  <ZoomIn size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    transformRef.current.zoom = Math.max(0.15, transformRef.current.zoom * 0.8);
+                    scheduleRenderRef.current?.();
+                  }}
+                  className="mnv-zoom-btn"
+                  title="Uzaklaştır"
+                  aria-label="Uzaklaştır"
+                >
+                  <ZoomOut size={15} />
+                </button>
+                <button
+                  ref={zoomLabelRef}
+                  type="button"
+                  onClick={handleFitView}
+                  className="mnv-zoom-btn min-w-[54px] tabular-nums"
+                  title="Görünümü Ortala"
+                >
+                  100%
+                </button>
+              </div>
             </div>
-            <div className="xl:hidden">
-              <EdgeLegend />
-            </div>
-          </div>
+          )}
 
           {/* Telemetry Drawer */}
           {isStatsOpen && (
@@ -2058,7 +2028,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 <section className="mnv-inspector-section" aria-label="Giden bağlantılar">
                   <h4 className="mnv-inspector-section-title">
                     <span>→ Giden Bağlantılar</span>
-                    <span className="mnv-inspector-count">{selectedConnections.outgoing.length}</span>
+                    <span className="mnv-inspector-count tabular-nums">{selectedConnections.outgoing.length}</span>
                   </h4>
                   {selectedConnections.outgoing.length === 0 ? (
                     <div className="mnv-conn-empty">Giden bağlantı yok.</div>
@@ -2075,18 +2045,10 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                             }}
                             title={`"${target.title}" düğümüne odaklan`}
                           >
-                            <div className="mnv-conn-meta">
-                              <NodeKindBadge node={target} />
-                              <span
-                                className={`mnv-source-tag is-${link.type}`}
-                                title={getLinkTypeExplanation(link.type)}
-                              >
-                                {getLinkTypeLabel(link.type)}
-                              </span>
-                            </div>
+                            <NodeKindBadge node={target} compact />
                             <span className="mnv-conn-title">{target.title}</span>
                           </button>
-                          {link.type === 'manual' && (
+                          {link.type === 'manual' ? (
                             <button
                               type="button"
                               className="mnv-btn mnv-btn-icon mnv-btn-ghost mnv-btn-danger shrink-0"
@@ -2096,6 +2058,14 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                             >
                               <Unlink size={13} />
                             </button>
+                          ) : (
+                            <span
+                              className="mnv-row-auto-icon"
+                              title="Otomatik bağlantı"
+                              aria-label="Otomatik bağlantı"
+                            >
+                              <Lock size={12} aria-hidden="true" />
+                            </span>
                           )}
                         </div>
                       ))}
@@ -2107,7 +2077,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                 <section className="mnv-inspector-section" aria-label="Gelen bağlantılar">
                   <h4 className="mnv-inspector-section-title">
                     <span>← Gelen Bağlantılar</span>
-                    <span className="mnv-inspector-count">{selectedConnections.incoming.length}</span>
+                    <span className="mnv-inspector-count tabular-nums">{selectedConnections.incoming.length}</span>
                   </h4>
                   {selectedConnections.incoming.length === 0 ? (
                     <div className="mnv-conn-empty">Gelen bağlantı yok.</div>
@@ -2124,18 +2094,10 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                             }}
                             title={`"${source.title}" düğümüne odaklan`}
                           >
-                            <div className="mnv-conn-meta">
-                              <NodeKindBadge node={source} />
-                              <span
-                                className={`mnv-source-tag is-${link.type}`}
-                                title={getLinkTypeExplanation(link.type)}
-                              >
-                                {getLinkTypeLabel(link.type)}
-                              </span>
-                            </div>
+                            <NodeKindBadge node={source} compact />
                             <span className="mnv-conn-title">{source.title}</span>
                           </button>
-                          {link.type === 'manual' && (
+                          {link.type === 'manual' ? (
                             <button
                               type="button"
                               className="mnv-btn mnv-btn-icon mnv-btn-ghost mnv-btn-danger shrink-0"
@@ -2145,16 +2107,20 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                             >
                               <Unlink size={13} />
                             </button>
+                          ) : (
+                            <span
+                              className="mnv-row-auto-icon"
+                              title="Otomatik bağlantı"
+                              aria-label="Otomatik bağlantı"
+                            >
+                              <Lock size={12} aria-hidden="true" />
+                            </span>
                           )}
                         </div>
                       ))}
                     </div>
                   )}
                 </section>
-
-                <div className="pt-2 border-t border-[var(--border-subtle)]">
-                  <EdgeLegend />
-                </div>
               </div>
 
               <div className="mnv-inspector-foot">

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, FileText, FileUp, FolderOpen, Pencil, PenTool, Plus, Search, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronRight, FileText, FileUp, FolderOpen, Pencil, PenTool, Plus, Search, Trash2 } from 'lucide-react';
 import type { Folder, Note } from '../types/note';
 import { getFolderColor, IVORY_DRAG_ITEM_MIME } from './folderColors';
 import { ItemActionMenu } from './ItemActionMenu';
+import { EmptyState } from './ui/EmptyState';
+import { IvoryEmptyIcon } from './icons/IvoryEmptyIcons';
 
 type FolderFilter = 'all' | 'notes' | 'canvas' | 'notebooks' | 'pdfs';
 
@@ -103,49 +105,134 @@ export function FolderView({
   return (
     <section className="personal-folder-view" aria-label={`${folder.name} klasörü`}>
       <div className="personal-folder-view-inner">
-        <header className="personal-folder-view-header" style={color ? { ['--folder-accent' as string]: color } : undefined}>
+        <header
+          className="personal-folder-view-header"
+          style={{
+            ...(color ? { ['--folder-accent' as string]: color } : {}),
+            padding: '18px 20px',
+            border: '1px solid var(--border-subtle)',
+            borderLeft: '3px solid var(--folder-accent, var(--accent-primary))',
+            borderRadius: 'var(--radius-lg)',
+            background: 'color-mix(in srgb, var(--folder-accent, var(--accent-primary)) 7%, var(--bg-card))',
+          }}
+        >
+          <nav
+            aria-label="Klasör konumu"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              minWidth: 0,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>Başlangıç</span>
+            <ChevronRight size={12} aria-hidden="true" />
+            <span>Klasörler</span>
+            <ChevronRight size={12} aria-hidden="true" />
+            <span style={{ color: 'var(--text-secondary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {folder.name}
+            </span>
+          </nav>
+
           <div className="personal-folder-view-title-row">
-            <div className="personal-folder-view-title">
-              <div className="personal-folder-view-meta">
-                <span>KLASÖR · {items.length} ÇALIŞMA</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 'var(--radius-md)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  background: 'color-mix(in srgb, var(--folder-accent, var(--accent-primary)) 16%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--folder-accent, var(--accent-primary)) 32%, transparent)',
+                  color: 'var(--folder-accent, var(--accent-primary))',
+                }}
+              >
+                <FolderOpen size={20} strokeWidth={1.8} />
+              </span>
+              <div className="personal-folder-view-title">
+                <div className="personal-folder-view-meta">
+                  <span className="tabular-nums">KLASÖR · {items.length} ÇALIŞMA</span>
+                </div>
+                <h1>
+                  <span>{folder.name}</span>
+                </h1>
               </div>
-              <h1>
-                <span
-                  className="personal-folder-color-dot"
-                  style={color ? { backgroundColor: color } : undefined}
-                  aria-hidden="true"
-                />
-                <span>{folder.name}</span>
-              </h1>
             </div>
             <div className="personal-folder-view-header-actions">
-              <button type="button" className="personal-folder-action-btn" onClick={onEditFolder} aria-label="Klasörü düzenle" title="Klasörü düzenle">
+              <button
+                type="button"
+                className="personal-folder-action-btn"
+                style={{ borderRadius: 'var(--radius-md)' }}
+                onClick={onEditFolder}
+                aria-label="Klasörü düzenle"
+                title="Klasörü düzenle"
+              >
                 <Pencil size={14} />
                 <span>Düzenle</span>
               </button>
-              <button type="button" className="personal-folder-action-btn is-danger" onClick={onDeleteFolder} aria-label="Klasörü sil" title="Klasörü sil">
+              <button
+                type="button"
+                className="personal-folder-action-btn is-danger"
+                style={{ borderRadius: 'var(--radius-md)' }}
+                onClick={onDeleteFolder}
+                aria-label="Klasörü sil"
+                title="Klasörü sil"
+              >
                 <Trash2 size={14} />
               </button>
             </div>
           </div>
 
-          <div className="personal-folder-create-strip" role="group" aria-label="Bu klasörde yeni çalışma oluştur">
-            <button type="button" onClick={onCreateNote}>
+          <div
+            className="personal-folder-create-strip"
+            role="group"
+            aria-label="Bu klasörde yeni çalışma oluştur"
+            style={{
+              gap: '8px',
+              border: 'none',
+              background: 'transparent',
+              overflow: 'visible',
+            }}
+          >
+            <button
+              type="button"
+              onClick={onCreateNote}
+              style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: 'var(--bg-card)' }}
+            >
               <FileText size={15} />
               <span>Yeni not</span>
               <Plus size={13} />
             </button>
-            <button type="button" onClick={onCreateCanvas}>
+            <button
+              type="button"
+              onClick={onCreateCanvas}
+              style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: 'var(--bg-card)' }}
+            >
               <PenTool size={15} />
               <span>Yeni tuval</span>
               <Plus size={13} />
             </button>
-            <button type="button" onClick={onCreateNotebook}>
+            <button
+              type="button"
+              onClick={onCreateNotebook}
+              style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: 'var(--bg-card)' }}
+            >
               <BookOpen size={15} />
               <span>Yeni defter</span>
               <Plus size={13} />
             </button>
-            <button type="button" onClick={onUploadPdf}>
+            <button
+              type="button"
+              onClick={onUploadPdf}
+              style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: 'var(--bg-card)' }}
+            >
               <FileUp size={15} />
               <span>PDF yükle</span>
               <Plus size={13} />
@@ -246,21 +333,23 @@ export function FolderView({
             })}
           </div>
         ) : (
-          <div className="personal-empty">
-            <FolderOpen size={32} style={color ? { color } : undefined} />
-            <h2>{items.length === 0 ? 'Bu klasör henüz boş.' : 'Eşleşen çalışma yok.'}</h2>
-            <p>
-              {items.length === 0
+          <EmptyState
+            icon={<IvoryEmptyIcon kind="folder" size={56} />}
+            title={items.length === 0 ? 'Bu klasör henüz boş' : 'Eşleşen çalışma yok'}
+            description={
+              items.length === 0
                 ? 'Yukarıdan yeni bir not, tuval, defter veya PDF ekle ya da mevcut çalışmalarını sürükleyip bu klasöre bırak.'
-                : 'Aramayı temizle veya farklı bir tür filtresi seç.'}
-            </p>
-            {items.length === 0 && (
-              <button type="button" onClick={onCreateNote}>
-                <Plus size={16} />
-                Bu klasörde yeni not oluştur
-              </button>
-            )}
-          </div>
+                : 'Aramayı temizle veya farklı bir tür filtresi seç.'
+            }
+            action={
+              items.length === 0 ? (
+                <button type="button" className="personal-btn-primary" onClick={onCreateNote}>
+                  <Plus size={16} />
+                  <span>Yeni not oluştur</span>
+                </button>
+              ) : undefined
+            }
+          />
         )}
       </div>
     </section>

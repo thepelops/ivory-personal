@@ -3,7 +3,6 @@ import {
   Suspense,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -159,48 +158,6 @@ function formatDateTimeTr(ts: number | null): string {
   } catch {
     return 'Henüz yok';
   }
-}
-
-/* ------------------------------------------------------------------ */
-/* WCAG kontrast denetimi (vurgu düğmesi zemini ↔ --on-accent yazısı)  */
-/* ------------------------------------------------------------------ */
-
-function parseHexColor(value: string): [number, number, number] | null {
-  const raw = value.trim().replace(/^#/, '');
-  const full = raw.length === 3 ? raw.split('').map(ch => ch + ch).join('') : raw;
-  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
-  return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
-}
-
-function relativeLuminance([r, g, b]: [number, number, number]): number {
-  const channel = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-function contrastRatio(a: string, b: string): number | null {
-  const ca = parseHexColor(a);
-  const cb = parseHexColor(b);
-  if (!ca || !cb) return null;
-  const la = relativeLuminance(ca);
-  const lb = relativeLuminance(cb);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-/** Tema tokenından (`theme-tokens.css`) okunur; renk kodu bileşende sabitlenmez. */
-function readOnAccentToken(): string | null {
-  if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined') return null;
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--on-accent').trim();
-  return parseHexColor(raw) ? raw : null;
-}
-
-function describeContrast(ratio: number): { text: string; pass: boolean } {
-  const formatted = ratio.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  if (ratio >= 7) return { text: `${formatted}:1 · AAA`, pass: true };
-  if (ratio >= 4.5) return { text: `${formatted}:1 · AA`, pass: true };
-  return { text: `${formatted}:1 · AA altında`, pass: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -706,19 +663,8 @@ export function SettingsModal({
   /* --- Türetilmiş değerler --- */
   const activeMeta = SETTINGS_TABS.find(item => item.id === tab) || SETTINGS_TABS[0];
   const activeAccent = ACCENT_PRESETS.find(preset => preset.id === accentPreset) ?? ACCENT_PRESETS[0];
-  const onAccentInk = useMemo(() => {
-    void resolvedMode;
-    void accentPreset;
-    return readOnAccentToken();
-  }, [resolvedMode, accentPreset]);
   const swatchFor = (preset: (typeof ACCENT_PRESETS)[number]) =>
     resolvedMode === 'light' ? preset.swatchLight : preset.swatchDark;
-  const contrastFor = (preset: (typeof ACCENT_PRESETS)[number]) => {
-    if (!onAccentInk) return null;
-    const ratio = contrastRatio(swatchFor(preset), onAccentInk);
-    return ratio === null ? null : describeContrast(ratio);
-  };
-  const activeContrast = contrastFor(activeAccent);
 
   const summaryWorkspaceName = storageSummary?.workspaceName ?? workspaceName;
   const summaryIsInternal = storageSummary?.isInternalVault ?? isInternalVault;
@@ -781,32 +727,19 @@ export function SettingsModal({
         description={
           <>
             Seçili: <span className="personal-accent-current">{activeAccent.label}</span>
-            {activeContrast && (
-              <>
-                {' '}
-                <span
-                  className={`personal-settings-contrast tabular-nums ${activeContrast.pass ? 'is-pass' : 'is-fail'}`}
-                  title="Düğme zemini ile üzerindeki yazı arasındaki WCAG kontrast oranı"
-                >
-                  Kontrast {activeContrast.text}
-                </span>
-              </>
-            )}
           </>
         }
       >
         <div className="personal-accent-strip" role="group" aria-label="Vurgu rengi seçimi">
           {ACCENT_PRESETS.map(preset => {
             const active = accentPreset === preset.id;
-            const contrast = contrastFor(preset);
-            const label = contrast ? `${preset.label} · kontrast ${contrast.text}` : preset.label;
             return (
               <button
                 key={preset.id}
                 type="button"
                 aria-pressed={active}
-                aria-label={label}
-                title={label}
+                aria-label={preset.label}
+                title={preset.label}
                 className={`personal-accent-swatch${active ? ' is-active' : ''}`}
                 style={{ backgroundColor: swatchFor(preset) }}
                 onClick={() => {
@@ -960,7 +893,7 @@ export function SettingsModal({
           />
           <SettingRow title="Test bildirimi" hint="Bildirimlerin bu cihazda göründüğünü doğrular.">
             <div className="personal-settings-actions">
-              <button type="button" onClick={onSendTestNotification}>
+              <button type="button" className="personal-btn-secondary" onClick={onSendTestNotification}>
                 <Bell size={14} aria-hidden="true" />
                 Test bildirimi
               </button>
@@ -996,7 +929,7 @@ export function SettingsModal({
           <Metric label="1 GBP" value={`${formatRateTr(fxRates.ratesToTry.GBP)} ₺`} />
         </dl>
         <div className="personal-settings-actions">
-          <button type="button" disabled={fxRefreshing} onClick={onRefreshFxRates}>
+          <button type="button" className="personal-btn-secondary" disabled={fxRefreshing} onClick={onRefreshFxRates}>
             <RefreshCw size={14} className={fxRefreshing ? 'animate-spin' : undefined} aria-hidden="true" />
             {fxRefreshing ? 'Güncelleniyor…' : 'Kurları güncelle'}
           </button>
@@ -1026,11 +959,11 @@ export function SettingsModal({
       {onExportPaymentsText && (
         <FormSection title="Dışa aktar" description="Ödeme planlarının okunabilir bir özetini indirir.">
           <div className="personal-settings-actions">
-            <button type="button" disabled={busy} onClick={() => onExportPaymentsText('md')}>
+            <button type="button" className="personal-btn-secondary" disabled={busy} onClick={() => onExportPaymentsText('md')}>
               <Download size={14} aria-hidden="true" />
               Ödeme özeti (.md)
             </button>
-            <button type="button" disabled={busy} onClick={() => onExportPaymentsText('txt')}>
+            <button type="button" className="personal-btn-secondary" disabled={busy} onClick={() => onExportPaymentsText('txt')}>
               <Download size={14} aria-hidden="true" />
               Düz metin (.txt)
             </button>
@@ -1096,7 +1029,7 @@ export function SettingsModal({
             )}
             <SettingRow title="Eski veriyi aktar" hint="Önceki Ivory sürümlerinden kalan notları bu çalışma alanına taşır.">
               <div className="personal-settings-actions">
-                <button type="button" disabled={busy} onClick={onImportLegacy}>
+                <button type="button" className="personal-btn-secondary" disabled={busy} onClick={onImportLegacy}>
                   <Upload size={14} aria-hidden="true" />
                   Eski veriyi aktar
                 </button>
@@ -1108,7 +1041,7 @@ export function SettingsModal({
               <Download size={14} aria-hidden="true" />
               Yedek Al
             </button>
-            <button type="button" disabled={busy} onClick={onRestoreBackup}>
+            <button type="button" className="personal-btn-secondary" disabled={busy} onClick={onRestoreBackup}>
               <Upload size={14} aria-hidden="true" />
               Yedek Yükle
             </button>
@@ -1148,11 +1081,11 @@ export function SettingsModal({
           description="Çalışma alanını cihazındaki bir klasörde tutabilir ya da başka bir klasörü açabilirsin."
         >
           <div className="personal-settings-actions">
-            <button type="button" disabled={busy} onClick={onAttachFolder}>
+            <button type="button" className="personal-btn-secondary" disabled={busy} onClick={onAttachFolder}>
               <FolderOpen size={14} aria-hidden="true" />
               Klasör bağla
             </button>
-            <button type="button" disabled={busy} onClick={onOpenFolder}>
+            <button type="button" className="personal-btn-secondary" disabled={busy} onClick={onOpenFolder}>
               Başka klasör aç
             </button>
             {hasExternalFolder && (
@@ -1167,7 +1100,7 @@ export function SettingsModal({
           <div className="personal-settings-rows">
             <SettingRow title="Önbelleği temizle" hint="PDF önizlemelerini, boş çizimleri ve eski sürümleri temizler.">
               <div className="personal-settings-actions">
-                <button type="button" disabled={busy} onClick={onOptimizeNotes}>
+                <button type="button" className="personal-btn-secondary" disabled={busy} onClick={onOptimizeNotes}>
                   <Sparkles size={14} aria-hidden="true" />
                   Önbelleği Temizle
                 </button>
@@ -1227,6 +1160,7 @@ export function SettingsModal({
               <div className="personal-settings-actions">
                 <button
                   type="button"
+                  className="personal-btn-secondary"
                   disabled={updateChecking || updateInstalling || !isTauri}
                   onClick={handleCheckUpdates}
                 >
@@ -1294,7 +1228,7 @@ export function SettingsModal({
                     </span>
                   </button>
                   {updateInfo.releaseUrl && (
-                    <button type="button" onClick={() => void openReleaseUrl(updateInfo.releaseUrl)}>
+                    <button type="button" className="personal-btn-secondary" onClick={() => void openReleaseUrl(updateInfo.releaseUrl)}>
                       GitHub&apos;da Aç
                     </button>
                   )}

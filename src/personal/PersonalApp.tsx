@@ -2602,7 +2602,7 @@ export function PersonalApp() {
       })()
       : editorView && active ? <>
         {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><button onClick={() => setLockOpen(true)}>Kilidi aç</button></div> : <div className="personal-editor-body">
-          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
+          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onDeleteNote={id => { const target = allNotes.find(n => n.id === id); if (target) protect(trash(target, true)); }} onToggleFocus={() => setFocused(prev => !prev)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
           {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
         </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
       </Suspense>
@@ -2944,8 +2944,35 @@ export function PersonalApp() {
             }));
           }}
         >
+          <div
+            className="personal-folder-preview"
+            aria-live="polite"
+            style={{
+              ...(folderDraftColor ? { ['--folder-accent' as string]: folderDraftColor } : {}),
+              borderRadius: 'var(--radius-md)',
+              background: 'color-mix(in srgb, var(--folder-accent, var(--accent-primary)) 8%, var(--bg-elevated))',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 'var(--radius-md)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                background: 'color-mix(in srgb, var(--folder-accent, var(--accent-primary)) 18%, transparent)',
+                color: 'var(--folder-accent, var(--accent-primary))',
+              }}
+            >
+              <FolderOpen size={18} strokeWidth={1.8} />
+            </span>
+            <span>{folderDraftName.trim() || 'Klasör adı'}</span>
+          </div>
           <label>
-            Klasör adı
+            Ad
             <input
               autoFocus
               value={folderDraftName}
@@ -2957,7 +2984,12 @@ export function PersonalApp() {
           </label>
           <div className="personal-folder-colors">
             <span className="personal-folder-colors-label">Klasör rengi</span>
-            <div className="personal-folder-swatches" role="group" aria-label="Klasör rengi seç">
+            <div
+              className="personal-folder-swatches"
+              role="group"
+              aria-label="Klasör rengi seç"
+              style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', justifyItems: 'center', gap: 10 }}
+            >
               {FOLDER_COLORS.map(option => {
                 const selected = folderDraftColor === option.value;
                 return (
@@ -2965,7 +2997,12 @@ export function PersonalApp() {
                     key={option.id}
                     type="button"
                     className={`personal-folder-swatch ${selected ? 'is-selected' : ''} ${!option.value ? 'is-neutral' : ''}`}
-                    style={option.value ? { backgroundColor: option.value } : undefined}
+                    style={{
+                      ...(option.value ? { backgroundColor: option.value } : {}),
+                      width: 34,
+                      height: 34,
+                      borderRadius: 'var(--radius-pill)',
+                    }}
                     aria-label={option.label}
                     aria-pressed={selected}
                     title={option.label}

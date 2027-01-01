@@ -1,5 +1,6 @@
 import type { ThemeType } from '../../types/note';
 import type { GraphNode, GraphLink } from '../../utils/graphEngine';
+import { drawIvoryGlyph, type IvoryGlyphKind } from '../../personal/icons/IvoryGlyphs';
 
 export interface GraphThemeConfig {
   bgCanvas: string;
@@ -273,8 +274,31 @@ function labelRectIntersects(a: LabelCollisionRect, b: LabelCollisionRect): bool
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+) {
+  const r = Math.min(radius, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 /**
- * Draws mind network nodes with multi-theme personality and typography
+ * Draws mind network nodes with unified rounded editorial badges and IvoryGlyph icons.
+ * At low zoom, simplifies non-priority nodes into crisp dots for performance & clarity.
  */
 export function drawGraphNode(
   ctx: CanvasRenderingContext2D,
@@ -289,6 +313,9 @@ export function drawGraphNode(
   placedLabels?: LabelCollisionRect[]
 ) {
   const r = node.radius;
+  const isFocalCenter = node.hopDistance === 0;
+  const isPriority = isSelected || isHovered || isFocalCenter;
+  const useSimplifiedDot = zoom < 0.62 && !isPriority;
 
   ctx.save();
   ctx.translate(node.x, node.y);
@@ -297,13 +324,9 @@ export function drawGraphNode(
     ctx.globalAlpha = 0.14;
   }
 
-  // Determine node fill & border
-  let nodeFill = node.color || themeConfig.nodeDefaultFill;
-  let nodeStroke = themeConfig.nodeBorder;
-  if (colorMode === 'theme') {
-    nodeFill = themeConfig.nodeDefaultFill;
-    nodeStroke = isSelected || isHovered || node.hopDistance === 0 ? themeConfig.edgeActiveColor : themeConfig.nodeBorder;
-  } else if (colorMode === 'cluster') {
+  // Resolve semantic tint color for node accents
+  let tintColor = themeConfig.accentPrimary;
+  if (colorMode === 'cluster') {
     const clusterPalette = [
       readCssVar('--accent-primary', themeConfig.accentPrimary),
       readCssVar('--accent-warm', themeConfig.pulseColor),
@@ -311,104 +334,170 @@ export function drawGraphNode(
       readCssVar('--bad', themeConfig.pulseColor),
       readCssVar('--text-secondary', themeConfig.nodeTextMuted),
     ];
-    nodeFill = clusterPalette[node.clusterId % clusterPalette.length];
+    tintColor = clusterPalette[node.clusterId % clusterPalette.length];
+  } else if (colorMode !== 'theme' && node.color) {
+    tintColor = node.color;
   }
 
-  // 1. Subtle outer aura ring when selected or hovered
+  const badgeHalf = node.isTag
+    ? Math.max(9.5, r * 0.96)
+    : node.isGhost
+      ? Math.max(10.5, r * 1.08)
+      : Math.max(12, Math.min(20, r * 1.24));
+  const badgeSize = badgeHalf * 2;
+  const badgeRadius = Math.round(badgeHalf * 0.56);
+  const dotRadius = node.isTag ? Math.max(4, r * 0.62) : Math.max(5.5, r * 0.72);
+  const visualHalf = useSimplifiedDot ? dotRadius : badgeHalf;
+
+  // 1. Subtle outer aura when selected or hovered
   if (isSelected || isHovered) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r + (isSelected ? 5.5 : 3.5), 0, Math.PI * 2);
+    const auraPad = isSelected ? 5.5 : 3.5;
+    roundedRectPath(
+      ctx,
+      -(badgeHalf + auraPad),
+      -(badgeHalf + auraPad),
+      badgeSize + auraPad * 2,
+      badgeSize + auraPad * 2,
+      badgeRadius + auraPad * 0.7,
+    );
     ctx.fillStyle = themeConfig.haloColor;
     ctx.fill();
   }
 
-  // 1b. Concentric focal center beacon ring for Yerel Ağ (hopDistance === 0)
-  if (node.hopDistance === 0) {
+  // 1b. Focal center beacon frame for Yerel Ağ (hopDistance === 0)
+  if (isFocalCenter) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+    const focalPad = 7;
+    roundedRectPath(
+      ctx,
+      -(badgeHalf + focalPad),
+      -(badgeHalf + focalPad),
+      badgeSize + focalPad * 2,
+      badgeSize + focalPad * 2,
+      badgeRadius + focalPad * 0.7,
+    );
     ctx.strokeStyle = themeConfig.edgeActiveColor;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.45;
     ctx.setLineDash([3, 2]);
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+    const innerPad = 3.5;
+    roundedRectPath(
+      ctx,
+      -(badgeHalf + innerPad),
+      -(badgeHalf + innerPad),
+      badgeSize + innerPad * 2,
+      badgeSize + innerPad * 2,
+      badgeRadius + innerPad * 0.7,
+    );
     ctx.fillStyle = themeConfig.haloColor;
     ctx.fill();
     ctx.restore();
   }
 
-  // 2. Crisp Node Geometry
-  if (node.isGhost) {
-    // Dashed ring for unwritten note
+  // 2. Crisp Rounded Badge Geometry + IvoryGlyph
+  if (useSimplifiedDot) {
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = themeConfig.nodeGhostFill;
-    ctx.fill();
-    ctx.strokeStyle = isSelected || isHovered ? themeConfig.edgeActiveColor : themeConfig.nodeGhostBorder;
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([2, 2]);
-    ctx.stroke();
-  } else if (node.isTag) {
-    // Tag anchor dot
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = themeConfig.tagNodeColor;
-    ctx.fill();
-    ctx.strokeStyle = isSelected || isHovered ? themeConfig.edgeActiveColor : themeConfig.nodeBorder;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-  } else {
-    // Differentiate entity geometry: circle = Not, diamond = Tuval, square = Defter, hexagon = PDF
-    const kind = node.entityKind || 'note';
-    ctx.beginPath();
-    if (kind === 'canvas') {
-      const d = r * 1.25;
-      ctx.moveTo(0, -d);
-      ctx.lineTo(d, 0);
-      ctx.lineTo(0, d);
-      ctx.lineTo(-d, 0);
-      ctx.closePath();
-    } else if (kind === 'notebook') {
-      const s = r * 1.05;
-      ctx.rect(-s, -s, s * 2, s * 2);
-    } else if (kind === 'pdf') {
-      const h = r * 1.18;
-      for (let i = 0; i < 6; i++) {
-        const angle = (Math.PI / 3) * i - Math.PI / 6;
-        const px = Math.cos(angle) * h;
-        const py = Math.sin(angle) * h;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
+    ctx.arc(0, 0, dotRadius, 0, Math.PI * 2);
+    if (node.isGhost) {
+      ctx.fillStyle = themeConfig.nodeGhostFill;
+      ctx.fill();
+      ctx.strokeStyle = themeConfig.nodeGhostBorder;
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([2, 2]);
+      ctx.stroke();
+    } else if (node.isTag) {
+      ctx.fillStyle = themeConfig.tagNodeColor;
+      ctx.fill();
+      ctx.strokeStyle = themeConfig.nodeBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
     } else {
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-    }
-    ctx.fillStyle = nodeFill;
-    ctx.fill();
-
-    if (colorMode === 'theme' || kind !== 'note' || isSelected || isHovered || node.hopDistance === 0) {
-      ctx.strokeStyle = isSelected || isHovered || node.hopDistance === 0 ? themeConfig.edgeActiveColor : nodeStroke;
-      ctx.lineWidth = isSelected || isHovered || node.hopDistance === 0 ? 1.6 : 1.2;
+      ctx.fillStyle = colorMode === 'theme' ? themeConfig.accentPrimary : tintColor;
+      ctx.fill();
+      ctx.strokeStyle = themeConfig.bgCanvas;
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
+  } else if (node.isGhost) {
+    roundedRectPath(ctx, -badgeHalf, -badgeHalf, badgeSize, badgeSize, badgeRadius);
+    ctx.fillStyle = themeConfig.nodeGhostFill;
+    ctx.fill();
+    ctx.strokeStyle = isPriority ? themeConfig.edgeActiveColor : themeConfig.nodeGhostBorder;
+    ctx.lineWidth = isPriority ? 1.5 : 1.15;
+    ctx.setLineDash([3, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Minimal plus mark for unwritten ideas
+    const arm = Math.max(3.5, badgeHalf * 0.34);
+    ctx.beginPath();
+    ctx.moveTo(-arm, 0);
+    ctx.lineTo(arm, 0);
+    ctx.moveTo(0, -arm);
+    ctx.lineTo(0, arm);
+    ctx.strokeStyle = isPriority ? themeConfig.edgeActiveColor : themeConfig.nodeTextMuted;
+    ctx.lineWidth = 1.45;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  } else if (node.isTag) {
+    roundedRectPath(ctx, -badgeHalf, -badgeHalf, badgeSize, badgeSize, badgeRadius);
+    ctx.fillStyle = themeConfig.tagNodeColor;
+    ctx.fill();
+    ctx.strokeStyle = isPriority ? themeConfig.edgeActiveColor : themeConfig.nodeBorder;
+    ctx.lineWidth = isPriority ? 1.55 : 1.1;
+    ctx.stroke();
+
+    drawIvoryGlyph(
+      ctx,
+      'tag',
+      0,
+      0,
+      Math.round(badgeSize * 0.62),
+      themeConfig.nodeText,
+      themeConfig.pulseColor,
+    );
+  } else {
+    const entityKind = node.entityKind || 'note';
+    const glyphKind: IvoryGlyphKind =
+      entityKind === 'notebook' || entityKind === 'canvas' || entityKind === 'pdf'
+        ? entityKind
+        : 'note';
+
+    roundedRectPath(ctx, -badgeHalf, -badgeHalf, badgeSize, badgeSize, badgeRadius);
+    ctx.fillStyle = themeConfig.nodeDefaultFill;
+    ctx.fill();
+
+    ctx.strokeStyle = isPriority
+      ? themeConfig.edgeActiveColor
+      : colorMode === 'theme'
+        ? themeConfig.nodeBorder
+        : tintColor;
+    ctx.lineWidth = isPriority ? 1.75 : 1.25;
+    ctx.stroke();
+
+    drawIvoryGlyph(
+      ctx,
+      glyphKind,
+      0,
+      0,
+      Math.round(badgeSize * 0.64),
+      themeConfig.nodeText,
+      isPriority || colorMode === 'theme' ? themeConfig.accentPrimary : tintColor,
+    );
   }
 
   // 3. Compact, High-Contrast Typography Label
-  const isFocalCenter = node.hopDistance === 0;
   const isMajorHub = node.degree >= 4;
   const showLabel = isFocalCenter || isSelected || isHovered || isMajorHub || zoom >= 0.72;
 
   if (showLabel && !isDimmed) {
-    const isPriority = isSelected || isHovered || isFocalCenter;
-    const fontSize = isPriority ? 11.5 : isMajorHub ? 10.5 : 10;
+    const fontSize = isPriority ? 12 : isMajorHub ? 11 : 10.5;
     ctx.font = `${isPriority ? '600' : '500'} ${fontSize}px ${themeConfig.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
-    const textY = r + 4;
+    const textY = visualHalf + 5;
     const label = node.title.length > 24 ? node.title.slice(0, 22) + '…' : node.title;
     const labelW = ctx.measureText(label).width + 8;
     const labelH = fontSize + (isPriority ? 14 : 4);
@@ -444,7 +533,7 @@ export function drawGraphNode(
 
     // Degree or Focal badge on hover/select/focal
     if (isHovered || isSelected || isFocalCenter) {
-      ctx.font = `600 8.5px ${themeConfig.fontFamilySub}`;
+      ctx.font = `600 9.5px ${themeConfig.fontFamilySub}`;
       const subLabel = isFocalCenter
         ? 'Merkez Düşünce'
         : node.isGhost
