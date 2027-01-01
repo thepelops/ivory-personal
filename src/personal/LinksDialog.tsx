@@ -12,7 +12,11 @@ import { PersonalDialog } from './PersonalDialogs';
 import { EntityCombobox, type EntityComboboxOption } from '../components/PersonalSelect';
 import { FormField } from './ui/Primitives';
 import { IvoryGlyph } from './icons/IvoryGlyphs';
-import { extractWikiLinks } from '../utils/graphEngine';
+import {
+  extractRelativeNoteLinks,
+  extractWikiLinksClean,
+  normalizeMatchKey,
+} from '../utils/markdownBridge';
 import {
   areItemsManuallyLinked,
   getEntityDisplayTitle,
@@ -41,7 +45,22 @@ interface ExistingLinkEntry {
 }
 
 function normalizeTitle(value: string): string {
-  return value.trim().toLocaleLowerCase('tr');
+  return normalizeMatchKey(value);
+}
+
+function getMatchableKeys(item: Note): string[] {
+  const keys = [normalizeTitle(item.title || '')];
+  for (const alias of item.aliases || []) {
+    const k = normalizeTitle(alias);
+    if (k) keys.push(k);
+  }
+  if (item.sourcePath) {
+    const base = item.sourcePath.replace(/\\/g, '/').split('/').pop() || '';
+    const stripped = base.replace(/\.(md|markdown|txt)$/i, '');
+    if (stripped) keys.push(normalizeTitle(stripped));
+    keys.push(normalizeTitle(item.sourcePath.replace(/\\/g, '/')));
+  }
+  return keys.filter(Boolean);
 }
 
 function toComboboxOption(item: Note): EntityComboboxOption {
@@ -81,10 +100,18 @@ export function LinksDialog({ source, items, onToggleLink, onOpenItem, onClose }
   );
 
   const { existingLinks, availableItems } = useMemo(() => {
-    const sourceNorm = normalizeTitle(source.title || '');
+    const sourceKeys = new Set(getMatchableKeys(source));
     const sourceWikiTargets = source.isLocked
       ? new Set<string>()
-      : new Set(extractWikiLinks(source.content).map(normalizeTitle));
+      : new Set(extractWikiLinksClean(source.content).map(l => normalizeTitle(l.target)));
+    const sourceRelTargets = source.isLocked
+      ? new Set<string>()
+      : new Set(
+          extractRelativeNoteLinks(source.content).flatMap(l => {
+            const base = l.path.split('/').pop() || l.path;
+            return [normalizeTitle(l.path), normalizeTitle(base.replace(/\.(md|markdown|txt)$/i, ''))];
+          }),
+        );
     const sourceTags = new Set((source.tags || []).map(t => t.trim()).filter(Boolean));
 
     const existing: ExistingLinkEntry[] = [];
@@ -100,12 +127,16 @@ export function LinksDialog({ source, items, onToggleLink, onOpenItem, onClose }
         continue;
       }
 
-      const itemNorm = normalizeTitle(item.title || '');
-      const outWiki = Boolean(itemNorm && sourceWikiTargets.has(itemNorm));
+      const itemKeys = getMatchableKeys(item);
+      const outWiki = itemKeys.some(k => sourceWikiTargets.has(k) || sourceRelTargets.has(k));
       const inWiki = Boolean(
         !item.isLocked &&
-        sourceNorm &&
-        extractWikiLinks(item.content).some(t => normalizeTitle(t) === sourceNorm),
+        sourceKeys.size > 0 &&
+        (extractWikiLinksClean(item.content).some(t => sourceKeys.has(normalizeTitle(t.target))) ||
+          extractRelativeNoteLinks(item.content).some(l => {
+            const base = (l.path.split('/').pop() || l.path).replace(/\.(md|markdown|txt)$/i, '');
+            return sourceKeys.has(normalizeTitle(l.path)) || sourceKeys.has(normalizeTitle(base));
+          })),
       );
       if (outWiki || inWiki) {
         existing.push({

@@ -1,5 +1,14 @@
 import type { Note, Folder } from '../types/note';
 import { getEntityDisplayTitle, getEntityKind, getEntitySnippet, type EntityKind } from '../personal/entityMeta';
+import {
+  extractInlineTags,
+  extractRelativeNoteLinks,
+  extractWikiLinks,
+  extractWikiLinksClean,
+  normalizeMatchKey,
+} from './markdownBridge.ts';
+
+export { extractWikiLinks };
 
 export interface GraphNode {
   id: string;
@@ -82,18 +91,9 @@ export interface SimulationParams {
   pulseSpeed: number;   // 0.5 - 2.5
 }
 
-// Extract [[wiki-links]] from markdown text
-export function extractWikiLinks(content: string): string[] {
-  const wikiRegex = /\[\[([^\]]+)\]\]/g;
-  const links: string[] = [];
-  let match;
-  while ((match = wikiRegex.exec(content)) !== null) {
-    const raw = match[1].trim();
-    if (raw && !links.includes(raw)) {
-      links.push(raw);
-    }
-  }
-  return links;
+export interface SimulationStepResult {
+  isSettled: boolean;
+  maxVelocity: number;
 }
 
 // Cluster color palette generator
@@ -120,25 +120,44 @@ export function buildGraph(
 ): GraphData {
   const activeNotes = notes.filter((n) => !n.isTrashed);
   const notesByTitle = new Map<string, Note[]>();
+  const notesBySourcePath = new Map<string, Note[]>();
   const noteById = new Map<string, Note>();
   const folderMap = new Map<string, Folder>();
 
   folders.forEach((f) => folderMap.set(f.id, f));
 
+  const addCandidate = (map: Map<string, Note[]>, key: string, note: Note) => {
+    if (!key) return;
+    const existing = map.get(key);
+    if (existing) {
+      if (!existing.some((c) => c.id === note.id)) existing.push(note);
+    } else {
+      map.set(key, [note]);
+    }
+  };
+
+  const stripNoteExtension = (path: string): string =>
+    path.replace(/\.(md|markdown|txt)$/i, '').trim();
+
   activeNotes.forEach((n) => {
     noteById.set(n.id, n);
-    const normalizedTitle = n.title.toLowerCase().trim();
-    if (!normalizedTitle) return;
-    const existing = notesByTitle.get(normalizedTitle);
-    if (existing) {
-      existing.push(n);
-    } else {
-      notesByTitle.set(normalizedTitle, [n]);
+    addCandidate(notesByTitle, normalizeMatchKey(n.title), n);
+    // Index aliases so [[takma-ad]] resolves directly to the owning note
+    if (n.aliases && n.aliases.length > 0) {
+      n.aliases.forEach((alias) => addCandidate(notesByTitle, normalizeMatchKey(alias), n));
+    }
+    if (n.sourcePath) {
+      const normPath = normalizeMatchKey(n.sourcePath.replace(/\\/g, '/'));
+      addCandidate(notesBySourcePath, normPath, n);
+      addCandidate(notesBySourcePath, normalizeMatchKey(stripNoteExtension(n.sourcePath)), n);
+      const baseName = n.sourcePath.replace(/\\/g, '/').split('/').pop() || '';
+      if (baseName) {
+        addCandidate(notesByTitle, normalizeMatchKey(stripNoteExtension(baseName)), n);
+      }
     }
   });
 
-  // Sort duplicate-title candidates deterministically: newest updatedAt/createdAt first, then id
-  notesByTitle.forEach((candidates) => {
+  const sortCandidates = (candidates: Note[]) => {
     if (candidates.length > 1) {
       candidates.sort(
         (a, b) =>
@@ -146,14 +165,52 @@ export function buildGraph(
           a.id.localeCompare(b.id)
       );
     }
-  });
+  };
+
+  // Sort duplicate-title/path candidates deterministically: newest updatedAt/createdAt first, then id
+  notesByTitle.forEach(sortCandidates);
+  notesBySourcePath.forEach(sortCandidates);
 
   const resolveNoteByTitle = (rawTitle: string): Note | undefined => {
     const trimmed = rawTitle.trim();
-    const candidates = notesByTitle.get(trimmed.toLowerCase());
+    const candidates = notesByTitle.get(normalizeMatchKey(trimmed));
     if (!candidates || candidates.length === 0) return undefined;
     // Prefer exact-case trimmed match (already sorted by newest updatedAt, then id)
-    return candidates.find((c) => c.title.trim() === trimmed) ?? candidates[0];
+    return (
+      candidates.find((c) => c.title.trim() === trimmed) ??
+      candidates.find((c) => (c.aliases || []).some((a) => a.trim() === trimmed)) ??
+      candidates[0]
+    );
+  };
+
+  const resolveNoteByRelativePath = (sourceNote: Note, relPath: string): Note | undefined => {
+    const cleanRel = relPath.replace(/\\/g, '/').trim();
+    const candidates: string[] = [];
+    if (sourceNote.sourcePath) {
+      const baseParts = sourceNote.sourcePath.replace(/\\/g, '/').split('/').slice(0, -1);
+      const joined = [...baseParts, ...cleanRel.split('/')];
+      const stack: string[] = [];
+      for (const part of joined) {
+        if (!part || part === '.') continue;
+        if (part === '..') {
+          if (stack.length > 0) stack.pop();
+          continue;
+        }
+        stack.push(part);
+      }
+      candidates.push(stack.join('/'));
+    }
+    candidates.push(cleanRel);
+
+    for (const candidate of candidates) {
+      const exact = notesBySourcePath.get(normalizeMatchKey(candidate));
+      if (exact && exact.length > 0) return exact[0];
+      const stripped = notesBySourcePath.get(normalizeMatchKey(stripNoteExtension(candidate)));
+      if (stripped && stripped.length > 0) return stripped[0];
+    }
+
+    const baseName = stripNoteExtension(cleanRel.split('/').pop() || cleanRel);
+    return resolveNoteByTitle(baseName);
   };
 
   const rawNodesMap = new Map<string, GraphNode>();
@@ -166,6 +223,8 @@ export function buildGraph(
     const words = note.isLocked || entityKind !== 'note' ? 0 : (note.content.trim() ? note.content.trim().split(/\s+/).length : 0);
     const folder = note.folderId ? folderMap.get(note.folderId) : undefined;
     const cleanSnippet = getEntitySnippet(note);
+    const inlineTags = note.isLocked || entityKind !== 'note' ? [] : extractInlineTags(note.content);
+    const mergedTags = Array.from(new Set([...(note.tags || []), ...inlineTags].map((t) => t.trim()).filter(Boolean)));
 
     const node: GraphNode = {
       id: `node-${note.id}`,
@@ -176,7 +235,7 @@ export function buildGraph(
       isTag: false,
       folderId: note.folderId ?? null,
       folderName: folder?.name ?? 'Klasörsüz',
-      tags: note.tags || [],
+      tags: mergedTags,
       wordCount: words,
       updatedAt: note.updatedAt || note.createdAt,
       color: note.accentColor || folder?.color || '#B87342',
@@ -225,39 +284,41 @@ export function buildGraph(
     });
   });
 
-  // 2b. Discover wiki links and create ghost nodes if target doesn't exist
+  // 2b. Discover wiki links & relative note links (NEVER scan locked notes)
   activeNotes.forEach((note) => {
-    const outgoingTitles = note.isLocked ? [] : extractWikiLinks(note.content);
     const sourceNode = rawNodesMap.get(note.id);
-    if (!sourceNode) return;
+    if (!sourceNode || note.isLocked) return;
 
-    outgoingTitles.forEach((targetTitle) => {
-      const lower = targetTitle.toLowerCase().trim();
+    const addWikiEdge = (targetNote: Note) => {
+      if (targetNote.id === note.id) return;
+      const key = `${note.id}->${targetNote.id}`;
+      if (linkKeySet.has(key)) return;
+      linkKeySet.add(key);
+      sourceNode.outDegree++;
+      const targetNode = rawNodesMap.get(targetNote.id);
+      if (targetNode) targetNode.inDegree++;
+
+      rawLinks.push({
+        id: `link-${note.id}-${targetNote.id}`,
+        source: `node-${note.id}`,
+        target: `node-${targetNote.id}`,
+        type: 'wiki',
+        strength: 1,
+        pulses: [
+          { progress: Math.random(), speed: 0.003 + Math.random() * 0.004, size: 1.4 },
+          { progress: Math.random(), speed: 0.003 + Math.random() * 0.004, size: 1.1 },
+        ],
+      });
+    };
+
+    const outgoingWikiLinks = extractWikiLinksClean(note.content);
+    outgoingWikiLinks.forEach((wikiLink) => {
+      const targetTitle = wikiLink.target;
+      const lower = normalizeMatchKey(targetTitle);
       const targetNote = resolveNoteByTitle(targetTitle);
 
       if (targetNote) {
-        // Known link between two existing notes
-        if (targetNote.id !== note.id) {
-          const key = `${note.id}->${targetNote.id}`;
-          if (!linkKeySet.has(key)) {
-            linkKeySet.add(key);
-            sourceNode.outDegree++;
-            const targetNode = rawNodesMap.get(targetNote.id);
-            if (targetNode) targetNode.inDegree++;
-
-            rawLinks.push({
-              id: `link-${note.id}-${targetNote.id}`,
-              source: `node-${note.id}`,
-              target: `node-${targetNote.id}`,
-              type: 'wiki',
-              strength: 1,
-              pulses: [
-                { progress: Math.random(), speed: 0.003 + Math.random() * 0.004, size: 1.4 },
-                { progress: Math.random(), speed: 0.003 + Math.random() * 0.004, size: 1.1 },
-              ],
-            });
-          }
-        }
+        addWikiEdge(targetNote);
       } else if (options.showGhosts) {
         // Ghost node for uncreated linked title
         const ghostId = `ghost-${encodeURIComponent(lower)}`;
@@ -305,23 +366,36 @@ export function buildGraph(
         }
       }
     });
+
+    const relativeLinks = extractRelativeNoteLinks(note.content);
+    relativeLinks.forEach((rel) => {
+      const targetNote = resolveNoteByRelativePath(note, rel.path);
+      if (targetNote) addWikiEdge(targetNote);
+    });
   });
 
-  // 3. Optional: Add Tag nodes or tag connections
+  // 3. Optional: Add Tag nodes or tag connections (using merged frontmatter + inline tags)
   if (options.showTagsAsNodes) {
-    const tagCountMap = new Map<string, string[]>();
-    activeNotes.forEach((n) => {
-      n.tags.forEach((t) => {
+    const tagCountMap = new Map<string, { label: string; noteIds: string[] }>();
+    rawNodesMap.forEach((node) => {
+      if (node.isGhost || node.isTag || !node.noteId) return;
+      node.tags.forEach((t) => {
         const cleanTag = t.trim();
         if (!cleanTag) return;
-        if (!tagCountMap.has(cleanTag)) tagCountMap.set(cleanTag, []);
-        tagCountMap.get(cleanTag)!.push(n.id);
+        const key = normalizeMatchKey(cleanTag);
+        if (!tagCountMap.has(key)) {
+          tagCountMap.set(key, { label: cleanTag, noteIds: [] });
+        }
+        const entry = tagCountMap.get(key)!;
+        if (!entry.noteIds.includes(node.noteId!)) {
+          entry.noteIds.push(node.noteId!);
+        }
       });
     });
 
-    tagCountMap.forEach((linkedNoteIds, tag) => {
+    tagCountMap.forEach(({ label: tag, noteIds: linkedNoteIds }, tagKey) => {
       if (linkedNoteIds.length > 1) {
-        const tagNodeId = `tag-${encodeURIComponent(tag)}`;
+        const tagNodeId = `tag-${encodeURIComponent(tagKey)}`;
         const tagNode: GraphNode = {
           id: tagNodeId,
           title: `#${tag}`,
@@ -348,7 +422,7 @@ export function buildGraph(
 
         linkedNoteIds.forEach((nid) => {
           rawLinks.push({
-            id: `link-tag-${tag}-${nid}`,
+            id: `link-tag-${tagKey}-${nid}`,
             source: tagNodeId,
             target: `node-${nid}`,
             type: 'tag',
@@ -393,13 +467,14 @@ export function buildGraph(
   if (options.localNoteId) {
     let centerNode: GraphNode | undefined = undefined;
 
-    // Search across all nodes by noteId, canonical id, or title
+    const localKey = normalizeMatchKey(options.localNoteId);
+    // Search across all nodes by noteId, canonical id, or Turkish-normalized title
     for (const n of rawNodesMap.values()) {
       if (
         n.id === options.localNoteId ||
         n.noteId === options.localNoteId ||
         n.id === `node-${options.localNoteId}` ||
-        n.title.toLowerCase().trim() === options.localNoteId.toLowerCase().trim()
+        normalizeMatchKey(n.title) === localKey
       ) {
         centerNode = n;
         break;
@@ -466,7 +541,10 @@ export function buildGraph(
   }
 
   if (options.selectedTag) {
-    nodesList = nodesList.filter((n) => n.tags.includes(options.selectedTag!) || n.title === `#${options.selectedTag}`);
+    const tagKey = normalizeMatchKey(options.selectedTag);
+    nodesList = nodesList.filter(
+      (n) => n.tags.some((t) => normalizeMatchKey(t) === tagKey) || normalizeMatchKey(n.title) === `#${tagKey}`
+    );
     const activeIds = new Set(nodesList.map((n) => n.id));
     linksList = linksList.filter((l) => activeIds.has(l.source) && activeIds.has(l.target));
   }
@@ -526,11 +604,15 @@ export function stepSimulation(
   links: GraphLink[],
   params: SimulationParams,
   alpha: number
-) {
-  if (alpha < 0.001) return;
+): SimulationStepResult {
+  if (alpha < 0.001) return { isSettled: true, maxVelocity: 0 };
 
   const nodeCount = nodes.length;
-  if (nodeCount === 0) return;
+  if (nodeCount === 0) return { isSettled: true, maxVelocity: 0 };
+
+  const isLargeGraph = nodeCount > 120;
+  const maxRepulsionDistSq = isLargeGraph ? 650 * 650 : Infinity;
+  const effectiveDamping = isLargeGraph ? Math.min(params.damping, 0.84) : params.damping;
 
   // 1. Center Gravity Force (keeps the galaxy centered)
   for (let i = 0; i < nodeCount; i++) {
@@ -540,20 +622,22 @@ export function stepSimulation(
     n.vy -= n.y * params.gravity * alpha;
   }
 
-  // 2. Many-body Electrostatic Repulsion (Coulomb's Law with soft core)
+  // 2. Many-body Electrostatic Repulsion (Coulomb's Law with soft core & large-graph distance cutoff)
   for (let i = 0; i < nodeCount; i++) {
     const ni = nodes[i];
     for (let j = i + 1; j < nodeCount; j++) {
       const nj = nodes[j];
       const dx = nj.x - ni.x;
       const dy = nj.y - ni.y;
-      const distSq = dx * dx + dy * dy + 100;
+      const rawDistSq = dx * dx + dy * dy;
+      if (rawDistSq > maxRepulsionDistSq) continue;
+      const distSq = rawDistSq + 100;
       const dist = Math.sqrt(distSq);
 
       // Repulsion force
       const minDist = ni.radius + nj.radius + 16;
       let force = (params.repulsion * 50 * alpha) / distSq;
-      
+
       // Collision avoidance boost
       if (dist < minDist) {
         force += ((minDist - dist) / minDist) * 1.5 * alpha;
@@ -607,6 +691,7 @@ export function stepSimulation(
   }
 
   // 4. Velocity integration and dampening
+  let maxVelocity = 0;
   for (let i = 0; i < nodeCount; i++) {
     const n = nodes[i];
     if (n.pinned) {
@@ -615,8 +700,8 @@ export function stepSimulation(
       continue;
     }
 
-    n.vx *= params.damping;
-    n.vy *= params.damping;
+    n.vx *= effectiveDamping;
+    n.vy *= effectiveDamping;
 
     // Velocity clamp to prevent sudden explodes
     const speed = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
@@ -625,8 +710,12 @@ export function stepSimulation(
       n.vx = (n.vx / speed) * maxSpeed;
       n.vy = (n.vy / speed) * maxSpeed;
     }
+    if (speed > maxVelocity) maxVelocity = speed;
 
     n.x += n.vx;
     n.y += n.vy;
   }
+
+  const isSettled = alpha < 0.01 && maxVelocity < 0.08;
+  return { isSettled, maxVelocity };
 }

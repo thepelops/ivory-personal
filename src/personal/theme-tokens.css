@@ -95,6 +95,18 @@ html[data-ivory-personal] {
   --bad-soft: rgba(207, 147, 157, 0.13);
   --bad-border: rgba(207, 147, 157, 0.30);
 
+  /* Semantic Highlighters (PDF-style translucent ink on Mora dark) */
+  --hl-yellow: rgba(250, 204, 21, 0.28);
+  --hl-yellow-swatch: #facc15;
+  --hl-green: rgba(52, 211, 153, 0.26);
+  --hl-green-swatch: #34d399;
+  --hl-blue: rgba(96, 165, 250, 0.28);
+  --hl-blue-swatch: #60a5fa;
+  --hl-pink: rgba(244, 114, 182, 0.28);
+  --hl-pink-swatch: #f472b6;
+  --hl-purple: rgba(192, 132, 252, 0.30);
+  --hl-purple-swatch: #c084fc;
+
   /* Glass, Scrim & Elevation */
   --chrome: #111115;
   --header-glass-top: #111115;
@@ -210,6 +222,18 @@ html[data-ivory-personal][data-color-mode='light'] {
   --bad-strong: #822434;
   --bad-soft: rgba(161, 61, 77, 0.10);
   --bad-border: rgba(161, 61, 77, 0.26);
+
+  /* Semantic Highlighters (PDF-style pastel ink on Fildişi light) */
+  --hl-yellow: rgba(254, 226, 77, 0.48);
+  --hl-yellow-swatch: #eab308;
+  --hl-green: rgba(110, 231, 183, 0.44);
+  --hl-green-swatch: #10b981;
+  --hl-blue: rgba(147, 197, 253, 0.46);
+  --hl-blue-swatch: #3b82f6;
+  --hl-pink: rgba(249, 168, 212, 0.46);
+  --hl-pink-swatch: #ec4899;
+  --hl-purple: rgba(216, 180, 254, 0.46);
+  --hl-purple-swatch: #a855f7;
 
   /* Glass, Scrim & Elevation */
   --chrome: #faf8f4;

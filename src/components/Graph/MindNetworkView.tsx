@@ -784,9 +784,12 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
       const h = rect.height;
       const currentSimParams = simParamsRef.current;
 
+      let isSettled = alphaRef.current <= 0.001;
       if (!isPaused && alphaRef.current > 0.001) {
-        stepSimulation(nodesRef.current, linksRef.current, currentSimParams, alphaRef.current);
-        alphaRef.current *= 0.988;
+        const stepResult = stepSimulation(nodesRef.current, linksRef.current, currentSimParams, alphaRef.current);
+        isSettled = stepResult.isSettled;
+        const coolFactor = nodesRef.current.length > 120 ? 0.965 : 0.988;
+        alphaRef.current = isSettled ? 0 : alphaRef.current * coolFactor;
       } else if (!isPaused) {
         linksRef.current.forEach((l) => {
           l.pulses.forEach((p) => {
@@ -808,7 +811,20 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
       drawGraphLinks(ctx, linksRef.current, activeHoverId, activeSelectId, themeConfig, zoom);
 
-      const sq = searchQueryRef.current.toLowerCase().trim();
+      // Build O(1) neighbor set once per frame when hovering or selecting a node
+      const pivotId = activeHoverId || activeSelectId;
+      let pivotNeighbors: Set<string> | null = null;
+      if (pivotId) {
+        pivotNeighbors = new Set<string>();
+        const links = linksRef.current;
+        for (let i = 0; i < links.length; i++) {
+          const l = links[i];
+          if (l.source === pivotId) pivotNeighbors.add(l.target);
+          else if (l.target === pivotId) pivotNeighbors.add(l.source);
+        }
+      }
+
+      const sq = searchQueryRef.current.toLocaleLowerCase('tr').trim();
       const activeEntityFilter = entityFilterRef.current;
       const activeColorMode = colorModeRef.current;
       const placedLabels: Array<{ left: number; top: number; right: number; bottom: number }> = [];
@@ -825,14 +841,11 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
         if (!matchesEntityFilter(n, activeEntityFilter)) {
           isDimmed = true;
         } else if (sq) {
-          isDimmed = !n.title.toLowerCase().includes(sq) && !n.tags.some((t) => t.toLowerCase().includes(sq));
-        } else if (activeHoverId || activeSelectId) {
-          const pivotId = activeHoverId || activeSelectId;
-          const isPivot = n.id === pivotId;
-          const isNeighbor = linksRef.current.some(
-            (l) => (l.source === pivotId && l.target === n.id) || (l.target === pivotId && l.source === n.id),
-          );
-          isDimmed = !isPivot && !isNeighbor;
+          isDimmed =
+            !n.title.toLocaleLowerCase('tr').includes(sq) &&
+            !n.tags.some((t) => t.toLocaleLowerCase('tr').includes(sq));
+        } else if (pivotId && pivotNeighbors) {
+          isDimmed = n.id !== pivotId && !pivotNeighbors.has(n.id);
         }
 
         drawGraphNode(ctx, n, isHovered, isSelected, isDimmed, theme, themeConfig, zoom, activeColorMode, placedLabels);
@@ -849,7 +862,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
 
       const hasActivePulses =
         currentSimParams.pulseSpeed > 0 && linksRef.current.some((l) => l.pulses.length > 0);
-      if (!isPaused && (alphaRef.current > 0.001 || hasActivePulses)) {
+      if (!isPaused && (!isSettled || hasActivePulses)) {
         scheduleFrame();
       }
     };

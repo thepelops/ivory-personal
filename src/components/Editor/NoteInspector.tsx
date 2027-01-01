@@ -54,6 +54,7 @@ interface NoteInspectorProps {
   onSelectNote: (noteId: string) => void;
   onUpdateNote: (note: Note) => void;
   onOpenLockModal: () => void;
+  onRequestExportNote?: (note: Note) => void;
   onOpenGraph?: () => void;
   onManageLinks?: () => void;
   onDeleteNote?: (id: string) => void;
@@ -71,6 +72,7 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
   onSelectNote,
   onUpdateNote,
   onOpenLockModal,
+  onRequestExportNote,
   onOpenGraph,
   onManageLinks,
   onDeleteNote,
@@ -498,8 +500,22 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => { if (isCanvas) document.querySelector<HTMLElement>('[aria-label="Tuvali PNG olarak indir"]')?.click(); else exportNoteAsMarkdown(note); }}
-            className="min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-xl border text-[13px] font-medium hover:bg-[var(--bg-hover)] transition-colors"
+            disabled={!isCanvas && note.isLocked && !onRequestExportNote}
+            title={!isCanvas && note.isLocked && !onRequestExportNote ? 'Kilitli not doğrudan Markdown olarak dışa aktarılamaz.' : undefined}
+            onClick={() => {
+              if (isCanvas) {
+                document.querySelector<HTMLElement>('[aria-label="Tuvali PNG olarak indir"]')?.click();
+              } else if (onRequestExportNote) {
+                onRequestExportNote(note);
+              } else if (!note.isLocked) {
+                exportNoteAsMarkdown(note);
+              }
+            }}
+            className={`min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-xl border text-[13px] font-medium transition-colors ${
+              !isCanvas && note.isLocked && !onRequestExportNote
+                ? 'opacity-50 cursor-not-allowed'
+                : 'hover:bg-[var(--bg-hover)]'
+            }`}
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           >
             <Download className="w-4 h-4 opacity-70" />

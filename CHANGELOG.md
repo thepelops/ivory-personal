@@ -1,5 +1,23 @@
 # Değişiklik Günlüğü
 
+## 1.2.0 — 1 Ocak 2027
+
+Birleşik `Ctrl+Z` geri al/yinele altyapısı, bas-çek editör biçimlendirme, İkinci Beyin `.md`/`.txt`/klasör köprüsü, hızlandırılmış Bağlantılar grafı, şifreli `.ivorynote` dışa aktarımı ve PDF-tarzı 5 renkli saydam fosforlu kalem (`Android versionCode: 10200`).
+
+### Öne Çıkan Yenilikler
+- **Birleşik `Ctrl+Z` & Bas-Çek Editör Araçları:** Özel `EditorHistory` (`500 ms` birleştirme, `120` adım) ve async-güvenli uygulama geneli `UndoManager` (`50` adım: çöpe taşıma, klasöre taşıma, sabitleme, yeniden adlandırma, görev & ödeme işlemleri). Görsel ve Markdown modunda `Fosforlu Vurgu`, `Satır İçi Kod` ve `Bağlantı` (`Ctrl+K` odak duyarlı: editörde bağlantı balonu, dışarıda Komut Paleti) gerçek bas-çek (toggle) çalışır; React 19 native `beforeinput` düzeltmesiyle ZWSP-siz `<mark>`/`<code>` geçişi sağlandı.
+- **İkinci Beyin `.md` / `.txt` / Klasör Köprüsü (`markdownBridge.ts`):** Alt klasör hiyerarşisini ve YAML frontmatter metadata'sını (`title`, `tags`, `aliases`, `ivory-font`, `ivory-font-size`, `ivory-accent`, `ivory-encrypted`, `ivory-created`, `ivory-updated`) tam uyumlulukla içe/dışa aktarır; `validatePayload` içinde `fontSize` (10–36), `aliases` ve `sourcePath` doğrulaması eklendi. Aynı seçimdeki göreceli yerel görseller içerik adresli `assets/` deposuna kaydedilir; `ivory-encrypted: true` notlar gövde taranmadan kilitli olarak alınır.
+- **Bağlantılar / Zihin Ağı İyileştirmeleri (`graphEngine.ts`, `MindNetworkView.tsx`, `LinksDialog.tsx`):** `[[hedef|alias#başlık^block]]` temiz çözümlemesi, fenced/inline kod bloğu koruması, Türkçe `.toLocaleLowerCase('tr')` case-fold birleştirme, gövde içi `#etiket` ve `./not.md` bağları eklendi; kilitli not gövdesi tarama yasağı korundu. `Set`-bazlı O(1) hover araması ve `isSettled` ile duran `rAF` sayesinde büyük not ağlarında performans artırıldı.
+- **Güvenli & Şifreli Dışa Aktarım (`noteExport.ts`, `ExportNoteDialog.tsx`):** `NoteInspector`'daki kilitli not dışa aktarım sızıntısı kapatıldı (`exportNoteAsMarkdown` guard + kilitli tekil not ekranına doğrudan `Şifreli / Dışa aktar` kısayolu). Formatlar: `Markdown (.md)`, `Düz metin (.txt)`, `Şifreli zarf (.ivorynote)` + YAML frontmatter anahtarı. Kilitli notta parolasız **şifreli zarf** (PBKDF2-SHA256 100k + AES-256-GCM, Ivory'ye geri alınca parolayla açılır), parolalı **açık aktar** (düz metin uyarısıyla) veya topluda **atla** seçenekleri sunulur.
+- **PDF-Tarzı 5 Renkli Saydam Fosforlu Kalem:** Editör `<mark>` kutu/çerçeve stilinden arındırılarak `box-decoration-break: clone`, organik `linear-gradient(104deg, ...)` kesik-uç bant ve açık modda `mix-blend-mode: multiply` ile PDF kalemi görünümüne geçirildi. Bölünmüş bas-çek buton + `▾` 5 semantik renk (`Sarı`, `Yeşil`, `Mavi`, `Pembe`, `Mor`) + `Vurguyu Kaldır` (`ivory:highlight-color`). Varsayılan sarı `==metin==` (Obsidian/Gemini MD uyumlu), diğer 4 renk `<mark data-hl="green|blue|pink|purple">metin</mark>` (hardcoded hex yok, Mora/Fildişi tokenları ayrı kalibre).
+- **`oxlint 1.86.0` OOM Düzeltmesi:** `PersonalApp.tsx` içindeki `handleImportMarkdownFiles` döngüsü top-level `executeMarkdownImport` yardımcısına çıkarılarak lint sırasındaki 11–12 GB RAM sızıntısı giderildi (`1.3s`, `0 error`).
+
+### Doğrulama
+- `npm run test:unit` → **95/95 pass** (24 suite).
+- `timeout 15 npm run lint` → **0 error**, 207 uyarı (`1.3s`).
+- `npm run build` (`tsc -b && vite build`) → **pass** (`2.20s`).
+- Canlı tarayıcı QA (`Mora` & `Fildişi`): **0 konsol hatası**; editör toggle/undo, 5 renkli vurgu, `ExportNoteDialog` (kilitli + açık mod) ve `Bağlantılar` butonları doğrulandı.
+
 ## 1.1.0 — 1 Ocak 2027
 
 Çok platformlu UI/UX & performans yenilemesi (`Faz 0–6`, `57/57` madde), masaüstü doğrudan güncelleme uygulama ve PDF/defter performans paketi (`Android versionCode: 10100`).

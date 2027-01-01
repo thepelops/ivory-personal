@@ -1,6 +1,13 @@
 import { AppSettings, Folder, Note, ThemeMode, ThemeType } from '../types/note';
 import { initialFolders, initialNotes } from './sampleNotes';
 import { isRecordedAmbient, safeVolume, safeTempo, safeMetronomeTone } from './focusAudio';
+import {
+  downloadTextFile,
+  formatNoteForExport,
+  isEncryptedNoteExport,
+  LOCKED_NOTE_EXPORT_ERROR,
+  sanitizeExportFilename,
+} from './noteExport';
 
 const VALID_THEMES = new Set<ThemeType>(['ivory', 'noir', 'nordic', 'sage', 'sienna', 'kitty', 'aurelle', 'hello-kitty']);
 
@@ -275,16 +282,17 @@ export function saveActiveNoteId(id: string): void {
   }
 }
 
-// Export single note as Markdown file
-export function exportNoteAsMarkdown(note: Note) {
-  const blob = new Blob([note.content], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  const safeTitle = note.title.replace(/[^a-zA-Z0-9_\-üğşıöçÜĞŞİÖÇ ]/g, '').trim() || 'Ivory_Note';
-  a.download = `${safeTitle}.md`;
-  a.click();
-  URL.revokeObjectURL(url);
+// Export single note as Markdown file (fails closed on locked or encrypted notes)
+export function exportNoteAsMarkdown(note: Note, options?: { includeFrontmatter?: boolean }) {
+  if (note.isLocked || isEncryptedNoteExport(note.content || '')) {
+    throw new Error(LOCKED_NOTE_EXPORT_ERROR);
+  }
+  const content = formatNoteForExport(note, {
+    format: 'md',
+    includeFrontmatter: options?.includeFrontmatter ?? true,
+  });
+  const filename = sanitizeExportFilename(note.title || 'Ivory_Note', 'md');
+  downloadTextFile(filename, content, 'text/markdown;charset=utf-8');
 }
 
 // Export full workspace as JSON

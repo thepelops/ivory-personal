@@ -108,6 +108,9 @@ export function validatePayload(value: unknown): asserts value is Payload {
     return;
   }
   if (value.kind !== 'note' || typeof item.title !== 'string' || typeof item.content !== 'string' || !Array.isArray(item.tags) || !item.tags.every(t => typeof t === 'string') || !finite(item.createdAt) || !finite(item.updatedAt) || !['document', 'canvas'].includes(String(item.mode)) || typeof item.font !== 'string' || !['isLocked', 'isFavorite', 'isPinned'].every(k => typeof item[k] === 'boolean')) throw new Error('Not verisi geçersiz.');
+  if (item.fontSize !== undefined && (!finite(item.fontSize) || item.fontSize < 10 || item.fontSize > 36)) throw new Error('Yazı boyutu geçersiz (10–36 aralığında olmalı).');
+  if (item.aliases !== undefined && (!Array.isArray(item.aliases) || !item.aliases.every(a => typeof a === 'string'))) throw new Error('Takma ad verisi geçersiz.');
+  if (!isOptionalString(item.sourcePath)) throw new Error('Kaynak dosya yolu geçersiz.');
   if (item.kind !== undefined && !['note', 'notebook', 'notebook-page', 'pdf'].includes(String(item.kind))) throw new Error('Kayıt türü geçersiz.');
   if (item.folderId != null && !isId(item.folderId) || item.notebookId != null && !isId(item.notebookId)) throw new Error('Kayıt ilişkisi geçersiz.');
   if (item.sourceNoteId != null && !isId(item.sourceNoteId)) throw new Error('Kayıt ilişkisi geçersiz.');

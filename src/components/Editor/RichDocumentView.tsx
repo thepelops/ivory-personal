@@ -27,6 +27,7 @@ import { soundEngine } from '../../utils/soundEngine';
 import confetti from 'canvas-confetti';
 import type { Note } from '../../types/note';
 import { getFontFamily } from '../../utils/fonts';
+import { sanitizeHighlightColor } from './inlineFormat';
 
 interface RichDocumentViewProps {
   content: string;
@@ -487,8 +488,14 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
     const prefixMatch = rawLine.match(/^(#{1,4}\s+|- \[[ xX]\]\s+|-\s+|\d+\.\s+|>\s+(?:(?:💡|ℹ️|⚠️|✅)\s+)?(?:\*\*[^*]+:\*\*\s*)?)/);
     const prefix = prefixMatch?.[0] || '';
     const text = rawLine.slice(prefix.length);
-    const fullyHighlighted = /^==[\s\S]*==$/.test(text.trim());
-    const nextText = fullyHighlighted ? text.trim().slice(2, -2) : `==${text}==`;
+    const trimmed = text.trim();
+    const fullyEqHighlighted = /^==[\s\S]*==$/.test(trimmed);
+    const fullyMarkHighlighted = /^<mark(?:\s+data-hl=["'][a-zA-Z0-9_-]+["'])?>[\s\S]*<\/mark>$/i.test(trimmed);
+    const nextText = fullyEqHighlighted
+      ? trimmed.slice(2, -2)
+      : fullyMarkHighlighted
+        ? trimmed.replace(/^<mark[^>]*>/i, '').replace(/<\/mark>$/i, '')
+        : `==${text}==`;
     lines[firstLineIdx] = prefix + nextText;
     onChange(lines.join('\n'));
     setMenuState(null);
@@ -618,7 +625,30 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
       }
     }
 
-    // 3. Highlight: ==text==
+    // 3a. Colored / semantic highlight: <mark data-hl="color">text</mark>
+    const markHighlightRe = /<mark(?:\s+data-hl=["']([a-zA-Z0-9_-]+)["'])?>([\s\S]*?)<\/mark>/i;
+    if (markHighlightRe.test(str)) {
+      const match = markHighlightRe.exec(str);
+      if (match) {
+        const before = str.slice(0, match.index);
+        const color = sanitizeHighlightColor(match[1]);
+        const core = match[2].trim();
+        const after = str.slice(match.index + match[0].length);
+        return (
+          <>
+            {renderBasicFormatting(before)}
+            {core ? (
+              <mark className="ivory-hl font-medium" data-hl={color}>
+                {renderBasicFormatting(core)}
+              </mark>
+            ) : null}
+            {renderBasicFormatting(after)}
+          </>
+        );
+      }
+    }
+
+    // 3b. Default highlight: ==text==
     if (str.includes('==')) {
       const hPieces = str.split(/==(.*?)==/g);
       if (hPieces.length > 1) {
@@ -628,15 +658,7 @@ export const RichDocumentView: React.FC<RichDocumentViewProps> = ({
             const core = raw.trim();
             if (!core) return null;
             return (
-              <mark
-                key={i}
-                className="px-1.5 py-0.5 rounded-[var(--radius-xs)] border font-medium"
-                style={{
-                  backgroundColor: 'var(--warn-soft)',
-                  borderColor: 'var(--warn-border)',
-                  color: 'var(--text-strong)',
-                }}
-              >
+              <mark key={i} className="ivory-hl font-medium" data-hl="yellow">
                 {renderBasicFormatting(core)}
               </mark>
             );

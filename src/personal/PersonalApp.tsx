@@ -8,6 +8,9 @@ import { ACCENT_PRESETS, getAccentPreset, getThemePreference, resolveColorMode }
 import { defaultSettings } from '../utils/storage';
 import { lockNote, unlockNote } from '../utils/lockNote';
 import { hashPassword } from '../utils/crypto';
+import { importMarkdownFiles, type ImportMarkdownFileInput } from '../utils/markdownBridge';
+import { isEncryptedNoteExport, parseEncryptedNoteEnvelope } from '../utils/noteExport';
+import type { PortableNote } from './workspace/transfer';
 import { soundEngine } from '../utils/soundEngine';
 import { focusAudio } from '../utils/focusAudio';
 import { recordFocusAudioMinutes } from '../utils/studyStats';
@@ -36,6 +39,7 @@ import { WorkspaceEngine } from './workspace/engine';
 import { chooseDirectory, hasAndroidBridge, isNative, saveAndroidBackup } from './workspace/directory';
 import { readPreference, writePreference } from './workspace/local';
 import { popTopBackLayer, pushBackLayer } from './backLayerStack';
+import { UndoManager, formatUndoToast } from './undoManager';
 import { decode, readManifest, type Payload } from './workspace/model';
 import { createBackup, migrateLegacy, restoreBackup } from './workspace/transfer';
 import { extractTasks, type TaskRecord } from '../utils/tasks';
@@ -86,6 +90,7 @@ const NoteInspector = lazy(() => import('../components/Editor/NoteInspector').th
 const TasksKanban = lazy(() => import('../components/Kanban/TasksKanban').then(m => ({ default: m.TasksKanban })));
 const CommandPalette = lazy(() => import('../components/CommandPalette').then(m => ({ default: m.CommandPalette })));
 const LockModal = lazy(() => import('../components/Modals/LockModal').then(m => ({ default: m.LockModal })));
+const ExportNoteDialog = lazy(() => import('../components/Modals/ExportNoteDialog').then(m => ({ default: m.ExportNoteDialog })));
 const LanSyncModal = lazy(() => import('../components/Modals/LanSyncModal').then(m => ({ default: m.LanSyncModal })));
 const FocusSounds = lazy(() => import('../components/FocusSounds').then(m => ({ default: m.FocusSounds })));
 const NotebookLibrary = lazy(() => import('../components/Notebook/NotebookLibrary').then(m => ({ default: m.NotebookLibrary })));
@@ -260,6 +265,167 @@ async function downloadBackup(data: unknown) {
   const date = new Date();
   const name = `Ivory_${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.json`;
   await exportTextFile(name, JSON.stringify(data), 'application/json', 'Ivory yedeği', 'json');
+}
+
+async function executeMarkdownImport(params: {
+  files: File[];
+  engine: WorkspaceEngine;
+  existingFolders: Folder[];
+  existingNotes: Note[];
+  defaultFont: AppSettings['defaultFont'];
+  saveFolder: (folder: Folder) => Promise<unknown>;
+  saveNote: (note: PortableNote) => Promise<unknown>;
+}): Promise<{ message: string; variant: 'success' | 'error' }> {
+  const { files, engine, existingFolders, existingNotes, defaultFont, saveFolder, saveNote } = params;
+  const inputs: ImportMarkdownFileInput[] = [];
+  const standaloneEncrypted: Array<{ relativePath: string; text: string }> = [];
+  const warnings: string[] = [];
+  const imageExts = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.avif']);
+  const textExts = new Set(['.md', '.markdown', '.txt']);
+
+  for (const file of files) {
+    const rawRel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    const lower = rawRel.toLowerCase();
+    const dotIdx = lower.lastIndexOf('.');
+    const ext = dotIdx === -1 ? '' : lower.slice(dotIdx);
+
+    try {
+      if (ext === '.ivorynote') {
+        standaloneEncrypted.push({ relativePath: rawRel, text: await file.text() });
+      } else if (textExts.has(ext)) {
+        const text = await file.text();
+        inputs.push({ relativePath: rawRel, text, mimeType: file.type });
+      } else if (imageExts.has(ext) || file.type.startsWith('image/')) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        inputs.push({ relativePath: rawRel, bytes, mimeType: file.type });
+      }
+    } catch {
+      warnings.push(`${file.name}: dosya okunamadı`);
+    }
+  }
+
+  const result = importMarkdownFiles(inputs, existingFolders, existingNotes);
+  warnings.push(...result.warnings);
+
+  let folderCount = 0;
+  for (const folder of result.folders) {
+    await saveFolder(folder);
+    folderCount += 1;
+  }
+
+  const assetsByNoteId = new Map<string, Record<string, { path: string; mime: string; name?: string }>>();
+  for (const asset of result.assetsToStore) {
+    const dotIdx = asset.relativePath.lastIndexOf('.');
+    const ext = (dotIdx === -1 ? 'bin' : asset.relativePath.slice(dotIdx + 1)).toLowerCase() || 'bin';
+    try {
+      const assetPath = await engine.putAsset(asset.bytes, ext);
+      const currentMap = assetsByNoteId.get(asset.noteId) ?? {};
+      currentMap[`md-asset:${asset.relativePath}`] = {
+        path: assetPath,
+        mime: asset.mimeType,
+        name: asset.targetRef,
+      };
+      assetsByNoteId.set(asset.noteId, currentMap);
+    } catch {
+      warnings.push(`${asset.relativePath}: görsel ek kaydedilemedi`);
+    }
+  }
+
+  const encryptedById = new Map(result.encryptedImports.map(entry => [entry.note.id, entry]));
+  let importedCount = 0;
+  let encryptedCount = 0;
+
+  for (const note of result.notes) {
+    const encEntry = encryptedById.get(note.id);
+    if (encEntry) {
+      try {
+        const envelope = parseEncryptedNoteEnvelope(encEntry.raw);
+        const lockedNoteRecord: Note = {
+          ...note,
+          title: envelope.title?.trim() || note.title,
+          content: envelope.payload,
+          isLocked: true,
+          passwordHash: undefined,
+        };
+        await saveNote(lockedNoteRecord);
+        importedCount += 1;
+        encryptedCount += 1;
+      } catch (err) {
+        warnings.push(`${encEntry.relativePath}: ${err instanceof Error ? err.message : 'şifreli zarf geçersiz'}`);
+      }
+      continue;
+    }
+
+    if (isEncryptedNoteExport(note.content)) {
+      try {
+        const envelope = parseEncryptedNoteEnvelope(note.content);
+        await saveNote({
+          ...note,
+          title: envelope.title?.trim() || note.title,
+          content: envelope.payload,
+          isLocked: true,
+          passwordHash: undefined,
+        });
+        importedCount += 1;
+        encryptedCount += 1;
+      } catch (err) {
+        warnings.push(`${note.sourcePath || note.title}: ${err instanceof Error ? err.message : 'şifreli zarf geçersiz'}`);
+      }
+      continue;
+    }
+
+    const noteAssets = assetsByNoteId.get(note.id);
+    const noteToSave: PortableNote = noteAssets
+      ? { ...note, workspaceAssets: noteAssets }
+      : note;
+    await saveNote(noteToSave);
+    importedCount += 1;
+  }
+
+  const existingBySource = new Map<string, Note>();
+  for (const existing of existingNotes) {
+    if (existing.sourcePath) existingBySource.set(existing.sourcePath.toLocaleLowerCase('tr'), existing);
+  }
+
+  for (const item of standaloneEncrypted) {
+    try {
+      const envelope = parseEncryptedNoteEnvelope(item.text);
+      const baseName = item.relativePath.split('/').pop()?.replace(/\.ivorynote$/i, '') || 'Kilitli Not';
+      const normalizedPath = item.relativePath.replace(/\\/g, '/');
+      const matched = existingBySource.get(normalizedPath.toLocaleLowerCase('tr'));
+      const now = Date.now();
+      const lockedNoteRecord: Note = {
+        id: matched?.id || crypto.randomUUID(),
+        kind: 'note',
+        title: envelope.title?.trim() || baseName,
+        content: envelope.payload,
+        folderId: matched?.folderId ?? null,
+        tags: matched?.tags ?? [],
+        sourcePath: normalizedPath,
+        isFavorite: matched?.isFavorite ?? false,
+        isPinned: matched?.isPinned ?? false,
+        isLocked: true,
+        passwordHash: undefined,
+        createdAt: matched?.createdAt ?? now,
+        updatedAt: now,
+        font: matched?.font ?? defaultFont,
+        mode: 'document',
+      };
+      await saveNote(lockedNoteRecord);
+      importedCount += 1;
+      encryptedCount += 1;
+    } catch (err) {
+      warnings.push(`${item.relativePath}: ${err instanceof Error ? err.message : 'şifreli zarf geçersiz'}`);
+    }
+  }
+
+  const parts = [`${importedCount} not, ${folderCount} klasör aktarıldı`];
+  if (encryptedCount > 0) parts.push(`${encryptedCount} şifreli`);
+  if (warnings.length > 0) parts.push(`${warnings.length} uyarı`);
+  return {
+    message: `${parts.join(', ')}.`,
+    variant: warnings.length > 0 && importedCount === 0 ? 'error' : 'success',
+  };
 }
 
 export function PersonalApp() {
@@ -476,7 +642,11 @@ export function PersonalApp() {
   const [paymentUndo, setPaymentUndo] = useState<{ planName: string; previousPlan: PaymentPlan; entryId: string } | null>(null);
   const [currentTodayIso, setCurrentTodayIso] = useState(() => todayIso(today));
   const paymentUndoTimerRef = useRef<number | null>(null);
+  const undoManagerRef = useRef<UndoManager>(new UndoManager(50));
   const importInput = useRef<HTMLInputElement>(null), restoreInput = useRef<HTMLInputElement>(null);
+  const markdownFileInputRef = useRef<HTMLInputElement>(null);
+  const markdownFolderInputRef = useRef<HTMLInputElement>(null);
+  const [exportDialogTarget, setExportDialogTarget] = useState<{ note?: Note; notes?: Note[] } | null>(null);
   const backAction = useRef<() => void>(() => undefined);
   const latestNotesRef = useRef<Note[]>([]);
   const latestPaymentPlansRef = useRef<PaymentPlan[]>([]);
@@ -1325,14 +1495,45 @@ export function PersonalApp() {
       return next.size === current.size ? current : next;
     });
   }, [ws.states]);
+  const runAppUndoRedo = useCallback((direction: 'undo' | 'redo') => {
+    const manager = undoManagerRef.current;
+    const job = direction === 'undo' ? manager.undo() : manager.redo();
+    protect(
+      job.then(res => {
+        if (!res) return;
+        notifyToast(formatUndoToast(res.action.label, res.direction), undefined, 'info');
+      }),
+    );
+  }, [notifyToast, protect]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(open => !open); }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); triggerManualSave(); }
+      if (e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      const inEditable = Boolean(target?.closest('input, textarea, [contenteditable="true"], [role="textbox"]'));
+      const inNoteEditor = Boolean(target?.closest('[data-ivory-note-editor="true"]'));
+      const mod = e.ctrlKey || e.metaKey;
+      const lower = e.key.toLowerCase();
+      if (mod && lower === 'k') {
+        if (inNoteEditor) return; // NoteEditor owns Ctrl+K for Link popover
+        e.preventDefault();
+        setPalette(open => !open);
+        return;
+      }
+      if (mod && lower === 's') { e.preventDefault(); triggerManualSave(); return; }
+      if (mod && !e.altKey && (lower === 'z' || lower === 'y')) {
+        if (e.defaultPrevented || inEditable) return;
+        const direction = lower === 'y' || e.shiftKey ? 'redo' : 'undo';
+        const manager = undoManagerRef.current;
+        if ((direction === 'undo' && manager.canUndo()) || (direction === 'redo' && manager.canRedo())) {
+          e.preventDefault();
+          runAppUndoRedo(direction);
+        }
+        return;
+      }
       if (e.key === 'Escape') { setNavOpen(false); setFocused(false); }
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
-  }, [triggerManualSave]);
+  }, [runAppUndoRedo, triggerManualSave]);
   const run = async (job: () => Promise<unknown>) => { setBusy(true); try { await job(); } catch (e) { ws.setError((e as Error).message); } finally { setBusy(false); } };
   const allNotes = useMemo(() => ws.notes.map(note => unlocked.get(note.id)?.note || note), [ws.notes, unlocked]);
   useEffect(() => {
@@ -1516,6 +1717,17 @@ export function PersonalApp() {
     }
     await ws.removePaymentEntryPermanently(entry.id);
     await ws.savePaymentPlan(restoredPlan);
+    undoManagerRef.current.push({
+      label: `ödeme geri alma (${plan.name})`,
+      undo: async () => {
+        await ws.savePaymentEntry(entry);
+        await ws.savePaymentPlan(plan);
+      },
+      redo: async () => {
+        await ws.removePaymentEntryPermanently(entry.id);
+        await ws.savePaymentPlan(restoredPlan);
+      },
+    });
   }, [paymentUndo, ws]);
   const handleQuickMarkPaid = useCallback(async (plan: PaymentPlan) => {
     const existingEntry = findLatestCyclePaymentEntry(plan, latestPaymentEntriesRef.current, todayIso());
@@ -1526,6 +1738,22 @@ export function PersonalApp() {
     const { updatedPlan, entry } = recordPlanPayment(plan, { paidAt: todayIso() });
     await ws.savePaymentEntry(entry);
     await ws.savePaymentPlan(updatedPlan);
+    undoManagerRef.current.push({
+      label: `ödeme kaydı (${plan.name})`,
+      undo: async () => {
+        if (paymentUndoTimerRef.current !== null) {
+          window.clearTimeout(paymentUndoTimerRef.current);
+          paymentUndoTimerRef.current = null;
+        }
+        setPaymentUndo(null);
+        await ws.removePaymentEntryPermanently(entry.id);
+        await ws.savePaymentPlan(plan);
+      },
+      redo: async () => {
+        await ws.savePaymentEntry(entry);
+        await ws.savePaymentPlan(updatedPlan);
+      },
+    });
     if (paymentUndoTimerRef.current !== null) {
       window.clearTimeout(paymentUndoTimerRef.current);
       paymentUndoTimerRef.current = null;
@@ -1701,8 +1929,14 @@ export function PersonalApp() {
   };
   const handleMoveItemToFolder = (itemId: string, nextFolderId: string | null) => {
     const target = latestNotesRef.current.find(n => n.id === itemId);
-    if (!target || (target.folderId || null) === nextFolderId) return;
+    const prevFolderId = target ? (target.folderId || null) : null;
+    if (!target || prevFolderId === nextFolderId) return;
     applyNotePatch(itemId, { folderId: nextFolderId });
+    undoManagerRef.current.push({
+      label: `klasöre taşıma (“${target.title || 'Başlıksız'}”)`,
+      undo: () => applyNotePatch(itemId, { folderId: prevFolderId }),
+      redo: () => applyNotePatch(itemId, { folderId: nextFolderId }),
+    });
     const folderName = nextFolderId ? folderMap.get(nextFolderId)?.name : null;
     notifyToast(folderName ? `“${target.title || 'Başlıksız çalışma'}” “${folderName}” klasörüne taşındı.` : `“${target.title || 'Başlıksız çalışma'}” klasörden çıkarıldı.`, undefined, 'info');
   };
@@ -1722,7 +1956,14 @@ export function PersonalApp() {
     moveItemToFolderRef.current(itemId, nextFolderId);
   }, []);
   const handleTogglePinItem = (note: Note) => {
-    applyNotePatch(note.id, { isPinned: !note.isPinned });
+    const prevPinned = Boolean(note.isPinned);
+    const nextPinned = !prevPinned;
+    applyNotePatch(note.id, { isPinned: nextPinned });
+    undoManagerRef.current.push({
+      label: nextPinned ? 'sabitleme' : 'sabitlemeyi kaldırma',
+      undo: () => applyNotePatch(note.id, { isPinned: prevPinned }),
+      redo: () => applyNotePatch(note.id, { isPinned: nextPinned }),
+    });
   };
   const handleOpenItemSettings = (note: Note) => {
     if (note.kind === 'notebook') {
@@ -1789,13 +2030,35 @@ export function PersonalApp() {
     await ws.drain();
     // The editor may have flushed newer text while drain was awaiting. Read the
     // durable payload now; the render closure can still contain the older note.
+    const previousStates: Array<{ id: string; isTrashed: boolean }> = [];
     for (const state of (await ws.engine!.snapshot()).values()) {
       const head = state.heads[0];
       if (!head || head.deleted || head.payload.kind !== 'note') continue;
       const stored = head.payload.value;
       if (!idSet.has(stored.id) && !(stored.notebookId && idSet.has(stored.notebookId))) continue;
       if (state.conflicted) throw new Error('Önce sürüm çakışmasını çözün.');
+      previousStates.push({ id: stored.id, isTrashed: Boolean(stored.isTrashed) });
       await ws.save({ ...stored, isTrashed: value, updatedAt: Date.now() });
+    }
+    if (previousStates.length > 0) {
+      const restoreStates = async (useValue: boolean) => {
+        await ws.drain();
+        const prevMap = new Map(previousStates.map(s => [s.id, s.isTrashed]));
+        for (const state of (await ws.engine!.snapshot()).values()) {
+          const head = state.heads[0];
+          if (!head || head.deleted || head.payload.kind !== 'note') continue;
+          const stored = head.payload.value;
+          if (!prevMap.has(stored.id)) continue;
+          await ws.save({ ...stored, isTrashed: useValue ? value : prevMap.get(stored.id)!, updatedAt: Date.now() });
+        }
+      };
+      undoManagerRef.current.push({
+        label: value
+          ? (ids.length > 1 ? `${ids.length} öğeyi çöpe taşıma` : 'notu çöpe taşıma')
+          : (ids.length > 1 ? `${ids.length} öğeyi geri yükleme` : 'notu geri yükleme'),
+        undo: () => restoreStates(false),
+        redo: () => restoreStates(true),
+      });
     }
     setUnlocked(current => { const next = new Map(current); for (const id of idSet) next.delete(id); return next; });
     if (activeId && idSet.has(activeId)) { setActiveId(null); setMobileEditor(false); }
@@ -1820,7 +2083,34 @@ export function PersonalApp() {
     } else notifyToast('Yedek doğrulandı ve ayrı bir çalışma alanına geri yüklendi.', undefined, 'success');
     await ws.activate(engine); setActiveId(null); setBookId(null); setActivePdfId(null); setUnlocked(new Map()); setView('home'); setSettingsOpen(false);
   })); };
-  const inputFiles = <><input hidden ref={importInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], false); e.target.value = ''; }} /><input hidden ref={restoreInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], true); e.target.value = ''; }} /><input hidden ref={folderPdfInputRef} type="file" accept="application/pdf,.pdf" multiple onChange={e => { const list = Array.from(e.target.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')); if (list.length && folderId) setFolderPdfFiles({ files: list, folderId }); e.target.value = ''; }} /></>;
+  const handleImportMarkdownFiles = (fileList: FileList | File[] | null | undefined) => {
+    const files = fileList ? Array.from(fileList) : [];
+    const engine = ws.engine;
+    if (!files.length || !engine) return;
+    protect(run(async () => {
+      const summary = await executeMarkdownImport({
+        files,
+        engine,
+        existingFolders: ws.folders,
+        existingNotes: ws.notes,
+        defaultFont: settings.defaultFont,
+        saveFolder: ws.saveFolder,
+        saveNote: note => ws.save(note),
+      });
+      notifyToast(summary.message, undefined, summary.variant);
+    }));
+  };
+  const openExportAllNotesDialog = () => {
+    const exportable = ws.notes.filter(
+      n => !n.isTrashed && (!n.kind || n.kind === 'note'),
+    );
+    if (!exportable.length) {
+      notifyToast('Dışa aktarılacak not bulunamadı.', undefined, 'info');
+      return;
+    }
+    setExportDialogTarget({ notes: exportable });
+  };
+  const inputFiles = <><input hidden ref={importInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], false); e.target.value = ''; }} /><input hidden ref={restoreInput} type="file" accept=".json,application/json" onChange={e => { onImport(e.target.files?.[0], true); e.target.value = ''; }} /><input hidden ref={folderPdfInputRef} type="file" accept="application/pdf,.pdf" multiple onChange={e => { const list = Array.from(e.target.files || []).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')); if (list.length && folderId) setFolderPdfFiles({ files: list, folderId }); e.target.value = ''; }} /><input hidden ref={markdownFileInputRef} type="file" accept=".md,.markdown,.txt,.ivorynote" multiple onChange={e => { handleImportMarkdownFiles(e.target.files); e.target.value = ''; }} /><input hidden ref={markdownFolderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)} onChange={e => { handleImportMarkdownFiles(e.target.files); e.target.value = ''; }} /></>;
 
   const windowControls = isDesktopWindow ? (
     <div className="personal-window-controls" role="group" aria-label="Pencere kontrolleri">
@@ -2237,6 +2527,43 @@ export function PersonalApp() {
         )}
       </header>
       <label className="personal-list-search"><Search size={14} /><input aria-label="Listede ara" placeholder="Bu listede ara" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      {view === 'notes' && (
+        <div
+          className="flex flex-wrap items-center gap-1.5 px-3 pb-2"
+          style={{ borderBottom: '1px solid var(--border-subtle)' }}
+        >
+          <button
+            type="button"
+            className="personal-btn-secondary"
+            style={{ fontSize: 11.5, minHeight: 28, padding: '0 8px', gap: 5 }}
+            onClick={() => markdownFileInputRef.current?.click()}
+            title="Markdown, düz metin veya şifreli .ivorynote dosyalarını içe aktar"
+          >
+            <FileUp size={13} aria-hidden="true" />
+            <span>MD / TXT aktar</span>
+          </button>
+          <button
+            type="button"
+            className="personal-btn-secondary"
+            style={{ fontSize: 11.5, minHeight: 28, padding: '0 8px', gap: 5 }}
+            onClick={() => markdownFolderInputRef.current?.click()}
+            title="Markdown klasörünü alt klasörlerle birlikte içe aktar"
+          >
+            <FolderOpen size={13} aria-hidden="true" />
+            <span>Klasör aktar</span>
+          </button>
+          <button
+            type="button"
+            className="personal-btn-secondary"
+            style={{ fontSize: 11.5, minHeight: 28, padding: '0 8px', gap: 5 }}
+            onClick={openExportAllNotesDialog}
+            title="Tüm notları .md, .txt veya şifreli .ivorynote olarak dışa aktar"
+          >
+            <Download size={13} aria-hidden="true" />
+            <span>Dışa aktar</span>
+          </button>
+        </div>
+      )}
       <div className="personal-list-items">
         {filtered.map(n => {
           const itemFolder = n.folderId ? folderMap.get(n.folderId) : undefined;
@@ -2504,9 +2831,37 @@ export function PersonalApp() {
         <TasksKanban
           notes={regular}
           tasks={ws.tasks}
-          onCreateTask={input => protect(ws.createTask(input).then(() => undefined))}
-          onUpdateTask={(id, patch) => protect(ws.updateTask(id, patch).then(() => undefined))}
-          onDeleteTask={id => protect(ws.deleteTask(id))}
+          onCreateTask={input => protect(ws.createTask(input).then(created => {
+            if (created) {
+              undoManagerRef.current.push({
+                label: 'görev ekleme',
+                undo: () => ws.deleteTask(created.id),
+                redo: () => ws.saveTask(created),
+              });
+            }
+          }))}
+          onUpdateTask={(id, patch) => protect((async () => {
+            const prev = latestTasksRef.current.find(t => t.id === id);
+            const updated = await ws.updateTask(id, patch);
+            if (prev && updated) {
+              undoManagerRef.current.push({
+                label: 'görev güncelleme',
+                undo: () => ws.saveTask({ ...prev, updatedAt: Date.now() }),
+                redo: () => ws.saveTask({ ...updated, updatedAt: Date.now() }),
+              });
+            }
+          })())}
+          onDeleteTask={id => protect((async () => {
+            const prev = latestTasksRef.current.find(t => t.id === id);
+            await ws.deleteTask(id);
+            if (prev) {
+              undoManagerRef.current.push({
+                label: 'görev silme',
+                undo: () => ws.saveTask(prev),
+                redo: () => ws.deleteTask(id),
+              });
+            }
+          })())}
           onUpdateNote={note => protect(saveNote(note))}
           onSelectNote={id => protect(select(id))}
           onNotify={notifyToast}
@@ -2525,9 +2880,29 @@ export function PersonalApp() {
           readLogoDataUrl={ws.readLogoAssetDataUrl}
           putLogoAsset={ws.putLogoAsset}
           onSavePlan={plan => ws.savePaymentPlan(plan)}
-          onDeletePlan={id => ws.removePaymentPlanPermanently(id)}
+          onDeletePlan={async id => {
+            const prevPlan = latestPaymentPlansRef.current.find(p => p.id === id);
+            await ws.removePaymentPlanPermanently(id);
+            if (prevPlan) {
+              undoManagerRef.current.push({
+                label: `ödeme planı silme (${prevPlan.name})`,
+                undo: () => ws.savePaymentPlan(prevPlan),
+                redo: () => ws.removePaymentPlanPermanently(id),
+              });
+            }
+          }}
           onSaveEntry={entry => ws.savePaymentEntry(entry)}
-          onDeleteEntry={id => ws.removePaymentEntryPermanently(id)}
+          onDeleteEntry={async id => {
+            const prevEntry = latestPaymentEntriesRef.current.find(e => e.id === id);
+            await ws.removePaymentEntryPermanently(id);
+            if (prevEntry) {
+              undoManagerRef.current.push({
+                label: 'ödeme kaydı silme',
+                undo: () => ws.savePaymentEntry(prevEntry),
+                redo: () => ws.removePaymentEntryPermanently(id),
+              });
+            }
+          }}
           onQuickMarkPaid={handleQuickMarkPaid}
           onRollbackPlanPayment={handleRollbackPlanPayment}
           onRefreshFxRates={async () => { await handleRefreshFxRates(true); }}
@@ -2535,7 +2910,48 @@ export function PersonalApp() {
           openCreateSignal={openCreatePaymentSignal}
         />
       )
-      : view === 'graph' ? (graphEnabled ? <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode={resolvedColorMode} personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} /> : <div className="personal-empty"><Network size={32} /><h2>Bağlantılar yakında.</h2><p>Bu özellik şimdilik geliştirme aşamasında. Notların, defterlerin ve PDF&apos;lerin arasındaki görsel bağlantılar sonraki bir sürümde açılacak.</p><button onClick={() => protect(selectView('home'))}><ArrowLeft size={16} />Başlangıca dön</button></div>)
+      : view === 'graph' ? (graphEnabled ? (
+        <div className="flex flex-col h-full min-h-0">
+          <div
+            className="flex flex-wrap items-center justify-end gap-1.5 px-3 py-1.5 shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderBottom: '1px solid var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              className="personal-btn-secondary"
+              style={{ fontSize: 12, minHeight: 28, padding: '0 9px', gap: 5 }}
+              onClick={() => markdownFileInputRef.current?.click()}
+            >
+              <FileUp size={13} aria-hidden="true" />
+              <span>MD / TXT aktar</span>
+            </button>
+            <button
+              type="button"
+              className="personal-btn-secondary"
+              style={{ fontSize: 12, minHeight: 28, padding: '0 9px', gap: 5 }}
+              onClick={() => markdownFolderInputRef.current?.click()}
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              <span>Klasör aktar</span>
+            </button>
+            <button
+              type="button"
+              className="personal-btn-secondary"
+              style={{ fontSize: 12, minHeight: 28, padding: '0 9px', gap: 5 }}
+              onClick={openExportAllNotesDialog}
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>Tüm notları dışa aktar</span>
+            </button>
+          </div>
+          <div className="flex-1 min-h-0">
+            <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode={resolvedColorMode} personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} />
+          </div>
+        </div>
+      ) : <div className="personal-empty"><Network size={32} /><h2>Bağlantılar yakında.</h2><p>Bu özellik şimdilik geliştirme aşamasında. Notların, defterlerin ve PDF&apos;lerin arasındaki görsel bağlantılar sonraki bir sürümde açılacak.</p><button onClick={() => protect(selectView('home'))}><ArrowLeft size={16} />Başlangıca dön</button></div>)
       : view === 'trash' ? (() => {
         const trashedItems = allNotes.filter(n => n.isTrashed && n.kind !== 'notebook-page');
         const trashedIdSet = new Set(trashedItems.map(n => n.id));
@@ -2618,9 +3034,9 @@ export function PersonalApp() {
         );
       })()
       : editorView && active ? <>
-        {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><button onClick={() => setLockOpen(true)}>Kilidi aç</button></div> : <div className="personal-editor-body">
+        {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><div className="flex flex-wrap items-center justify-center gap-2"><button onClick={() => setLockOpen(true)}>Kilidi aç</button><button type="button" className="personal-btn-secondary" onClick={() => { const raw = ws.notes.find(n => n.id === active.id) || active; setExportDialogTarget({ note: raw }); }}>Şifreli / Dışa aktar</button></div></div> : <div className="personal-editor-body">
           <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onDeleteNote={id => { const target = allNotes.find(n => n.id === id); if (target) protect(trash(target, true)); }} onToggleFocus={() => setFocused(prev => !prev)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
-          {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
+          {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onRequestExportNote={n => { const orig = ws.notes.find(item => item.id === n.id) ?? n; setExportDialogTarget({ note: orig }); }} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
         </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
       </Suspense>
     </main>
@@ -3290,7 +3706,16 @@ export function PersonalApp() {
             e.preventDefault();
             const trimmed = renameTarget.title.trim();
             if (!trimmed) return;
-            applyNotePatch(renameTarget.id, { title: trimmed });
+            const targetId = renameTarget.id;
+            const prevTitle = latestNotesRef.current.find(n => n.id === targetId)?.title ?? '';
+            applyNotePatch(targetId, { title: trimmed });
+            if (prevTitle !== trimmed) {
+              undoManagerRef.current.push({
+                label: 'yeniden adlandırma',
+                undo: () => applyNotePatch(targetId, { title: prevTitle }),
+                redo: () => applyNotePatch(targetId, { title: trimmed }),
+              });
+            }
             setRenameTarget(null);
           }}
         >
@@ -3393,6 +3818,20 @@ export function PersonalApp() {
       </PersonalDialog>
     )}
     {active && lockOpen && <Suspense fallback={null}><LockModal immutableHistory key={active.id} isOpen={lockOpen} onClose={() => setLockOpen(false)} isCurrentlyLocked={active.isLocked} noteContent={active.content} expectedHash={active.passwordHash} onSuccessLock={(_, password) => protect(run(async () => { await flushEditor(); await ws.save(await lockNote(active, password)); setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); }))} onSuccessUnlock={(_, password) => protect(run(async () => { if (active.passwordHash && await hashPassword(password) !== active.passwordHash) throw new Error('Hatalı parola.'); const data = await unlockNote(active, password); setUnlocked(map => new Map(map).set(active.id, { password, revisionId: ws.states.get(active.id)?.heads[0]?.revisionId || '', note: { ...active, content: data.decryptedContent, history: data.decryptedHistory, canvasElements: data.decryptedCanvas } })); }))} /></Suspense>}
+    {exportDialogTarget && (
+      <Suspense fallback={null}>
+        <ExportNoteDialog
+          isOpen
+          onClose={() => setExportDialogTarget(null)}
+          note={exportDialogTarget.note}
+          notes={exportDialogTarget.notes}
+          onExported={({ count, skipped }) => {
+            const skippedPart = skipped > 0 ? ` (${skipped} kilitli atlandı)` : '';
+            notifyToast(`${count} not dışa aktarıldı${skippedPart}.`, undefined, 'success');
+          }}
+        />
+      </Suspense>
+    )}
     {inputFiles}
   </div>;
 }

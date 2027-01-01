@@ -882,7 +882,29 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 .studio-document-textarea::placeholder { color:color-mix(in oklab,var(--text-muted) 58%,transparent); }
 .studio-document-visual-editor code,
 .studio-document-textarea code { background:var(--bg-elevated); border:1px solid var(--border-subtle); color:var(--text-strong); border-radius:var(--radius-xs); padding:1px 5px; font-family:var(--mono); font-size:0.9em; }
-.studio-document-visual-editor mark { background:var(--warn-soft); border:1px solid var(--warn-border); color:var(--text-strong); padding:1px 4px; border-radius:var(--radius-xs); }
+.studio-document-visual-editor mark,
+.studio-document-rich-body mark,
+.ivory-hl {
+  --_hl: var(--hl-yellow);
+  border: none;
+  padding: 0 3px;
+  border-radius: 2px;
+  color: var(--text-strong);
+  background-color: transparent;
+  background-image: linear-gradient(104deg, transparent 0%, var(--_hl) 1.5%, var(--_hl) 98.5%, transparent 100%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.ivory-hl[data-hl="yellow"], mark[data-hl="yellow"] { --_hl: var(--hl-yellow); }
+.ivory-hl[data-hl="green"],  mark[data-hl="green"]  { --_hl: var(--hl-green); }
+.ivory-hl[data-hl="blue"],   mark[data-hl="blue"]   { --_hl: var(--hl-blue); }
+.ivory-hl[data-hl="pink"],   mark[data-hl="pink"]   { --_hl: var(--hl-pink); }
+.ivory-hl[data-hl="purple"], mark[data-hl="purple"] { --_hl: var(--hl-purple); }
+html[data-ivory-personal][data-color-mode='light'] .studio-document-visual-editor mark,
+html[data-ivory-personal][data-color-mode='light'] .studio-document-rich-body mark,
+html[data-ivory-personal][data-color-mode='light'] .ivory-hl {
+  mix-blend-mode: multiply;
+}
 .studio-document-visual-editor pre { background:var(--bg-elevated); border:1px solid var(--border-subtle); color:var(--text-primary); border-radius:var(--radius-sm); padding:12px 14px; font-family:var(--mono); overflow-x:auto; }
 .studio-document-line-tools { position:absolute; left:0; z-index:12; align-items:center; gap:1px; transform:translateY(10px); }
 .studio-document-line-tools button { display:grid; width:19px; height:24px; place-items:center; border-radius:5px; color:var(--text-muted); opacity:.36; transition:opacity 140ms ease,background-color 140ms ease,color 140ms ease; }
@@ -2231,6 +2253,7 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 .studio-editor-action-btn[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--text-strong);
+  box-shadow: inset 0 -2px 0 var(--accent-primary);
 }
 .studio-editor-format-btn:active,
 .studio-editor-action-btn:active {
@@ -2432,5 +2455,139 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
     max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 128px);
     overflow-y: auto;
     z-index: 140;
+  }
+}
+
+/* Split Highlighter Button & Semantic Color Popover */
+.studio-hl-split {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+.studio-hl-main-btn {
+  position: relative;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.studio-hl-color-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 2.5px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+.studio-hl-caret-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-width: 16px;
+  height: var(--ed-btn-h, 28px);
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--dur-fast) var(--ease-editorial), color var(--dur-fast) var(--ease-editorial);
+}
+.studio-hl-caret-btn:hover,
+.studio-hl-caret-btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.studio-hl-popover {
+  position: fixed;
+  z-index: 140;
+  min-width: 196px;
+  padding: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.studio-hl-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  padding-inline: 2px;
+}
+.studio-hl-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-hl-swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial);
+}
+.studio-hl-swatch:hover {
+  transform: scale(1.08);
+  border-color: var(--border-strong);
+}
+.studio-hl-swatch[aria-pressed='true'] {
+  border-color: var(--text-strong);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.studio-hl-swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+}
+.studio-hl-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-editorial), color var(--dur-fast) var(--ease-editorial), border-color var(--dur-fast) var(--ease-editorial);
+}
+.studio-hl-remove-btn:hover {
+  background: var(--bad-soft);
+  border-color: var(--bad-border);
+  color: var(--bad-strong);
+}
+@media (pointer: coarse) {
+  .studio-hl-caret-btn {
+    min-width: 28px;
+    min-height: 36px;
+  }
+  .studio-hl-swatch {
+    width: 36px;
+    height: 36px;
+  }
+  .studio-hl-swatch-dot {
+    width: 22px;
+    height: 22px;
+  }
+  .studio-hl-remove-btn {
+    min-height: 36px;
   }
 }

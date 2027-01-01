@@ -50,6 +50,38 @@ import { SlashCommandMenu } from './SlashCommandMenu';
 import { WikiLinkAutocomplete } from './WikiLinkAutocomplete';
 import { InfiniteCanvas } from '../Canvas/InfiniteCanvas';
 import { RichDocumentView } from './RichDocumentView';
+import { EditorHistory, type EditorHistoryMode, type EditorHistoryPushOptions } from './editorHistory';
+import {
+  DEFAULT_HIGHLIGHT_COLOR,
+  EMPTY_ACTIVE_MARKS,
+  HIGHLIGHT_COLORS,
+  MARK_STYLE_CODE,
+  MARK_STYLE_LINK,
+  computeMarkdownFormatToggle,
+  detectMarkdownMarks,
+  findEnclosingMarkdownLink,
+  getHighlightInlineStyle,
+  htmlToMarkdown,
+  markdownToHtml,
+  sanitizeHighlightColor,
+  sanitizeLinkUrl,
+  stripZwsp,
+  type ActiveMarks,
+  type HighlightColor,
+  type InlineFormat,
+} from './inlineFormat';
+
+const HIGHLIGHT_COLOR_STORAGE_KEY = 'ivory:highlight-color';
+
+const readStoredHighlightColor = (): HighlightColor => {
+  try {
+    return sanitizeHighlightColor(localStorage.getItem(HIGHLIGHT_COLOR_STORAGE_KEY));
+  } catch {
+    return DEFAULT_HIGHLIGHT_COLOR;
+  }
+};
+
+export { markdownToHtml, htmlToMarkdown };
 
 interface NoteEditorProps {
   note: Note;
@@ -88,24 +120,6 @@ const clampAutosaveMinutes = (value: unknown): number => {
   return Math.min(MAX_AUTOSAVE_MINUTES, Math.max(MIN_AUTOSAVE_MINUTES, Math.round(num)));
 };
 
-type ActiveMarks = {
-  bold: boolean;
-  italic: boolean;
-  underline: boolean;
-  strike: boolean;
-  code: boolean;
-  highlight: boolean;
-};
-
-const EMPTY_ACTIVE_MARKS: ActiveMarks = {
-  bold: false,
-  italic: false,
-  underline: false,
-  strike: false,
-  code: false,
-  highlight: false,
-};
-
 type QuickBlockId = 'h1' | 'h2' | 'h3' | 'bullet' | 'todo' | 'quote' | 'code-block';
 
 const QUICK_BLOCK_OPTIONS: ReadonlyArray<{
@@ -123,50 +137,6 @@ const QUICK_BLOCK_OPTIONS: ReadonlyArray<{
   { id: 'code-block', label: 'Kod Bloğu', hint: '```', Icon: FileCode2 },
 ];
 
-const isWrappedByPair = (line: string, relStart: number, relEnd: number, prefix: string, suffix: string): boolean => {
-  const sel = line.slice(relStart, relEnd);
-  if (relEnd - relStart >= prefix.length + suffix.length && sel.startsWith(prefix) && sel.endsWith(suffix)) {
-    return true;
-  }
-  const before = line.slice(0, relStart);
-  const after = line.slice(relEnd);
-  if (before.endsWith(prefix) && after.startsWith(suffix)) return true;
-  const openIdx = before.lastIndexOf(prefix);
-  if (openIdx === -1) return false;
-  const betweenBefore = before.slice(openIdx + prefix.length);
-  if (betweenBefore.includes(suffix)) return false;
-  const closeIdx = after.indexOf(suffix);
-  if (closeIdx === -1) return false;
-  const betweenAfter = after.slice(0, closeIdx);
-  if (betweenAfter.includes(prefix)) return false;
-  return true;
-};
-
-const detectMarkdownMarks = (value: string, start: number, end: number): ActiveMarks => {
-  const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
-  const nextNl = value.indexOf('\n', end);
-  const lineEnd = nextNl === -1 ? value.length : nextNl;
-  const line = value.slice(lineStart, lineEnd);
-  const relStart = Math.max(0, start - lineStart);
-  const relEnd = Math.max(relStart, end - lineStart);
-
-  const bold =
-    isWrappedByPair(line, relStart, relEnd, '**', '**') ||
-    isWrappedByPair(line, relStart, relEnd, '__', '__');
-
-  const maskedLine = line.replace(/\*\*/g, '  ');
-  const italic = isWrappedByPair(maskedLine, relStart, relEnd, '*', '*');
-
-  return {
-    bold,
-    italic,
-    underline: isWrappedByPair(line, relStart, relEnd, '<u>', '</u>'),
-    strike: isWrappedByPair(line, relStart, relEnd, '~~', '~~'),
-    highlight: isWrappedByPair(line, relStart, relEnd, '==', '=='),
-    code: isWrappedByPair(line, relStart, relEnd, '`', '`'),
-  };
-};
-
 const FONT_SIZE_PRESETS = [
   { size: 13, label: 'Çok Küçük' },
   { size: 15, label: 'Küçük' },
@@ -177,54 +147,161 @@ const FONT_SIZE_PRESETS = [
   { size: 30, label: 'Ekstra Büyük' },
 ];
 
-export const markdownToHtml = (md: string): string => {
-  if (!md) return '';
-  return md
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/gi, '<u>$1</u>')
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/__(.*?)__/g, '<strong>$1</strong>')
-    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/==(.*?)==/g, '<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">$1</mark>')
-    .replace(/~~(.*?)~~/g, '<del>$1</del>')
-    .replace(/`([^`]+)`/g, '<code style="background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-strong);padding:2px 5px;border-radius:var(--radius-xs);font-family:var(--mono);font-size:0.9em;">$1</code>')
-    .split('\n')
-    .map(line => line ? `<div>${line}</div>` : '<div><br></div>')
-    .join('');
+const getVisualTextOffset = (root: HTMLElement, targetNode: Node, targetOffset: number): number => {
+  try {
+    const range = document.createRange();
+    range.setStart(root, 0);
+    range.setEnd(targetNode, targetOffset);
+    return stripZwsp(range.toString()).length;
+  } catch {
+    return 0;
+  }
 };
 
-export const htmlToMarkdown = (html: string): string => {
-  if (!html) return '';
-  const temp = html
-    .replace(/<span [^>]*style="[^"]*font-weight:\s*(?:bold|[6-9]00)[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '**$1**')
-    .replace(/<span [^>]*style="[^"]*font-style:\s*italic[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '*$1*')
-    .replace(/<span [^>]*style="[^"]*text-decoration(?:-line)?:\s*underline[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '<u>$1</u>')
-    .replace(/<span [^>]*style="[^"]*text-decoration(?:-line)?:\s*line-through[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '~~$1~~')
-    .replace(/<strong[^>]*>([\s\S]*?)<\/strong>/gi, '**$1**')
-    .replace(/<b[^>]*>([\s\S]*?)<\/b>/gi, '**$1**')
-    .replace(/<em[^>]*>([\s\S]*?)<\/em>/gi, '*$1*')
-    .replace(/<i[^>]*>([\s\S]*?)<\/i>/gi, '*$1*')
-    .replace(/<u[^>]*>([\s\S]*?)<\/u>/gi, '<u>$1</u>')
-    .replace(/<del[^>]*>([\s\S]*?)<\/del>/gi, '~~$1~~')
-    .replace(/<s[^>]*>([\s\S]*?)<\/s>/gi, '~~$1~~')
-    .replace(/<strike[^>]*>([\s\S]*?)<\/strike>/gi, '~~$1~~')
-    .replace(/<mark[^>]*>([\s\S]*?)<\/mark>/gi, '==$1==')
-    .replace(/<span style="[^"]*background[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '==$1==')
-    .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
-    .replace(/<div><br\s*\/?>\s*<\/div>/gi, '\n')
-    .replace(/<div>/gi, '')
-    .replace(/<\/div>/gi, '\n')
-    .replace(/<p><br\s*\/?>\s*<\/p>/gi, '\n')
-    .replace(/<p>/gi, '')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-  return temp.replace(/\n+$/, '');
+const getVisualCaretOffsets = (root: HTMLElement): { start: number; end: number } => {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) {
+    const len = stripZwsp(root.innerText || root.textContent || '').length;
+    return { start: len, end: len };
+  }
+  const range = sel.getRangeAt(0);
+  const start = getVisualTextOffset(root, range.startContainer, range.startOffset);
+  const end = range.collapsed ? start : getVisualTextOffset(root, range.endContainer, range.endOffset);
+  return { start, end };
+};
+
+const resolveVisualPosition = (root: HTMLElement, targetOffset: number): { node: Node; offset: number } => {
+  const clamped = Math.max(0, targetOffset);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let remaining = clamped;
+  let lastText: Text | null = null;
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    lastText = node;
+    const len = node.length;
+    if (remaining <= len) {
+      return { node, offset: remaining };
+    }
+    remaining -= len;
+    node = walker.nextNode() as Text | null;
+  }
+  if (lastText) {
+    return { node: lastText, offset: lastText.length };
+  }
+  return { node: root, offset: root.childNodes.length };
+};
+
+const setVisualCaretOffsets = (root: HTMLElement, start: number, end = start): void => {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const startPos = resolveVisualPosition(root, start);
+  const endPos = end === start ? startPos : resolveVisualPosition(root, end);
+  const range = document.createRange();
+  try {
+    range.setStart(startPos.node, startPos.offset);
+    range.setEnd(endPos.node, endPos.offset);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } catch {
+    // Fallback to end of editor
+    const fallback = document.createRange();
+    fallback.selectNodeContents(root);
+    fallback.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(fallback);
+  }
+};
+
+const findEnclosingInlineTag = (root: HTMLElement, node: Node | null, tagName: string): HTMLElement | null => {
+  const lower = tagName.toLowerCase();
+  let cur: Node | null = node;
+  while (cur && cur !== root) {
+    if (cur.nodeType === Node.ELEMENT_NODE && (cur as HTMLElement).tagName.toLowerCase() === lower) {
+      return cur as HTMLElement;
+    }
+    cur = cur.parentNode;
+  }
+  return null;
+};
+
+const isCaretAtEndOfElement = (el: HTMLElement, range: Range): boolean => {
+  if (!range.collapsed || !el.contains(range.startContainer)) return false;
+  try {
+    const afterRange = document.createRange();
+    afterRange.setStart(range.startContainer, range.startOffset);
+    afterRange.setEndAfter(el.lastChild || el);
+    if (el.lastChild) {
+      afterRange.setEnd(el, el.childNodes.length);
+    }
+    return stripZwsp(afterRange.toString()).length === 0;
+  } catch {
+    return false;
+  }
+};
+
+const isCaretAtStartOfElement = (el: HTMLElement, range: Range): boolean => {
+  if (!range.collapsed || !el.contains(range.startContainer)) return false;
+  try {
+    const beforeRange = document.createRange();
+    beforeRange.setStart(el, 0);
+    beforeRange.setEnd(range.startContainer, range.startOffset);
+    return stripZwsp(beforeRange.toString()).length === 0;
+  } catch {
+    return false;
+  }
+};
+
+const getNodeCaretKey = (el: HTMLElement): string | null => {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return null;
+  const r = sel.getRangeAt(0);
+  const offsets = getVisualCaretOffsets(el);
+  return `${offsets.start}:${offsets.end}:${r.startContainer === el ? 'root' : r.startContainer.nodeName}`;
+};
+
+const createStyledInlineElement = (
+  fmt: 'highlight' | 'code',
+  text?: string,
+  highlightColor: HighlightColor = DEFAULT_HIGHLIGHT_COLOR,
+): HTMLElement => {
+  const elem = document.createElement(fmt === 'highlight' ? 'mark' : 'code');
+  if (fmt === 'highlight') {
+    const safe = sanitizeHighlightColor(highlightColor);
+    elem.setAttribute('class', 'ivory-hl');
+    elem.setAttribute('data-hl', safe);
+    elem.setAttribute('style', getHighlightInlineStyle(safe));
+  } else {
+    elem.setAttribute('style', MARK_STYLE_CODE);
+  }
+  if (text !== undefined) {
+    elem.textContent = text;
+  }
+  return elem;
+};
+
+const createStyledLinkElement = (label: string, safeUrl: string): HTMLAnchorElement => {
+  const a = document.createElement('a');
+  a.setAttribute('href', safeUrl);
+  a.setAttribute('data-ivory-link', 'true');
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.setAttribute('style', MARK_STYLE_LINK);
+  a.textContent = label;
+  return a;
+};
+
+type LinkPopoverState = {
+  open: boolean;
+  label: string;
+  url: string;
+  mode: 'insert' | 'edit';
+  source: 'visual' | 'markdown';
+  top: number;
+  left: number;
+  visualRange: Range | null;
+  visualLinkEl: HTMLAnchorElement | null;
+  mdStart: number;
+  mdEnd: number;
+  error: string;
 };
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -310,6 +387,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const formatBarRef = useRef<HTMLDivElement | null>(null);
   const [formatCanScrollRight, setFormatCanScrollRight] = useState(false);
   const [activeMarks, setActiveMarks] = useState<ActiveMarks>(EMPTY_ACTIVE_MARKS);
+  const editorHistoryRef = useRef<EditorHistory>(new EditorHistory({ maxEntries: 120, coalesceMs: 500 }));
+  const pendingMarksRef = useRef<Partial<Record<'highlight' | 'code', boolean>>>({});
+  const pendingExitMarksRef = useRef<Partial<Record<'highlight' | 'code', boolean>>>({});
+  const pendingHighlightColorRef = useRef<HighlightColor>(readStoredHighlightColor());
+  const lastPendingCaretKeyRef = useRef<string | null>(null);
+  const [highlightColor, setHighlightColor] = useState<HighlightColor>(readStoredHighlightColor);
+  const [highlightMenuOpen, setHighlightMenuOpen] = useState(false);
+  const [highlightMenuPos, setHighlightMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const highlightMenuRef = useRef<HTMLDivElement | null>(null);
+  const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [linkPopover, setLinkPopover] = useState<LinkPopoverState | null>(null);
+  const linkPopoverRef = useRef<HTMLDivElement | null>(null);
+  const linkUrlInputRef = useRef<HTMLInputElement | null>(null);
   const currentFontSize = note.fontSize || 17;
 
   const updateFormatScrollHint = useCallback(() => {
@@ -510,7 +600,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     latestTitleRef.current = note.title;
     setContent(note.content);
     setTitle(note.title);
-  }, [note.id, note.title, note.content]);
+    pendingMarksRef.current = {};
+    pendingExitMarksRef.current = {};
+    lastPendingCaretKeyRef.current = null;
+    setLinkPopover(null);
+    editorHistoryRef.current.reset(
+      note.content,
+      note.content.length,
+      note.content.length,
+      editMode === 'visual' ? 'visual' : 'markdown',
+    );
+  }, [note.id, note.title, note.content]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Başlık alanını içeriğe göre otomatik büyüt (uzun başlık taşmasın, alt satıra insin)
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
@@ -685,10 +785,44 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     saveChanges({ title: val });
   };
 
-  const handleContentChange = (val: string) => {
+  const recordEditorSnapshot = useCallback(
+    (
+      nextContent: string,
+      selStart: number,
+      selEnd: number,
+      historyMode: EditorHistoryMode,
+      options?: EditorHistoryPushOptions,
+    ) => {
+      editorHistoryRef.current.push(nextContent, selStart, selEnd, historyMode, options);
+    },
+    [],
+  );
+
+  const commitMarkdownContent = useCallback(
+    (
+      nextContent: string,
+      selStart: number,
+      selEnd = selStart,
+      options: EditorHistoryPushOptions = { forceNew: true, groupKey: 'action' },
+    ) => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        editorHistoryRef.current.syncSelection(textarea.selectionStart, textarea.selectionEnd, 'markdown');
+      }
+      latestContentRef.current = nextContent;
+      setContent(nextContent);
+      saveChanges({ content: nextContent });
+      recordEditorSnapshot(nextContent, selStart, selEnd, 'markdown', options);
+    },
+    [recordEditorSnapshot, saveChanges],
+  );
+
+  const handleContentChange = (val: string, selStart?: number, selEnd?: number) => {
+    const pos = selStart ?? val.length;
     latestContentRef.current = val;
     setContent(val);
     saveChanges({ content: val });
+    recordEditorSnapshot(val, pos, selEnd ?? pos, 'markdown', { groupKey: 'type' });
   };
 
   useEffect(() => {
@@ -698,13 +832,49 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [note.id, note.content, editMode]);
 
-  const handleVisualInput = useCallback(() => {
-    if (!visualEditorRef.current) return;
-    const md = htmlToMarkdown(visualEditorRef.current.innerHTML);
+  const handleVisualInput = useCallback((options?: EditorHistoryPushOptions) => {
+    const el = visualEditorRef.current;
+    if (!el) return;
+    const md = htmlToMarkdown(el.innerHTML);
+    const offsets = getVisualCaretOffsets(el);
     latestContentRef.current = md;
     setContent(md);
     saveChanges({ content: md });
-  }, [saveChanges]);
+    recordEditorSnapshot(md, offsets.start, offsets.end, 'visual', options ?? { groupKey: 'type' });
+  }, [recordEditorSnapshot, saveChanges]);
+
+  const performEditorUndoRedo = useCallback((direction: 'undo' | 'redo'): boolean => {
+    const hist = editorHistoryRef.current;
+    const snap = direction === 'undo' ? hist.undo() : hist.redo();
+    if (!snap) return false;
+    pendingMarksRef.current = {};
+    pendingExitMarksRef.current = {};
+    lastPendingCaretKeyRef.current = null;
+    latestContentRef.current = snap.content;
+    setContent(snap.content);
+    saveChanges({ content: snap.content });
+
+    if (editMode === 'visual' && visualEditorRef.current) {
+      const el = visualEditorRef.current;
+      el.innerHTML = markdownToHtml(snap.content);
+      scheduleTimeout(() => {
+        el.focus();
+        setVisualCaretOffsets(el, snap.selectionStart, snap.selectionEnd);
+        updateActiveMarks();
+      }, 0);
+    } else if (textareaRef.current) {
+      const textarea = textareaRef.current;
+      scheduleTimeout(() => {
+        textarea.focus();
+        const s = Math.min(snap.selectionStart, snap.content.length);
+        const e = Math.min(snap.selectionEnd, snap.content.length);
+        textarea.setSelectionRange(s, e);
+        updateActiveLinePosition();
+        updateActiveMarks();
+      }, 0);
+    }
+    return true;
+  }, [editMode, saveChanges, scheduleTimeout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchEditMode = useCallback((nextMode: 'visual' | 'split' | 'raw' | 'rich') => {
     if (editMode === 'visual' && visualEditorRef.current) {
@@ -713,15 +883,39 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         latestContentRef.current = md;
         setContent(md);
         saveChanges({ content: md });
+        recordEditorSnapshot(md, md.length, md.length, 'visual', { forceNew: true, groupKey: 'mode' });
       }
     }
+    pendingMarksRef.current = {};
+    pendingExitMarksRef.current = {};
+    lastPendingCaretKeyRef.current = null;
+    setLinkPopover(null);
     setEditMode(nextMode);
     soundEngine.playActionChime('high');
     scheduleTimeout(() => {
       if (nextMode === 'visual') visualEditorRef.current?.focus();
       else if (nextMode === 'raw' || nextMode === 'split') textareaRef.current?.focus();
     }, 50);
-  }, [editMode, setEditMode, saveChanges, scheduleTimeout]);
+  }, [editMode, recordEditorSnapshot, setEditMode, saveChanges, scheduleTimeout]);
+
+  useEffect(() => {
+    if (!highlightMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (highlightMenuRef.current?.contains(target)) return;
+      if (highlightPopoverRef.current?.contains(target)) return;
+      setHighlightMenuOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHighlightMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [highlightMenuOpen]);
 
   const updateActiveMarks = useCallback(() => {
     const applyNext = (next: ActiveMarks) => {
@@ -731,7 +925,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         prev.underline === next.underline &&
         prev.strike === next.strike &&
         prev.code === next.code &&
-        prev.highlight === next.highlight
+        prev.highlight === next.highlight &&
+        prev.highlightColor === next.highlightColor &&
+        prev.link === next.link
           ? prev
           : next
       );
@@ -744,21 +940,49 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         applyNext(EMPTY_ACTIVE_MARKS);
         return;
       }
-      let code = false;
-      let highlight = false;
-      let node: Node | null = sel.anchorNode;
-      while (node && node !== el) {
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const elem = node as HTMLElement;
-          const tag = elem.tagName.toLowerCase();
-          if (tag === 'code') code = true;
-          if (tag === 'mark') highlight = true;
-          else if (tag === 'span' && elem.style.backgroundColor && elem.style.backgroundColor !== 'transparent') {
-            highlight = true;
-          }
-        }
-        node = node.parentNode;
+
+      // Reset pending toggle flags if the user moved the caret somewhere else without typing
+      const caretKey = getNodeCaretKey(el);
+      if (lastPendingCaretKeyRef.current && caretKey !== lastPendingCaretKeyRef.current) {
+        pendingMarksRef.current = {};
+        pendingExitMarksRef.current = {};
+        lastPendingCaretKeyRef.current = null;
       }
+
+      let code = Boolean(findEnclosingInlineTag(el, sel.anchorNode, 'code'));
+      const enclosingMark = findEnclosingInlineTag(el, sel.anchorNode, 'mark');
+      let highlight = Boolean(enclosingMark);
+      let activeHlColor: HighlightColor | undefined = enclosingMark
+        ? sanitizeHighlightColor(enclosingMark.getAttribute('data-hl'))
+        : undefined;
+      if (!highlight) {
+        let node: Node | null = sel.anchorNode;
+        while (node && node !== el) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            const elem = node as HTMLElement;
+            if (elem.tagName.toLowerCase() === 'span' && elem.style.backgroundColor && elem.style.backgroundColor !== 'transparent') {
+              highlight = true;
+              activeHlColor = 'yellow';
+              break;
+            }
+          }
+          node = node.parentNode;
+        }
+      }
+      const link = Boolean(findEnclosingInlineTag(el, sel.anchorNode, 'a'));
+
+      // Reflect bas-çek pending toggle state immediately on the toolbar button
+      if (pendingMarksRef.current.highlight) {
+        highlight = true;
+        activeHlColor = pendingHighlightColorRef.current;
+      }
+      if (pendingExitMarksRef.current.highlight) {
+        highlight = false;
+        activeHlColor = undefined;
+      }
+      if (pendingMarksRef.current.code) code = true;
+      if (pendingExitMarksRef.current.code) code = false;
+
       let bold = false;
       let italic = false;
       let underline = false;
@@ -766,12 +990,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       try {
         bold = document.queryCommandState('bold');
         italic = document.queryCommandState('italic');
-        underline = document.queryCommandState('underline');
+        underline = link
+          ? Boolean(findEnclosingInlineTag(el, sel.anchorNode, 'u'))
+          : document.queryCommandState('underline');
         strike = document.queryCommandState('strikeThrough');
       } catch {
         // queryCommandState unsupported edge case
       }
-      applyNext({ bold, italic, underline, strike, code, highlight });
+      applyNext({
+        bold,
+        italic,
+        underline,
+        strike,
+        code,
+        highlight,
+        ...(activeHlColor ? { highlightColor: activeHlColor } : {}),
+        link,
+      });
       return;
     }
 
@@ -794,13 +1029,572 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return () => document.removeEventListener('selectionchange', updateActiveMarks);
   }, [updateActiveMarks]);
 
+  useEffect(() => {
+    if (!linkPopover?.open) return;
+    scheduleTimeout(() => linkUrlInputRef.current?.focus(), 10);
+    const onOutside = (e: MouseEvent) => {
+      if (linkPopoverRef.current && !linkPopoverRef.current.contains(e.target as Node)) {
+        setLinkPopover(null);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [linkPopover?.open, scheduleTimeout]);
+
   const handleVisualPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
     const plainText = e.clipboardData.getData('text/plain');
     if (!plainText) return;
+    const el = visualEditorRef.current;
+    if (el) {
+      const offsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(offsets.start, offsets.end, 'visual');
+    }
     document.execCommand('insertText', false, plainText);
-    handleVisualInput();
+    handleVisualInput({ forceNew: true, groupKey: 'paste' });
   };
+
+  /**
+   * Handle bas-çek (toggle ON / OFF) text insertion in visual contentEditable mode
+   * for `<mark>` and `<code>` using the NATIVE DOM `beforeinput` InputEvent
+   * (React 19's synthetic `onBeforeInput` lacks `inputType` and cannot intercept reliably).
+   */
+  const handleVisualBeforeInput = useCallback((e: InputEvent) => {
+    if (e.isComposing) return;
+    const el = visualEditorRef.current;
+    if (!el) return;
+
+    const pendingOn: Array<'highlight' | 'code'> = [];
+    if (pendingMarksRef.current.highlight) pendingOn.push('highlight');
+    if (pendingMarksRef.current.code) pendingOn.push('code');
+    const pendingOff: Array<'highlight' | 'code'> = [];
+    if (pendingExitMarksRef.current.highlight) pendingOff.push('highlight');
+    if (pendingExitMarksRef.current.code) pendingOff.push('code');
+
+    if (pendingOn.length === 0 && pendingOff.length === 0) return;
+
+    const inputType = typeof e.inputType === 'string' ? e.inputType : '';
+
+    // Backspace / delete cancels pending toggle cleanly
+    if (inputType.startsWith('delete')) {
+      pendingMarksRef.current = {};
+      pendingExitMarksRef.current = {};
+      lastPendingCaretKeyRef.current = null;
+      scheduleTimeout(updateActiveMarks, 0);
+      return;
+    }
+
+    if (inputType !== 'insertText' || !e.data) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed) return;
+
+    const preOffsets = getVisualCaretOffsets(el);
+    editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+
+    // Case 1: Exiting an active <mark>/<code> (split if in middle, insert sibling text node after if at end)
+    if (pendingOff.length > 0) {
+      const exitFmt = pendingOff[0];
+      const tag = exitFmt === 'highlight' ? 'mark' : 'code';
+      const enclosing = findEnclosingInlineTag(el, range.startContainer, tag);
+      if (enclosing && enclosing.parentNode) {
+        e.preventDefault();
+        const atEnd = isCaretAtEndOfElement(enclosing, range);
+        const atStart = isCaretAtStartOfElement(enclosing, range);
+        const plainNode = document.createTextNode(e.data);
+
+        if (atEnd) {
+          enclosing.parentNode.insertBefore(plainNode, enclosing.nextSibling);
+        } else if (atStart) {
+          enclosing.parentNode.insertBefore(plainNode, enclosing);
+        } else {
+          // Split enclosing inline element cleanly at caret
+          const afterRange = document.createRange();
+          afterRange.setStart(range.startContainer, range.startOffset);
+          afterRange.setEnd(enclosing, enclosing.childNodes.length);
+          const trailingFrag = afterRange.extractContents();
+          const trailingColor =
+            exitFmt === 'highlight'
+              ? sanitizeHighlightColor(enclosing.getAttribute('data-hl'))
+              : undefined;
+          const trailingEl = createStyledInlineElement(exitFmt, undefined, trailingColor);
+          trailingEl.appendChild(trailingFrag);
+          const refNode = enclosing.nextSibling;
+          enclosing.parentNode.insertBefore(plainNode, refNode);
+          if (trailingEl.textContent && trailingEl.textContent.length > 0) {
+            enclosing.parentNode.insertBefore(trailingEl, refNode);
+          }
+        }
+
+        const nextRange = document.createRange();
+        nextRange.setStart(plainNode, plainNode.length);
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+        pendingExitMarksRef.current[exitFmt] = false;
+        lastPendingCaretKeyRef.current = null;
+        handleVisualInput({ forceNew: true, groupKey: 'format-exit' });
+        updateActiveMarks();
+        return;
+      }
+      pendingExitMarksRef.current = {};
+      lastPendingCaretKeyRef.current = null;
+    }
+
+    // Case 2: Opening a new <mark>/<code> span on first typed character
+    if (pendingOn.length > 0) {
+      e.preventDefault();
+      let innerMost: HTMLElement | null = null;
+      let outerMost: HTMLElement | null = null;
+      for (const fmt of pendingOn) {
+        const elem = createStyledInlineElement(
+          fmt,
+          undefined,
+          fmt === 'highlight' ? pendingHighlightColorRef.current : undefined,
+        );
+        if (!outerMost) outerMost = elem;
+        if (innerMost) innerMost.appendChild(elem);
+        innerMost = elem;
+      }
+      const textNode = document.createTextNode(e.data);
+      innerMost!.appendChild(textNode);
+
+      // Ensure empty contentEditable has a line container <div>
+      if (el.childNodes.length === 0) {
+        const lineDiv = document.createElement('div');
+        lineDiv.appendChild(outerMost!);
+        el.appendChild(lineDiv);
+      } else {
+        range.insertNode(outerMost!);
+      }
+
+      const nextRange = document.createRange();
+      nextRange.setStart(textNode, textNode.length);
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+      pendingMarksRef.current = {};
+      lastPendingCaretKeyRef.current = null;
+      handleVisualInput({ forceNew: true, groupKey: 'format-open' });
+      updateActiveMarks();
+    }
+  }, [handleVisualInput, scheduleTimeout, updateActiveMarks]);
+
+  useEffect(() => {
+    if (editMode !== 'visual') return;
+    const el = visualEditorRef.current;
+    if (!el) return;
+    el.addEventListener('beforeinput', handleVisualBeforeInput);
+    return () => el.removeEventListener('beforeinput', handleVisualBeforeInput);
+  }, [editMode, handleVisualBeforeInput]);
+
+  const openLinkPopover = useCallback((source: 'visual' | 'markdown') => {
+    const toolbarEl = formatBarRef.current?.closest('.studio-document-toolbar');
+    const toolbarRect = toolbarEl?.getBoundingClientRect();
+    const baseTop = toolbarRect ? Math.min(window.innerHeight - 210, toolbarRect.bottom + 8) : 96;
+    const baseLeft = toolbarRect ? Math.max(12, Math.min(window.innerWidth - 340, toolbarRect.right - 340)) : 24;
+
+    if (source === 'visual') {
+      const el = visualEditorRef.current;
+      if (!el) return;
+      const sel = window.getSelection();
+      const hasSelInEditor = Boolean(sel && sel.rangeCount > 0 && el.contains(sel.anchorNode));
+      const range = hasSelInEditor && sel ? sel.getRangeAt(0).cloneRange() : null;
+      const existingAnchor = hasSelInEditor && sel ? (findEnclosingInlineTag(el, sel.anchorNode, 'a') as HTMLAnchorElement | null) : null;
+      if (existingAnchor) {
+        setLinkPopover({
+          open: true,
+          label: existingAnchor.textContent || '',
+          url: existingAnchor.getAttribute('href') || '',
+          mode: 'edit',
+          source: 'visual',
+          top: baseTop,
+          left: baseLeft,
+          visualRange: range,
+          visualLinkEl: existingAnchor,
+          mdStart: 0,
+          mdEnd: 0,
+          error: '',
+        });
+        return;
+      }
+      const selectedText = range ? range.toString() : '';
+      setLinkPopover({
+        open: true,
+        label: selectedText,
+        url: '',
+        mode: 'insert',
+        source: 'visual',
+        top: baseTop,
+        left: baseLeft,
+        visualRange: range,
+        visualLinkEl: null,
+        mdStart: 0,
+        mdEnd: 0,
+        error: '',
+      });
+      return;
+    }
+
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      if (editMode === 'rich') {
+        setEditMode('split');
+        scheduleTimeout(() => openLinkPopover('markdown'), 60);
+      }
+      return;
+    }
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const val = textarea.value;
+    const enclosing = findEnclosingMarkdownLink(val, start, end);
+    if (enclosing) {
+      setLinkPopover({
+        open: true,
+        label: enclosing.label,
+        url: enclosing.url,
+        mode: 'edit',
+        source: 'markdown',
+        top: baseTop,
+        left: baseLeft,
+        visualRange: null,
+        visualLinkEl: null,
+        mdStart: enclosing.start,
+        mdEnd: enclosing.end,
+        error: '',
+      });
+      return;
+    }
+    setLinkPopover({
+      open: true,
+      label: val.slice(start, end),
+      url: '',
+      mode: 'insert',
+      source: 'markdown',
+      top: baseTop,
+      left: baseLeft,
+      visualRange: null,
+      visualLinkEl: null,
+      mdStart: start,
+      mdEnd: end,
+      error: '',
+    });
+  }, [editMode, scheduleTimeout, setEditMode]);
+
+  const applyLinkPopover = useCallback(() => {
+    if (!linkPopover) return;
+    const safeUrl = sanitizeLinkUrl(linkPopover.url);
+    if (!safeUrl) {
+      setLinkPopover((prev) => (prev ? { ...prev, error: 'Geçerli bir bağlantı adresi gir (https://, http://, mailto: veya /yol).' } : prev));
+      return;
+    }
+    const label = linkPopover.label.trim() || safeUrl;
+
+    if (linkPopover.source === 'visual') {
+      const el = visualEditorRef.current;
+      if (!el) return;
+      el.focus();
+      const offsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(offsets.start, offsets.end, 'visual');
+      if (linkPopover.mode === 'edit' && linkPopover.visualLinkEl && el.contains(linkPopover.visualLinkEl)) {
+        const a = linkPopover.visualLinkEl;
+        a.setAttribute('href', safeUrl);
+        a.setAttribute('data-ivory-link', 'true');
+        a.setAttribute('rel', 'noopener noreferrer');
+        a.setAttribute('style', MARK_STYLE_LINK);
+        a.textContent = label;
+        const sel = window.getSelection();
+        if (sel) {
+          const r = document.createRange();
+          r.setStartAfter(a);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      } else {
+        const a = createStyledLinkElement(label, safeUrl);
+        const sel = window.getSelection();
+        const range = linkPopover.visualRange;
+        if (range && el.contains(range.commonAncestorContainer)) {
+          range.deleteContents();
+          range.insertNode(a);
+        } else if (el.childNodes.length === 0) {
+          const div = document.createElement('div');
+          div.appendChild(a);
+          el.appendChild(div);
+        } else {
+          const last = el.lastElementChild || el;
+          last.appendChild(a);
+        }
+        if (sel) {
+          const r = document.createRange();
+          r.setStartAfter(a);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      }
+      setLinkPopover(null);
+      handleVisualInput({ forceNew: true, groupKey: 'link' });
+      updateActiveMarks();
+      soundEngine.playActionChime('high');
+      return;
+    }
+
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const val = textarea.value;
+    const insertion = `[${label}](${safeUrl})`;
+    const next = val.slice(0, linkPopover.mdStart) + insertion + val.slice(linkPopover.mdEnd);
+    const nextCursor = linkPopover.mdStart + insertion.length;
+    setLinkPopover(null);
+    commitMarkdownContent(next, nextCursor, nextCursor, { forceNew: true, groupKey: 'link' });
+    soundEngine.playActionChime('high');
+    scheduleTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(nextCursor, nextCursor);
+      updateActiveLinePosition();
+      updateActiveMarks();
+    }, 0);
+  }, [commitMarkdownContent, handleVisualInput, linkPopover, scheduleTimeout, updateActiveLinePosition, updateActiveMarks]);
+
+  const removeLinkFromPopover = useCallback(() => {
+    if (!linkPopover || linkPopover.mode !== 'edit') return;
+
+    if (linkPopover.source === 'visual') {
+      const el = visualEditorRef.current;
+      const a = linkPopover.visualLinkEl;
+      if (!el || !a || !a.parentNode) return;
+      el.focus();
+      const offsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(offsets.start, offsets.end, 'visual');
+      const textNode = document.createTextNode(a.textContent || '');
+      a.parentNode.replaceChild(textNode, a);
+      const sel = window.getSelection();
+      if (sel) {
+        const r = document.createRange();
+        r.setStart(textNode, textNode.length);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      setLinkPopover(null);
+      handleVisualInput({ forceNew: true, groupKey: 'link-remove' });
+      updateActiveMarks();
+      soundEngine.playActionChime('low');
+      return;
+    }
+
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const val = textarea.value;
+    const plainLabel = linkPopover.label;
+    const next = val.slice(0, linkPopover.mdStart) + plainLabel + val.slice(linkPopover.mdEnd);
+    const nextEnd = linkPopover.mdStart + plainLabel.length;
+    setLinkPopover(null);
+    commitMarkdownContent(next, linkPopover.mdStart, nextEnd, { forceNew: true, groupKey: 'link-remove' });
+    soundEngine.playActionChime('low');
+    scheduleTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(linkPopover.mdStart, nextEnd);
+      updateActiveLinePosition();
+      updateActiveMarks();
+    }, 0);
+  }, [commitMarkdownContent, handleVisualInput, linkPopover, scheduleTimeout, updateActiveLinePosition, updateActiveMarks]);
+
+  const toggleVisualInlineElement = useCallback((
+    fmt: 'highlight' | 'code',
+    options?: { highlightColor?: HighlightColor; removeHighlight?: boolean; explicitColorPick?: boolean },
+  ) => {
+    const el = visualEditorRef.current;
+    if (!el) return;
+    const chosenColor = fmt === 'highlight' ? sanitizeHighlightColor(options?.highlightColor ?? highlightColor) : DEFAULT_HIGHLIGHT_COLOR;
+    el.focus();
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) {
+      if (options?.removeHighlight) {
+        pendingMarksRef.current[fmt] = false;
+        pendingExitMarksRef.current[fmt] = false;
+      } else {
+        if (fmt === 'highlight') pendingHighlightColorRef.current = chosenColor;
+        pendingMarksRef.current[fmt] = options?.explicitColorPick ? true : !pendingMarksRef.current[fmt];
+        pendingExitMarksRef.current[fmt] = false;
+      }
+      lastPendingCaretKeyRef.current = getNodeCaretKey(el);
+      updateActiveMarks();
+      return;
+    }
+
+    const tag = fmt === 'highlight' ? 'mark' : 'code';
+    const range = sel.getRangeAt(0);
+
+    // 1. Non-collapsed selection -> wrap, switch color, or unwrap cleanly (true toggle)
+    if (!range.collapsed) {
+      pendingMarksRef.current[fmt] = false;
+      pendingExitMarksRef.current[fmt] = false;
+      lastPendingCaretKeyRef.current = null;
+
+      const preOffsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+
+      const enclosingStart = findEnclosingInlineTag(el, range.startContainer, tag);
+      const enclosingEnd = findEnclosingInlineTag(el, range.endContainer, tag);
+
+      if (enclosingStart && enclosingStart === enclosingEnd && enclosingStart.parentNode) {
+        const currentColor = fmt === 'highlight' ? sanitizeHighlightColor(enclosingStart.getAttribute('data-hl')) : DEFAULT_HIGHLIGHT_COLOR;
+        const shouldSwitchColor =
+          fmt === 'highlight' &&
+          !options?.removeHighlight &&
+          options?.explicitColorPick &&
+          currentColor !== chosenColor;
+
+        const fullText = enclosingStart.textContent || '';
+        const selectedText = range.toString();
+
+        if (shouldSwitchColor) {
+          if (selectedText.length === fullText.length) {
+            enclosingStart.setAttribute('class', 'ivory-hl');
+            enclosingStart.setAttribute('data-hl', chosenColor);
+            enclosingStart.setAttribute('style', getHighlightInlineStyle(chosenColor));
+          } else {
+            const beforeRange = document.createRange();
+            beforeRange.setStart(enclosingStart, 0);
+            beforeRange.setEnd(range.startContainer, range.startOffset);
+            const afterRange = document.createRange();
+            afterRange.setStart(range.endContainer, range.endOffset);
+            afterRange.setEnd(enclosingStart, enclosingStart.childNodes.length);
+
+            const beforeText = beforeRange.toString();
+            const afterText = afterRange.toString();
+            const parent = enclosingStart.parentNode;
+            const refNode = enclosingStart.nextSibling;
+
+            const updatedEl = createStyledInlineElement('highlight', selectedText, chosenColor);
+            if (beforeText.length > 0) {
+              enclosingStart.textContent = beforeText;
+              parent.insertBefore(updatedEl, refNode);
+            } else {
+              parent.replaceChild(updatedEl, enclosingStart);
+            }
+            if (afterText.length > 0) {
+              const afterEl = createStyledInlineElement('highlight', afterText, currentColor);
+              parent.insertBefore(afterEl, updatedEl.nextSibling);
+            }
+            const nextRange = document.createRange();
+            nextRange.selectNodeContents(updatedEl);
+            sel.removeAllRanges();
+            sel.addRange(nextRange);
+          }
+        } else if (selectedText.length === fullText.length) {
+          // Selection is inside an existing <mark>/<code> -> unwrap whole element
+          const textNode = document.createTextNode(fullText);
+          enclosingStart.parentNode.replaceChild(textNode, enclosingStart);
+          const nextRange = document.createRange();
+          nextRange.setStart(textNode, 0);
+          nextRange.setEnd(textNode, textNode.length);
+          sel.removeAllRanges();
+          sel.addRange(nextRange);
+        } else {
+          // Split into [before?] [plain selected] [after?]
+          const beforeRange = document.createRange();
+          beforeRange.setStart(enclosingStart, 0);
+          beforeRange.setEnd(range.startContainer, range.startOffset);
+          const afterRange = document.createRange();
+          afterRange.setStart(range.endContainer, range.endOffset);
+          afterRange.setEnd(enclosingStart, enclosingStart.childNodes.length);
+
+          const beforeText = beforeRange.toString();
+          const afterText = afterRange.toString();
+          const parent = enclosingStart.parentNode;
+          const refNode = enclosingStart.nextSibling;
+
+          const plainNode = document.createTextNode(selectedText);
+          if (beforeText.length > 0) {
+            enclosingStart.textContent = beforeText;
+            parent.insertBefore(plainNode, refNode);
+          } else {
+            parent.replaceChild(plainNode, enclosingStart);
+          }
+          if (afterText.length > 0) {
+            const afterEl = createStyledInlineElement(fmt, afterText, currentColor);
+            parent.insertBefore(afterEl, plainNode.nextSibling);
+          }
+          const nextRange = document.createRange();
+          nextRange.setStart(plainNode, 0);
+          nextRange.setEnd(plainNode, plainNode.length);
+          sel.removeAllRanges();
+          sel.addRange(nextRange);
+        }
+      } else if (!options?.removeHighlight) {
+        // Wrap selection in a single clean <mark>/<code> without double-nesting same tag
+        const fragment = range.extractContents();
+        fragment.querySelectorAll?.(tag).forEach((inner) => {
+          const parent = inner.parentNode;
+          if (!parent) return;
+          while (inner.firstChild) parent.insertBefore(inner.firstChild, inner);
+          parent.removeChild(inner);
+        });
+        const wrapper = createStyledInlineElement(fmt, undefined, chosenColor);
+        wrapper.appendChild(fragment);
+        range.insertNode(wrapper);
+        const nextRange = document.createRange();
+        nextRange.selectNodeContents(wrapper);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+
+      handleVisualInput({ forceNew: true, groupKey: 'format' });
+      updateActiveMarks();
+      soundEngine.playActionChime('high');
+      return;
+    }
+
+    // 2. Collapsed caret -> remove, recolor existing mark, or bas-çek toggle ON / OFF for subsequent typing!
+    const enclosing = findEnclosingInlineTag(el, range.startContainer, tag);
+    if (enclosing) {
+      const currentColor = fmt === 'highlight' ? sanitizeHighlightColor(enclosing.getAttribute('data-hl')) : DEFAULT_HIGHLIGHT_COLOR;
+      if (fmt === 'highlight' && options?.removeHighlight && enclosing.parentNode) {
+        const textNode = document.createTextNode(enclosing.textContent || '');
+        enclosing.parentNode.replaceChild(textNode, enclosing);
+        const nextRange = document.createRange();
+        nextRange.setStart(textNode, Math.min(textNode.length, range.startOffset));
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+        pendingMarksRef.current[fmt] = false;
+        pendingExitMarksRef.current[fmt] = false;
+        handleVisualInput({ forceNew: true, groupKey: 'format' });
+        updateActiveMarks();
+        soundEngine.playActionChime('high');
+        return;
+      }
+      if (fmt === 'highlight' && options?.explicitColorPick && currentColor !== chosenColor) {
+        enclosing.setAttribute('class', 'ivory-hl');
+        enclosing.setAttribute('data-hl', chosenColor);
+        enclosing.setAttribute('style', getHighlightInlineStyle(chosenColor));
+        pendingHighlightColorRef.current = chosenColor;
+        pendingMarksRef.current[fmt] = false;
+        pendingExitMarksRef.current[fmt] = false;
+        handleVisualInput({ forceNew: true, groupKey: 'format' });
+        updateActiveMarks();
+        soundEngine.playActionChime('high');
+        return;
+      }
+      pendingMarksRef.current[fmt] = false;
+      pendingExitMarksRef.current[fmt] = !pendingExitMarksRef.current[fmt];
+    } else if (options?.removeHighlight) {
+      pendingMarksRef.current[fmt] = false;
+      pendingExitMarksRef.current[fmt] = false;
+    } else {
+      if (fmt === 'highlight') pendingHighlightColorRef.current = chosenColor;
+      pendingExitMarksRef.current[fmt] = false;
+      pendingMarksRef.current[fmt] = options?.explicitColorPick ? true : !pendingMarksRef.current[fmt];
+    }
+    lastPendingCaretKeyRef.current = getNodeCaretKey(el);
+    updateActiveMarks();
+    soundEngine.playActionChime('high');
+  }, [handleVisualInput, highlightColor, updateActiveMarks]);
 
   const handleVisualKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -808,42 +1602,52 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     if (isMod && !e.altKey) {
       const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        e.stopPropagation();
+        performEditorUndoRedo(e.shiftKey ? 'redo' : 'undo');
+        return;
+      }
+      if (key === 'y') {
+        e.preventDefault();
+        e.stopPropagation();
+        performEditorUndoRedo('redo');
+        return;
+      }
       if (key === 'b') {
         e.preventDefault();
-        document.execCommand('bold', false);
-        handleVisualInput();
-        soundEngine.playActionChime('high');
+        applyToolbarFormat('bold');
         return;
       }
       if (key === 'i') {
         e.preventDefault();
-        document.execCommand('italic', false);
-        handleVisualInput();
-        soundEngine.playActionChime('high');
+        applyToolbarFormat('italic');
         return;
       }
       if (key === 'u') {
         e.preventDefault();
-        document.execCommand('underline', false);
-        handleVisualInput();
-        soundEngine.playActionChime('high');
+        applyToolbarFormat('underline');
+        return;
+      }
+      if (key === 'e') {
+        e.preventDefault();
+        applyToolbarFormat('code');
+        return;
+      }
+      if (key === 'k') {
+        e.preventDefault();
+        e.stopPropagation();
+        applyToolbarFormat('link');
         return;
       }
       if (e.shiftKey && (key === 's' || key === 'x')) {
         e.preventDefault();
-        document.execCommand('strikeThrough', false);
-        handleVisualInput();
-        soundEngine.playActionChime('high');
+        applyToolbarFormat('strike');
         return;
       }
       if (e.shiftKey && key === 'h') {
         e.preventDefault();
-        const sel = window.getSelection();
-        const selectedText = sel?.toString() || 'vurgu';
-        const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        document.execCommand('insertHTML', false, `<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">${escaped}</mark>`);
-        handleVisualInput();
-        soundEngine.playActionChime('high');
+        applyToolbarFormat('highlight');
         return;
       }
     }
@@ -862,35 +1666,78 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   };
 
-  const applyToolbarFormat = (format: 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'code' | 'link') => {
+  const applyHighlightChoice = (color: HighlightColor | 'remove') => {
+    setHighlightMenuOpen(false);
+    if (color === 'remove') {
+      if (editMode === 'visual') {
+        toggleVisualInlineElement('highlight', { removeHighlight: true });
+      } else {
+        applyFormatting('highlight', { removeHighlight: true });
+        scheduleTimeout(updateActiveMarks, 10);
+      }
+      return;
+    }
+    setHighlightColor(color);
+    pendingHighlightColorRef.current = color;
+    try {
+      localStorage.setItem(HIGHLIGHT_COLOR_STORAGE_KEY, color);
+    } catch {
+      // Depolama erişimi yoksa sessizce yoksay
+    }
+    if (editMode === 'visual') {
+      toggleVisualInlineElement('highlight', { highlightColor: color, explicitColorPick: true });
+    } else {
+      applyFormatting('highlight', { highlightColor: color });
+      scheduleTimeout(updateActiveMarks, 10);
+    }
+  };
+
+  const toggleHighlightPopover = () => {
+    if (highlightMenuOpen) {
+      setHighlightMenuOpen(false);
+      return;
+    }
+    const anchor = highlightMenuRef.current;
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      const maxLeft = Math.max(8, window.innerWidth - 212);
+      setHighlightMenuPos({
+        top: rect.bottom + 6,
+        left: Math.min(Math.max(8, rect.left), maxLeft),
+      });
+    }
+    setHighlightMenuOpen(true);
+  };
+
+  const applyToolbarFormat = (format: InlineFormat) => {
+    if (format === 'link') {
+      openLinkPopover(editMode === 'visual' ? 'visual' : 'markdown');
+      return;
+    }
+
     if (editMode === 'visual') {
       const el = visualEditorRef.current;
       if (!el) return;
+      if (format === 'highlight') {
+        toggleVisualInlineElement('highlight', { highlightColor });
+        return;
+      }
+      if (format === 'code') {
+        toggleVisualInlineElement('code');
+        return;
+      }
       el.focus();
+      const preOffsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
       if (format === 'bold') document.execCommand('bold', false);
       else if (format === 'italic') document.execCommand('italic', false);
       else if (format === 'underline') document.execCommand('underline', false);
       else if (format === 'strike') document.execCommand('strikeThrough', false);
-      else if (format === 'highlight') {
-        const sel = window.getSelection();
-        const selectedText = sel?.toString() || 'vurgu';
-        const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        document.execCommand('insertHTML', false, `<mark style="background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--text-strong);padding:1px 4px;border-radius:var(--radius-xs);">${escaped}</mark>`);
-      } else if (format === 'code') {
-        const sel = window.getSelection();
-        const selectedText = sel?.toString() || 'kod';
-        const escaped = selectedText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        document.execCommand('insertHTML', false, `<code style="background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-strong);padding:2px 5px;border-radius:var(--radius-xs);font-family:var(--mono);font-size:0.9em;">${escaped}</code>`);
-      } else if (format === 'link') {
-        const sel = window.getSelection();
-        const selectedText = sel?.toString() || 'bağlantı';
-        document.execCommand('insertText', false, `[${selectedText}](https://)`);
-      }
-      handleVisualInput();
+      handleVisualInput({ forceNew: true, groupKey: 'format' });
       updateActiveMarks();
       soundEngine.playActionChime('high');
     } else {
-      applyFormatting(format);
+      applyFormatting(format, format === 'highlight' ? { highlightColor } : undefined);
       scheduleTimeout(updateActiveMarks, 10);
     }
   };
@@ -1050,10 +1897,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const trail = end < val.length && val[end] !== '\n' ? '\n' : '';
       const block = `${lead}\`\`\`\n${selected}\n\`\`\`${trail}`;
       const newContent = val.slice(0, start) + block + val.slice(end);
-      latestContentRef.current = newContent;
-      setContent(newContent);
-      saveChanges({ content: newContent });
       const cursorPos = start + lead.length + 4 + selected.length;
+      commitMarkdownContent(newContent, cursorPos, cursorPos, { forceNew: true, groupKey: 'block' });
       scheduleTimeout(() => {
         textarea.focus();
         textarea.setSelectionRange(cursorPos, cursorPos);
@@ -1071,9 +1916,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (e.nativeEvent.isComposing) return;
     const isMod = e.ctrlKey || e.metaKey;
 
-    // Formatting shortcuts (Ctrl+B: bold, Ctrl+I: italic, Ctrl+U: underline, etc.)
+    // Formatting & history shortcuts
     if (isMod && !e.altKey) {
       const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        e.stopPropagation();
+        performEditorUndoRedo(e.shiftKey ? 'redo' : 'undo');
+        return;
+      }
+      if (key === 'y') {
+        e.preventDefault();
+        e.stopPropagation();
+        performEditorUndoRedo('redo');
+        return;
+      }
       if (key === 'b') {
         e.preventDefault();
         applyToolbarFormat('bold');
@@ -1096,6 +1953,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
       if (key === 'k') {
         e.preventDefault();
+        e.stopPropagation();
         applyToolbarFormat('link');
         return;
       }
@@ -1146,9 +2004,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (before === prefix && after === suffix) {
             e.preventDefault();
             const newContent = val.substring(0, pos - prefix.length) + val.substring(pos + suffix.length);
-            setContent(newContent);
-            saveChanges({ content: newContent });
             const newPos = pos - prefix.length;
+            commitMarkdownContent(newContent, newPos, newPos, { forceNew: true, groupKey: 'erase' });
             scheduleTimeout(() => {
               textarea.focus();
               textarea.setSelectionRange(newPos, newPos);
@@ -1212,11 +2069,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         // Shift+Tab: Remove 2 spaces of indentation
         if (currentLine.startsWith('  ')) {
           const newContent = val.slice(0, lineStart) + currentLine.slice(2);
-          setContent(newContent);
-          saveChanges({ content: newContent });
+          const newCursor = Math.max(lineStart, pos - 2);
+          commitMarkdownContent(newContent, newCursor, newCursor, { forceNew: true, groupKey: 'indent' });
           scheduleTimeout(() => {
             textarea.focus();
-            const newCursor = Math.max(lineStart, pos - 2);
             textarea.setSelectionRange(newCursor, newCursor);
             updateActiveLinePosition();
           }, 0);
@@ -1224,8 +2080,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       } else {
         // Tab: Insert 2 spaces at start of line
         const newContent = val.slice(0, lineStart) + '  ' + val.slice(lineStart);
-        setContent(newContent);
-        saveChanges({ content: newContent });
+        commitMarkdownContent(newContent, pos + 2, endPos + 2, { forceNew: true, groupKey: 'indent' });
         scheduleTimeout(() => {
           textarea.focus();
           textarea.setSelectionRange(pos + 2, endPos + 2);
@@ -1254,8 +2109,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         lines[targetLineIdx] = line.replace(/^(\s*-\s)\[ \]/, '$1[x]');
         const updated = lines.join('\n');
-        setContent(updated);
-        saveChanges({ content: updated });
+        commitMarkdownContent(updated, pos, pos, { forceNew: true, groupKey: 'checkbox' });
 
         const hasRemainingOpen = lines.some((l) => /^(\s*-\s)\[ \]/.test(l));
         if (!hasRemainingOpen) {
@@ -1273,8 +2127,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         lines[targetLineIdx] = line.replace(/^(\s*-\s)\[[xX]\]/, '$1[ ]');
         const updated = lines.join('\n');
-        setContent(updated);
-        saveChanges({ content: updated });
+        commitMarkdownContent(updated, pos, pos, { forceNew: true, groupKey: 'checkbox' });
         soundEngine.playActionChime('low');
         return;
       }
@@ -1292,8 +2145,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         const lineStartPos = pos - currentLine.length;
         const newContent = val.slice(0, lineStartPos) + '\n' + val.slice(pos);
-        setContent(newContent);
-        saveChanges({ content: newContent });
+        commitMarkdownContent(newContent, lineStartPos + 1, lineStartPos + 1, { forceNew: true, groupKey: 'list-exit' });
         scheduleTimeout(() => {
           textarea.focus();
           textarea.setSelectionRange(lineStartPos + 1, lineStartPos + 1);
@@ -1420,14 +2272,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const newLine = prefix + cleanLine;
     const newContent = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
-    latestContentRef.current = newContent;
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    const newCursor = lineStart + newLine.length;
+    commitMarkdownContent(newContent, newCursor, newCursor, { forceNew: true, groupKey: 'block' });
     soundEngine.playActionChime('high');
 
     scheduleTimeout(() => {
       textarea.focus();
-      const newCursor = lineStart + newLine.length;
       textarea.setSelectionRange(newCursor, newCursor);
       updateActiveLinePosition();
     }, 10);
@@ -1446,12 +2296,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const currentLine = val.slice(lineStart, lineEnd);
     
     const newContent = val.slice(0, lineEnd) + '\n' + currentLine + val.slice(lineEnd);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    const newPos = lineEnd + 1 + currentLine.length;
+    commitMarkdownContent(newContent, newPos, newPos, { forceNew: true, groupKey: 'line' });
     soundEngine.playActionChime('high');
     scheduleTimeout(() => {
       textarea.focus();
-      const newPos = lineEnd + 1 + currentLine.length;
       textarea.setSelectionRange(newPos, newPos);
       updateActiveLinePosition();
     }, 10);
@@ -1468,12 +2317,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     lines.splice(lineIdx, 1);
     const newContent = lines.join('\n');
     const cursor = lines.slice(0, Math.min(lineIdx, lines.length)).reduce((total, line) => total + line.length + 1, 0);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    const safeCursor = Math.min(cursor, newContent.length);
+    commitMarkdownContent(newContent, safeCursor, safeCursor, { forceNew: true, groupKey: 'line' });
     soundEngine.playActionChime('low');
     scheduleTimeout(() => {
       textarea.focus();
-      const safeCursor = Math.min(cursor, newContent.length);
       textarea.setSelectionRange(safeCursor, safeCursor);
       updateActiveLinePosition();
     }, 10);
@@ -1504,8 +2352,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const targetIndex = lineIdx - 1;
     const targetStart = lines.slice(0, targetIndex).reduce((total, line) => total + line.length + 1, 0);
     const targetCursor = targetStart + Math.min(column, lines[targetIndex].length);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    commitMarkdownContent(newContent, targetCursor, targetCursor, { forceNew: true, groupKey: 'line-move' });
     soundEngine.playActionChime('high');
     scheduleTimeout(() => {
       textarea.focus();
@@ -1539,8 +2386,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const targetIndex = lineIdx + 1;
     const targetStart = lines.slice(0, targetIndex).reduce((total, line) => total + line.length + 1, 0);
     const targetCursor = targetStart + Math.min(column, lines[targetIndex].length);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    commitMarkdownContent(newContent, targetCursor, targetCursor, { forceNew: true, groupKey: 'line-move' });
     soundEngine.playActionChime('high');
     scheduleTimeout(() => {
       textarea.focus();
@@ -1576,13 +2422,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const current = textarea.value;
 
     const newContent = current.substring(0, start) + insertion + current.substring(end);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    const nextPos = start + insertion.length;
+    commitMarkdownContent(newContent, nextPos, nextPos, { forceNew: true, groupKey: 'insert' });
 
     scheduleTimeout(() => {
       textarea.focus();
-      textarea.selectionStart = start + insertion.length;
-      textarea.selectionEnd = start + insertion.length;
+      textarea.selectionStart = nextPos;
+      textarea.selectionEnd = nextPos;
       updateActiveLinePosition();
     }, 0);
   };
@@ -1630,8 +2476,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const separator = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
     const newContent = before + separator + insertion + after;
     const cursor = before.length + separator.length + insertion.length;
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    commitMarkdownContent(newContent, cursor, cursor, { forceNew: true, groupKey: 'block' });
     scheduleTimeout(() => {
       textarea.focus();
       textarea.setSelectionRange(cursor, cursor);
@@ -1763,10 +2608,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     // Completely replace the '/' with the new block template
     const newContent = currentVal.substring(0, cutStart) + insertion + currentVal.substring(cutEnd);
-    setContent(newContent);
-    saveChanges({ content: newContent });
-
     const newCursor = cutStart + insertion.length;
+    commitMarkdownContent(newContent, newCursor, newCursor, { forceNew: true, groupKey: 'slash' });
     scheduleTimeout(() => {
       textarea.focus();
       textarea.setSelectionRange(newCursor, newCursor);
@@ -1776,7 +2619,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
-    handleContentChange(val);
+    handleContentChange(val, e.target.selectionStart, e.target.selectionEnd);
     updateActiveLinePosition();
 
     const pos = e.target.selectionStart;
@@ -1818,10 +2661,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (lastOpen !== -1 && !textBefore.slice(lastOpen + 2).includes(']]') && !textBefore.slice(lastOpen + 2).includes('\n')) {
       const insertion = `${targetTitle}]] `;
       const newContent = val.slice(0, lastOpen + 2) + insertion + val.slice(end);
-      latestContentRef.current = newContent;
-      setContent(newContent);
-      saveChanges({ content: newContent });
       const newCursor = lastOpen + 2 + insertion.length;
+      commitMarkdownContent(newContent, newCursor, newCursor, { forceNew: true, groupKey: 'wikilink' });
       scheduleTimeout(() => {
         textarea.focus();
         textarea.setSelectionRange(newCursor, newCursor);
@@ -2018,12 +2859,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     focusBtn?.click();
   };
 
-  const applyFormatting = (format: 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'code' | 'link') => {
-    let textarea = textareaRef.current;
+  const applyFormatting = (
+    format: InlineFormat,
+    options?: { highlightColor?: HighlightColor; removeHighlight?: boolean },
+  ) => {
+    if (format === 'link') {
+      openLinkPopover('markdown');
+      return;
+    }
+    const textarea = textareaRef.current;
     if (!textarea) {
       if (editMode === 'rich') {
         setEditMode('split');
-        scheduleTimeout(() => applyFormatting(format), 60);
+        scheduleTimeout(() => applyFormatting(format, options), 60);
       }
       return;
     }
@@ -2031,183 +2879,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     const val = textarea.value;
+    const res = computeMarkdownFormatToggle(val, start, end, format, options);
 
-    const rules = {
-      bold: { prefix: '**', suffix: '**' },
-      italic: { prefix: '*', suffix: '*' },
-      underline: { prefix: '<u>', suffix: '</u>' },
-      strike: { prefix: '~~', suffix: '~~' },
-      highlight: { prefix: '==', suffix: '==' },
-      code: { prefix: '`', suffix: '`' },
-      link: { prefix: '[', suffix: '](https://)' },
-    };
-
-    const { prefix, suffix } = rules[format];
-    const prefixLen = prefix.length;
-    const suffixLen = suffix.length;
-
-    // 1. Text is selected
-    if (start !== end) {
-      const rawSelected = val.substring(start, end);
-
-      // Subcase 1a: Selection itself is wrapped with prefix and suffix
-      if (rawSelected.startsWith(prefix) && rawSelected.endsWith(suffix) && rawSelected.length >= prefixLen + suffixLen) {
-        const unwrapped = rawSelected.substring(prefixLen, rawSelected.length - suffixLen);
-        const newContent = val.substring(0, start) + unwrapped + val.substring(end);
-        setContent(newContent);
-        saveChanges({ content: newContent });
-        soundEngine.playActionChime('high');
-        scheduleTimeout(() => {
-          textarea?.focus();
-          textarea?.setSelectionRange(start, start + unwrapped.length);
-          updateActiveLinePosition();
-        }, 0);
-        return;
-      }
-
-      // Subcase 1b: Selection is surrounded by prefix and suffix outside selection
-      const beforeSelection = val.substring(Math.max(0, start - prefixLen), start);
-      const afterSelection = val.substring(end, end + suffixLen);
-      if (beforeSelection === prefix && afterSelection === suffix) {
-        const newContent = val.substring(0, start - prefixLen) + rawSelected + val.substring(end + suffixLen);
-        setContent(newContent);
-        saveChanges({ content: newContent });
-        soundEngine.playActionChime('high');
-        scheduleTimeout(() => {
-          textarea?.focus();
-          textarea?.setSelectionRange(start - prefixLen, end - prefixLen);
-          updateActiveLinePosition();
-        }, 0);
-        return;
-      }
-
-      // Subcase 1c: Wrap selection cleanly keeping outer spaces outside delimiters
-      const leadingSpaces = rawSelected.match(/^\s*/)?.[0] || '';
-      const trailingSpaces = rawSelected.match(/\s*$/)?.[0] || '';
-      const coreText = rawSelected.substring(leadingSpaces.length, rawSelected.length - trailingSpaces.length);
-
-      if (coreText.length === 0) {
-        const wrapped = prefix + suffix;
-        const newContent = val.substring(0, start) + wrapped + val.substring(end);
-        setContent(newContent);
-        saveChanges({ content: newContent });
-        soundEngine.playActionChime('high');
-        scheduleTimeout(() => {
-          textarea?.focus();
-          textarea?.setSelectionRange(start + prefixLen, start + prefixLen);
-          updateActiveLinePosition();
-        }, 0);
-        return;
-      }
-
-      const wrapped = leadingSpaces + prefix + coreText + suffix + trailingSpaces;
-      const newContent = val.substring(0, start) + wrapped + val.substring(end);
-      setContent(newContent);
-      saveChanges({ content: newContent });
+    if (res.action === 'exit') {
+      // Only jump cursor outside closing delimiter (no content mutation needed)
       soundEngine.playActionChime('high');
       scheduleTimeout(() => {
-        textarea?.focus();
-        const selStart = start + leadingSpaces.length + prefixLen;
-        const selEnd = selStart + coreText.length;
-        textarea?.setSelectionRange(selStart, selEnd);
+        textarea.focus();
+        textarea.setSelectionRange(res.selectionStart, res.selectionEnd);
         updateActiveLinePosition();
+        updateActiveMarks();
       }, 0);
       return;
     }
 
-    // 2. No text selected: check if inside empty wrapper e.g. **|**
-    const beforeCursor = val.substring(Math.max(0, start - prefixLen), start);
-    const afterCursor = val.substring(start, start + suffixLen);
-    if (beforeCursor === prefix && afterCursor === suffix) {
-      // Toggle off empty wrapper
-      const newContent = val.substring(0, start - prefixLen) + val.substring(start + suffixLen);
-      setContent(newContent);
-      saveChanges({ content: newContent });
-      soundEngine.playActionChime('high');
-      scheduleTimeout(() => {
-        textarea?.focus();
-        textarea?.setSelectionRange(start - prefixLen, start - prefixLen);
-        updateActiveLinePosition();
-      }, 0);
-      return;
-    }
-
-    // 3. Smart Word Selection: if cursor is on/inside a word, format that word!
-    const getWordAtPos = (v: string, pos: number) => {
-      if (pos < v.length && /\S/.test(v[pos])) {
-        let s = pos, e = pos;
-        while (s > 0 && /\S/.test(v[s - 1])) s--;
-        while (e < v.length && /\S/.test(v[e])) e++;
-        return { start: s, end: e, text: v.substring(s, e) };
-      }
-      if (pos > 0 && /\S/.test(v[pos - 1])) {
-        let s = pos - 1, e = pos;
-        while (s > 0 && /\S/.test(v[s - 1])) s--;
-        while (e < v.length && /\S/.test(v[e])) e++;
-        return { start: s, end: e, text: v.substring(s, e) };
-      }
-      return null;
-    };
-
-    const wordInfo = getWordAtPos(val, start);
-    if (wordInfo && wordInfo.text.length > 0) {
-      const { start: wStart, end: wEnd, text: wText } = wordInfo;
-
-      // Word already wrapped with prefix/suffix
-      if (wText.startsWith(prefix) && wText.endsWith(suffix) && wText.length >= prefixLen + suffixLen) {
-        const unwrapped = wText.substring(prefixLen, wText.length - suffixLen);
-        const newContent = val.substring(0, wStart) + unwrapped + val.substring(wEnd);
-        setContent(newContent);
-        saveChanges({ content: newContent });
-        soundEngine.playActionChime('high');
-        scheduleTimeout(() => {
-          textarea?.focus();
-          textarea?.setSelectionRange(Math.max(wStart, start - prefixLen), Math.max(wStart, start - prefixLen));
-          updateActiveLinePosition();
-        }, 0);
-        return;
-      }
-
-      // Word has prefix before and suffix after
-      const wBefore = val.substring(Math.max(0, wStart - prefixLen), wStart);
-      const wAfter = val.substring(wEnd, wEnd + suffixLen);
-      if (wBefore === prefix && wAfter === suffix) {
-        const newContent = val.substring(0, wStart - prefixLen) + wText + val.substring(wEnd + suffixLen);
-        setContent(newContent);
-        saveChanges({ content: newContent });
-        soundEngine.playActionChime('high');
-        scheduleTimeout(() => {
-          textarea?.focus();
-          textarea?.setSelectionRange(Math.max(wStart - prefixLen, start - prefixLen), Math.max(wStart - prefixLen, start - prefixLen));
-          updateActiveLinePosition();
-        }, 0);
-        return;
-      }
-
-      // Wrap current word
-      const wrapped = prefix + wText + suffix;
-      const newContent = val.substring(0, wStart) + wrapped + val.substring(wEnd);
-      setContent(newContent);
-      saveChanges({ content: newContent });
-      soundEngine.playActionChime('high');
-      scheduleTimeout(() => {
-        textarea?.focus();
-        textarea?.setSelectionRange(wStart + prefixLen, wStart + prefixLen + wText.length);
-        updateActiveLinePosition();
-      }, 0);
-      return;
-    }
-
-    // 4. Cursor on empty space: insert empty wrapper and put cursor directly between them
-    const wrapped = prefix + suffix;
-    const newContent = val.substring(0, start) + wrapped + val.substring(end);
-    setContent(newContent);
-    saveChanges({ content: newContent });
+    commitMarkdownContent(res.content, res.selectionStart, res.selectionEnd, { forceNew: true, groupKey: 'format' });
     soundEngine.playActionChime('high');
     scheduleTimeout(() => {
-      textarea?.focus();
-      textarea?.setSelectionRange(start + prefixLen, start + prefixLen);
+      textarea.focus();
+      textarea.setSelectionRange(res.selectionStart, res.selectionEnd);
       updateActiveLinePosition();
+      updateActiveMarks();
     }, 0);
   };
 
@@ -2224,6 +2916,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   return (
     <div
+      data-ivory-note-editor="true"
       className="note-editor-root h-full min-w-0 flex flex-col overflow-hidden relative"
       style={{ backgroundColor: 'var(--bg-main)' }}
     >
@@ -2633,18 +3326,38 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <Strikethrough className="w-3.5 h-3.5" />
                 </button>
                 <span className="studio-editor-format-divider" aria-hidden="true" />
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => applyToolbarFormat('highlight')}
-                  className={`studio-editor-format-btn ${activeMarks.highlight ? 'is-active' : ''}`}
-                  aria-pressed={activeMarks.highlight}
-                  title="Fosforlu Vurgu (Ctrl+Shift+H)"
-                  aria-label="Fosforlu Vurgu (Ctrl+Shift+H)"
-                >
-                  <Highlighter className="w-3.5 h-3.5" />
-                </button>
+                <div className="studio-hl-split" ref={highlightMenuRef}>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyToolbarFormat('highlight')}
+                    className={`studio-editor-format-btn studio-hl-main-btn ${activeMarks.highlight ? 'is-active' : ''}`}
+                    aria-pressed={activeMarks.highlight}
+                    title="Fosforlu Vurgu (Ctrl+Shift+H)"
+                    aria-label="Fosforlu Vurgu (Ctrl+Shift+H)"
+                  >
+                    <Highlighter className="w-3.5 h-3.5" />
+                    <span
+                      className="studio-hl-color-bar"
+                      aria-hidden="true"
+                      style={{ backgroundColor: `var(--hl-${activeMarks.highlight && activeMarks.highlightColor ? activeMarks.highlightColor : highlightColor}-swatch)` }}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={toggleHighlightPopover}
+                    className="studio-hl-caret-btn"
+                    aria-haspopup="menu"
+                    aria-expanded={highlightMenuOpen}
+                    aria-label="Vurgu rengi seç"
+                    title="Vurgu rengi seç"
+                  >
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+                </div>
                 <button
                   type="button"
                   onPointerDown={(e) => e.preventDefault()}
@@ -2662,7 +3375,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   onPointerDown={(e) => e.preventDefault()}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => applyToolbarFormat('link')}
-                  className="studio-editor-format-btn"
+                  className={`studio-editor-format-btn ${activeMarks.link ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.link}
                   title="Bağlantı (Ctrl+K)"
                   aria-label="Bağlantı (Ctrl+K)"
                 >
@@ -2901,7 +3615,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       whiteSpace: 'pre-wrap',
                       overflowWrap: 'break-word',
                     }}
-                    onInput={handleVisualInput}
+                    onInput={() => handleVisualInput()}
                     onKeyDown={handleVisualKeyDown}
                     onPaste={handleVisualPaste}
                   />
@@ -2978,6 +3692,170 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onSelectNote={handleWikiSelect}
           onClose={() => setWikiPopup(null)}
         />
+      )}
+
+      {linkPopover?.open && (
+        <div
+          ref={linkPopoverRef}
+          role="dialog"
+          aria-label={linkPopover.mode === 'edit' ? 'Bağlantıyı düzenle' : 'Bağlantı ekle'}
+          style={{
+            position: 'fixed',
+            top: `${linkPopover.top}px`,
+            left: `${linkPopover.left}px`,
+            zIndex: 80,
+            width: 'min(328px, calc(100vw - 24px))',
+            backgroundColor: 'var(--bg-elevated)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-md)',
+            boxShadow: 'var(--shadow-lg)',
+            padding: '12px',
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setLinkPopover(null);
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              applyLinkPopover();
+            }
+          }}
+        >
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-1 text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Görünen metin
+              <input
+                type="text"
+                value={linkPopover.label}
+                onChange={(e) => setLinkPopover((prev) => (prev ? { ...prev, label: e.target.value, error: '' } : prev))}
+                placeholder="Örn: Kaynak döküman"
+                className="w-full px-2.5 py-1.5 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-main)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Bağlantı adresi (URL)
+              <input
+                ref={linkUrlInputRef}
+                type="text"
+                value={linkPopover.url}
+                onChange={(e) => setLinkPopover((prev) => (prev ? { ...prev, url: e.target.value, error: '' } : prev))}
+                placeholder="https://example.com"
+                className="w-full px-2.5 py-1.5 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-main)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </label>
+            {linkPopover.error && (
+              <p className="text-[11px]" style={{ color: 'var(--danger-text, var(--accent-warm))' }}>
+                {linkPopover.error}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {linkPopover.mode === 'edit' ? (
+                <button
+                  type="button"
+                  onClick={removeLinkFromPopover}
+                  className="px-2.5 py-1 text-[12px] font-medium cursor-pointer"
+                  style={{
+                    color: 'var(--text-secondary)',
+                    backgroundColor: 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-sm)',
+                  }}
+                >
+                  Kaldır
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLinkPopover(null)}
+                  className="px-2.5 py-1 text-[12px] font-medium cursor-pointer"
+                  style={{
+                    color: 'var(--text-secondary)',
+                    backgroundColor: 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-sm)',
+                  }}
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="button"
+                  onClick={applyLinkPopover}
+                  className="px-3 py-1 text-[12px] font-medium cursor-pointer"
+                  style={{
+                    color: 'var(--on-accent, var(--text-strong))',
+                    backgroundColor: 'var(--accent-button)',
+                    border: '1px solid transparent',
+                    borderRadius: 'var(--radius-sm)',
+                  }}
+                >
+                  {linkPopover.mode === 'edit' ? 'Güncelle' : 'Ekle'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {highlightMenuOpen && highlightMenuPos && (
+        <div
+          ref={highlightPopoverRef}
+          role="menu"
+          aria-label="Vurgu rengi"
+          className="studio-hl-popover"
+          style={{ top: highlightMenuPos.top, left: highlightMenuPos.left }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className="studio-hl-popover-title">Fosforlu Vurgu Rengi</div>
+          <div className="studio-hl-swatches">
+            {HIGHLIGHT_COLORS.map((item) => {
+              const selected = (activeMarks.highlight && activeMarks.highlightColor ? activeMarks.highlightColor : highlightColor) === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  aria-pressed={selected}
+                  aria-label={item.label}
+                  title={item.label}
+                  className="studio-hl-swatch"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => applyHighlightChoice(item.id)}
+                >
+                  <span
+                    className="studio-hl-swatch-dot"
+                    style={{ backgroundColor: `var(${item.swatchVar})` }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="studio-hl-remove-btn"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => applyHighlightChoice('remove')}
+          >
+            Vurguyu Kaldır
+          </button>
+        </div>
       )}
     </div>
   );

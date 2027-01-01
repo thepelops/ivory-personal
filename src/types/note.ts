@@ -78,6 +78,10 @@ export interface Note {
   content: string;
   folderId?: string | null;
   tags: string[];
+  /** Alternative names/titles resolved by [[wikilink]] and graph search. */
+  aliases?: string[];
+  /** Original relative path when imported from an external Markdown folder. */
+  sourcePath?: string;
   isFavorite: boolean;
   isPinned: boolean;
   isLocked: boolean;
