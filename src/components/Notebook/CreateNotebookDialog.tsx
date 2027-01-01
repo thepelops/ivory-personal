@@ -455,6 +455,11 @@ export function CreateNotebookDialog({
   }, []);
 
   useEffect(() => {
+    const isCoarsePointer =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(pointer: coarse)').matches
+        : false;
+    if (isNarrowViewport() || isCoarsePointer) return;
     const input = titleInputRef.current;
     if (!input) return;
     input.focus();

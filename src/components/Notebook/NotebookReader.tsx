@@ -152,6 +152,7 @@ function NotebookRiffleStage({ riffle, onCancel }: { riffle: RiffleState; onCanc
 
 export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, onUpdatePages, onAppendElements, hideBackButton = false }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const stageOuterRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<CanvasHandle | null>(null);
   const [currentPage, setCurrentPage] = useState(() => readLastPage(notebook.id));
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia(compactNotebookQuery).matches);
@@ -643,6 +644,12 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
     onOpenFont: handleToolbarOpenFont,
     onOpenPaper: handleToolbarOpenPaper,
   }), [visibleCount, page, count, start, disabled, showPages, handleToolbarPrev, handleToolbarNext, handleToolbarJumpToPage, handleToolbarAddPages, handleToolbarTogglePages, handleToolbarOpenFont, handleToolbarOpenPaper]);
+  const handleViewportTransform = useCallback((v: Viewport) => {
+    const outer = stageOuterRef.current;
+    if (outer) {
+      outer.style.transform = `translate3d(${v.panX}px, ${v.panY}px, 0) scale(${v.zoom})`;
+    }
+  }, []);
   const activePaperLayout = notebook.notebookPaper || 'ruled';
   const activePaperColor = notebook.notebookPaperColor || '#FFFEFA';
   const activeRuleColor = notebook.notebookRuleColor || '#D6D9E0';
@@ -685,14 +692,15 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
       <div ref={stageRef} className="notebook-open-book" style={{ '--page-turn-duration': `${singlePage ? VERTICAL_PAGE_TURN_DURATION : PAGE_TURN_DURATION}ms` } as CSSProperties} data-notebook-type={singlePage ? 'single' : 'double'} data-paper-tone={darkPaper ? 'dark' : 'light'} data-page-turn-motion={effectivePageTurnAnimation ? 'on' : 'off'} data-turn-direction={turn?.direction ?? riffle?.direction} data-zoom={viewport.zoom} data-pan-x={viewport.panX} data-pan-y={viewport.panY} data-spread-start={start} data-page-count={visibleCount} data-turning={disabled} data-webgl-spiral-active={webglSpiralActive ? 'true' : undefined} aria-busy={disabled}>
         {viewport.zoom > 0 && singlePage && (
           <div
+            ref={stageOuterRef}
             className="notebook-page-stage-outer"
             data-notebook-type="single"
             data-paper-tone={darkPaper ? 'dark' : 'light'}
             aria-hidden="true"
             style={{
-              width: spreadNaturalWidth * viewport.zoom,
-              height: PAGE_HEIGHT * viewport.zoom,
-              transform: `translate3d(${viewport.panX}px, ${viewport.panY}px, 0)`,
+              width: spreadNaturalWidth,
+              height: PAGE_HEIGHT,
+              transform: `translate3d(${viewport.panX}px, ${viewport.panY}px, 0) scale(${viewport.zoom})`,
             }}
           >
             <div
@@ -700,7 +708,6 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
               style={{
                 width: spreadNaturalWidth,
                 height: PAGE_HEIGHT,
-                transform: `scale(${viewport.zoom})`,
                 '--nb-page-w': `${PAGE_WIDTH}px`,
                 '--nb-page-gutter': `${PAGE_GUTTER}px`,
               } as CSSProperties}
@@ -737,6 +744,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
           onUpdateElements={handleElements}
           onAppendNotebookElements={(number, elements) => onAppendElements(notebook.id, number, elements)}
           onUpdateViewport={setViewport}
+          onViewportTransform={handleViewportTransform}
           onUpdatePaper={paper => updateNotebook({ notebookPaper: paper })}
           onUpdateCanvasColors={(paperColor, ruleColor) => updateNotebook({ notebookPaperColor: paperColor || '#FFFEFA', notebookRuleColor: ruleColor || '#D6D9E0' })}
           onBack={hideBackButton ? undefined : close}

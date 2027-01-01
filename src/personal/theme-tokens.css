@@ -24,6 +24,8 @@ html[data-ivory-personal] {
   --z-sticky: 20;
   --z-menu: 60;
   --z-popover: 80;
+  --z-drawer-shade: 99;
+  --z-drawer: 100;
   --z-dialog: 120;
   --z-toast: 200;
 

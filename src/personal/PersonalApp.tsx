@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Grid3x3, Headphones, Home, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Trash2, Upload, User, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronRight, Copy, Download, FileText, FileUp, FolderOpen, Grid3x3, Headphones, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Upload, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type CurrencyCode, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
@@ -69,7 +69,7 @@ import { PersonalSelect } from '../components/PersonalSelect';
 import { FOLDER_COLORS, getFolderColor, IVORY_DRAG_ITEM_MIME } from './folderColors';
 import { FolderView } from './FolderView';
 import { ItemActionMenu } from './ItemActionMenu';
-import { SidebarFolderMenu } from './SidebarFolderMenu';
+import { PersonalNavDrawer } from './PersonalNavDrawer';
 import { IvoryLogo } from '../components/IvoryLogo';
 import { CreateLinkPairDialog, LinksDialog } from './LinksDialog';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
@@ -91,36 +91,6 @@ const PdfLibrary = lazy(() => import('../components/Pdf/PdfLibrary').then(m => (
 const PdfStudyWorkspace = lazy(() => import('../components/Pdf/PdfStudyWorkspace').then(m => ({ default: m.PdfStudyWorkspace })));
 const ProfileView = lazy(() => import('../components/ProfileView').then(m => ({ default: m.ProfileView })));
 const PaymentsView = lazy(() => import('../components/Payments/PaymentsView').then(m => ({ default: m.PaymentsView })));
-const navigationGroups = [
-  {
-    id: 'general',
-    label: 'Genel',
-    items: [
-      { id: 'home', label: 'Başlangıç', Icon: Home },
-      { id: 'profile', label: 'Profil', Icon: User },
-      { id: 'trash', label: 'Çöp kutusu', Icon: Trash2 },
-    ],
-  },
-  {
-    id: 'workspace',
-    label: 'Çalışma Alanı',
-    items: [
-      { id: 'notes', label: 'Notlar', Icon: FileText },
-      { id: 'notebooks', label: 'Defterler', Icon: BookOpen },
-      { id: 'canvas', label: 'Tuvaller', Icon: PenTool },
-      { id: 'pdfs', label: "PDF'ler", Icon: FileUp },
-      { id: 'graph', label: 'Bağlantılar', Icon: Network },
-    ],
-  },
-  {
-    id: 'planning',
-    label: 'Takip & Planlama',
-    items: [
-      { id: 'kanban', label: 'Görevler', Icon: CheckSquare },
-      { id: 'payments', label: 'Ödemeler', Icon: CreditCard },
-    ],
-  },
-] as const;
 
 const SHORT_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' });
 const SHORT_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -450,7 +420,6 @@ export function PersonalApp() {
   const [folderDraftName, setFolderDraftName] = useState('');
   const [folderDraftColor, setFolderDraftColor] = useState('');
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<Folder | null>(null);
-  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [createPrompt, setCreatePrompt] = useState<{
     mode: 'document' | 'canvas';
     title: string;
@@ -1592,7 +1561,7 @@ export function PersonalApp() {
     await exportTextFile(`Ivory_Odemeler_${dateStamp}.${ext}`, text, mime, filterLabel, ext);
     notifyToast(`Ödeme yedeği (.${ext}) dışa aktarıldı.`, undefined, 'success');
   }, [fxRates, notifyToast, paymentPrefs.defaultCurrency]);
-  const selectView = async (next: AppViewType) => { await ws.drain(); setView(next); setActiveId(null); setMobileEditor(false); setBookId(null); setActivePdfId(null); setNavOpen(false); setFolderId(null); setQuery(''); };
+  const selectView = async (next: AppViewType) => { await ws.drain(); setFocused(false); setView(next); setActiveId(null); setMobileEditor(false); setBookId(null); setActivePdfId(null); setNavOpen(false); setFolderId(null); setQuery(''); };
   const select = async (id: string) => {
     await ws.drain(); const note = allNotes.find(n => n.id === id); if (!note) return;
     if (note.kind === 'notebook') { setBookId(id); setView('notebooks'); }
@@ -1687,18 +1656,35 @@ export function PersonalApp() {
       canvasPaper: mode === 'canvas' ? 'dots' : undefined,
     });
   };
-  const openCreateFolder = () => {
+  const openCreateFolder = useCallback(() => {
+    setNavOpen(false);
     setFolderDraftName('');
     setFolderDraftColor('');
     setFolderModal({ mode: 'create' });
-  };
-  const openEditFolder = (folder: Folder) => {
+  }, []);
+  const openEditFolder = useCallback((folder: Folder) => {
+    setNavOpen(false);
     setFolderDraftName(folder.name);
     setFolderDraftColor(folder.color || '');
     setFolderModal({ mode: 'edit', folder });
-  };
+  }, []);
+  const handleCloseNav = useCallback(() => setNavOpen(false), []);
+  const handleDeleteFolderFromNav = useCallback((folder: Folder) => {
+    setNavOpen(false);
+    setDeleteFolderTarget(folder);
+  }, []);
+  const handleOpenLanSyncFromNav = useCallback(() => {
+    setNavOpen(false);
+    setLanSyncOpen(true);
+  }, []);
+  const handleOpenSettingsFromNav = useCallback(() => {
+    setNavOpen(false);
+    setSettingsTab('window');
+    setSettingsOpen(true);
+  }, []);
   const openFolderView = async (id: string) => {
     await ws.drain();
+    setFocused(false);
     setView('folder');
     setFolderId(id);
     setActiveId(null);
@@ -1715,6 +1701,21 @@ export function PersonalApp() {
     const folderName = nextFolderId ? folderMap.get(nextFolderId)?.name : null;
     notifyToast(folderName ? `“${target.title || 'Başlıksız çalışma'}” “${folderName}” klasörüne taşındı.` : `“${target.title || 'Başlıksız çalışma'}” klasörden çıkarıldı.`, undefined, 'info');
   };
+  const selectViewRef = useRef(selectView);
+  const openFolderViewRef = useRef(openFolderView);
+  const moveItemToFolderRef = useRef(handleMoveItemToFolder);
+  selectViewRef.current = selectView;
+  openFolderViewRef.current = openFolderView;
+  moveItemToFolderRef.current = handleMoveItemToFolder;
+  const handleSelectViewFromNav = useCallback((next: AppViewType) => {
+    protect(selectViewRef.current(next));
+  }, [protect]);
+  const handleOpenFolderFromNav = useCallback((id: string) => {
+    protect(openFolderViewRef.current(id));
+  }, [protect]);
+  const handleMoveItemToFolderFromNav = useCallback((itemId: string, nextFolderId: string | null) => {
+    moveItemToFolderRef.current(itemId, nextFolderId);
+  }, []);
   const handleTogglePinItem = (note: Note) => {
     applyNotePatch(note.id, { isPinned: !note.isPinned });
   };
@@ -2040,7 +2041,7 @@ export function PersonalApp() {
             <button
               type="button"
               className="personal-topbar-back-btn"
-              onClick={() => protect(ws.drain().then(() => setBookId(null)))}
+              onClick={() => protect(ws.drain().then(() => { setFocused(false); setBookId(null); }))}
               aria-label="Defterlere dön"
               title="Defterlere dön"
             >
@@ -2083,7 +2084,7 @@ export function PersonalApp() {
             <button
               type="button"
               className="personal-topbar-back-btn"
-              onClick={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))}
+              onClick={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))}
               aria-label="Tuvallere dön"
               title="Tuvallere dön"
             >
@@ -2119,7 +2120,7 @@ export function PersonalApp() {
           <div className="personal-top-left">
             <button className="personal-mobile-nav" aria-label="Gezinmeyi aç" onClick={() => setNavOpen(true)}><Menu size={18} /></button>
             {editorView && active && mobileEditor && (
-              <button className="personal-mobile-back" aria-label="Listeye dön" title="Listeye dön" onClick={() => protect(ws.drain().then(() => setMobileEditor(false)))}><ArrowLeft size={17} /></button>
+              <button className="personal-mobile-back" aria-label="Listeye dön" title="Listeye dön" onClick={() => protect(ws.drain().then(() => { setFocused(false); setMobileEditor(false); }))}><ArrowLeft size={17} /></button>
             )}
             <button className="personal-brand" onClick={() => protect(selectView('home'))}><IvoryLogo size={19} className="personal-mark" /><span>Ivory Personal</span></button>
             <div className="personal-workspace-name" aria-label={`Aktif bölüm: ${activeSectionLabel}`}>
@@ -2176,106 +2177,24 @@ export function PersonalApp() {
       </>,
       document.body
     )}
-    {navOpen && <button className="personal-nav-shade" aria-label="Gezinmeyi kapat" onClick={() => setNavOpen(false)} />}
-    <aside className={`personal-nav ${navOpen ? 'is-open' : ''}`}>
-      <div className="personal-nav-caption">Gezinme<button aria-label="Gezinmeyi kapat" className="personal-mobile-nav" onClick={() => setNavOpen(false)}><X size={16} /></button></div>
-      <nav aria-label="Ana gezinme">
-        {navigationGroups.map((group, groupIndex) => (
-          <div key={group.id} className={`personal-nav-group ${groupIndex > 0 ? 'has-sep' : ''}`}>
-            <div className="personal-nav-group-label">{group.label}</div>
-            {group.items.map(({ id, label, Icon }) => {
-              const isComingSoon = id === 'graph' && !graphEnabled;
-              return (
-                <button
-                  key={id}
-                  aria-label={isComingSoon ? `${label} (Yakında)` : label}
-                  aria-disabled={isComingSoon ? 'true' : undefined}
-                  aria-current={!isComingSoon && view === id ? 'page' : undefined}
-                  disabled={isComingSoon}
-                  className={isComingSoon ? 'is-coming-soon' : undefined}
-                  title={isComingSoon ? 'Bağlantılar yakında kullanıma açılacak' : undefined}
-                  onClick={isComingSoon ? undefined : () => protect(selectView(id))}
-                >
-                  <Icon size={17} />
-                  <span>{label}</span>
-                  {isComingSoon && <small className="personal-nav-soon">Yakında</small>}
-                  {id === 'payments' && homeAlertPlans.length > 0 && (
-                    <small
-                      data-testid="nav-payments-badge"
-                      style={hasUrgentPaymentAlert
-                        ? { background: 'var(--bad-soft)', border: '1px solid var(--bad-border)', color: 'var(--bad-strong)', padding: '1px 5px', fontVariantNumeric: 'tabular-nums' }
-                        : { fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {homeAlertPlans.length}
-                    </small>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="personal-folder-heading">Klasörler<button aria-label="Klasör oluştur" onClick={openCreateFolder}><Plus size={15} /></button></div>
-      <div className="personal-folders">
-        {ws.folders.map(folder => {
-          const color = getFolderColor(folder);
-          const isActive = view === 'folder' && folderId === folder.id;
-          const isDropTarget = dropFolderId === folder.id;
-          return (
-            <div
-              key={folder.id}
-              className={`personal-folder-row ${isActive ? 'is-active' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
-              style={color ? { ['--folder-accent' as string]: color } : undefined}
-              onDragOver={e => {
-                if (e.dataTransfer.types.includes(IVORY_DRAG_ITEM_MIME) || e.dataTransfer.types.includes('text/plain')) {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dropFolderId !== folder.id) setDropFolderId(folder.id);
-                }
-              }}
-              onDragLeave={e => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                  setDropFolderId(curr => (curr === folder.id ? null : curr));
-                }
-              }}
-              onDrop={e => {
-                e.preventDefault();
-                setDropFolderId(null);
-                const droppedId = e.dataTransfer.getData(IVORY_DRAG_ITEM_MIME) || e.dataTransfer.getData('text/plain');
-                if (droppedId) handleMoveItemToFolder(droppedId, folder.id);
-              }}
-            >
-              <button
-                type="button"
-                className="personal-folder-select-btn"
-                aria-pressed={isActive}
-                style={{ paddingLeft: folder.parentId ? 26 : undefined }}
-                onClick={() => protect(openFolderView(folder.id))}
-              >
-                <FolderOpen size={15} style={color ? { color } : undefined} />
-                <span>{folder.name}</span>
-              </button>
-              <SidebarFolderMenu
-                folderName={folder.name}
-                onEdit={() => openEditFolder(folder)}
-                onDelete={() => setDeleteFolderTarget(folder)}
-              />
-            </div>
-          );
-        })}
-        {!ws.folders.length && <p>Henüz klasör yok.</p>}
-      </div>
-      <div className="personal-nav-system">
-        <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi Eşitleme" onClick={() => { setNavOpen(false); setLanSyncOpen(true); }}>
-          <Wifi size={16} />
-          <span>Yerel Wi-Fi Eşitleme</span>
-        </button>
-        <button type="button" className="personal-nav-utility" aria-label="Ayarlar" onClick={() => { setNavOpen(false); setSettingsTab('window'); setSettingsOpen(true); }}>
-          <Settings size={16} />
-          <span>Ayarlar</span>
-        </button>
-      </div>
-    </aside>
+    <PersonalNavDrawer
+      open={navOpen}
+      view={view}
+      folderId={folderId}
+      folders={ws.folders}
+      graphEnabled={graphEnabled}
+      paymentAlertCount={homeAlertPlans.length}
+      hasUrgentPaymentAlert={hasUrgentPaymentAlert}
+      onClose={handleCloseNav}
+      onSelectView={handleSelectViewFromNav}
+      onOpenFolder={handleOpenFolderFromNav}
+      onCreateFolder={openCreateFolder}
+      onEditFolder={openEditFolder}
+      onDeleteFolder={handleDeleteFolderFromNav}
+      onMoveItemToFolder={handleMoveItemToFolderFromNav}
+      onOpenLanSync={handleOpenLanSyncFromNav}
+      onOpenSettings={handleOpenSettingsFromNav}
+    />
     {hasList && <section className="personal-list" aria-label="Çalışma listesi">
       <header>
         <h1>
@@ -2516,8 +2435,8 @@ export function PersonalApp() {
           onSelectNote={id => protect(select(id))}
         />
       )
-      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => setBookId(null)))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId, layout?: NotebookSpreadKind, paperColor?: string) => protect(run(async () => { const isSingle = layout === 'single'; const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, ...(paperColor ? { notebookPaperColor: paperColor } : {}), notebookPageCount: 2, ...(layout ? { notebookVisiblePageCount: isSingle ? 1 : 2, notebookPageLayout: isSingle ? 'single' : 'double' } : {}) }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
-      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => setActivePdfId(null)))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
+      : view === 'notebooks' ? currentBook ? <NotebookReader key={currentBook.id} notebook={currentBook} records={ws.notes} hideBackButton onClose={() => protect(ws.drain().then(() => { setFocused(false); setBookId(null); }))} onUpdateNotebook={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onUpdatePages={(id, patches) => protect(saveMany(updatePages(ws.notes, id, patches)))} onAppendElements={(id, pageNumber, elements) => { const existing = ws.notes.find(n => n.notebookId === id && n.notebookPageNumber === pageNumber); protect(saveMany(updatePages(ws.notes, id, [{ pageNumber, canvasElements: [...(existing?.canvasElements || []), ...elements] }]))); }} statusSlot={studyStatusSlot} /> : <NotebookLibrary notebooks={allNotes.filter(n => n.kind === 'notebook')} sourceNotes={regular} folders={ws.folders} defaultFolderId={folderId} defaultCoverColor={getActiveAccentHex(resolvedColorMode)} onCreate={(title, cover, paper, nextFolderId, layout?: NotebookSpreadKind, paperColor?: string) => protect(run(async () => { const isSingle = layout === 'single'; const book: Note = { ...makeNote('canvas', title, settings.defaultFont), kind: 'notebook', folderId: nextFolderId ?? null, notebookCoverColor: cover, notebookPaper: paper, ...(paperColor ? { notebookPaperColor: paperColor } : {}), notebookPageCount: 2, ...(layout ? { notebookVisiblePageCount: isSingle ? 1 : 2, notebookPageLayout: isSingle ? 'single' : 'double' } : {}) }; await ws.save(book); await ws.save(makePage(book, 1)); await ws.save(makePage(book, 2)); setBookId(book.id); }))} onOpen={setBookId} onUpdate={(id, changes) => { const book = ws.notes.find(n => n.id === id); if (book) protect(saveNote({ ...book, ...changes, updatedAt: Date.now() })); }} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onDelete={id => { const book = ws.notes.find(n => n.id === id); if (book) protect(trash(book, true)); }} />
+      : view === 'pdfs' ? currentPdf ? <PdfStudyWorkspace key={currentPdf.id} note={currentPdf} saveHandleRef={pdfSaveHandleRef} onClose={() => protect(ws.drain().then(() => { setFocused(false); setActivePdfId(null); }))} onUpdateNote={applyNotePatch} topbarLeftSlot={pdfTopbarLeft} topbarRightSlot={pdfTopbarRight} statusSlot={studyStatusSlot} /> : <PdfLibrary pdfNotes={pdfNotes} folders={ws.folders} defaultFolderId={folderId} busy={busy} onUploadPdf={handleUploadPdf} onUploadPreparedPdf={handleUploadPreparedPdf} onOpenPdf={setActivePdfId} onUpdatePdf={applyNotePatch} onManageLinks={graphEnabled ? note => setLinksModalNoteId(note.id) : undefined} onRenamePdf={note => setRenameTarget({ id: note.id, title: note.title })} onDeletePdf={id => { const target = ws.notes.find(n => n.id === id); if (target) protect(trash(target, true)); }} />
       : view === 'kanban' ? (
         <TasksKanban
           notes={regular}
@@ -2617,7 +2536,7 @@ export function PersonalApp() {
       })()
       : editorView && active ? <>
         {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><button onClick={() => setLockOpen(true)}>Kilidi aç</button></div> : <div className="personal-editor-body">
-          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
+          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} />
           {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
         </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
       </Suspense>

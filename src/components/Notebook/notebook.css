@@ -626,7 +626,9 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
 
 /* Full-page keyboard writing layer & font popover */
 .notebook-page-text-layer { position:absolute; z-index:15; left:0; top:0; width:0; height:0; transform-origin:0 0; visibility:hidden; pointer-events:none; contain:layout style; }
-.notebook-page-sheet-hit { position:absolute; cursor:text; }
+.notebook-page-text-layer[data-pinch-active="true"] .notebook-page-sheet-hit,
+.notebook-page-text-layer[data-pinch-active="true"] .notebook-page-editor { pointer-events:none !important; }
+.notebook-page-sheet-hit { position:absolute; cursor:text; touch-action:none; }
 .notebook-page-editor {
   position:absolute;
   z-index:1;
@@ -647,9 +649,10 @@ html[data-color-mode='light'] .type-single { --nb-wire-hi:color-mix(in srgb,var(
   word-break:break-word;
   user-select:text;
   -webkit-user-select:text;
+  touch-action:none;
   cursor:text;
 }
-.notebook-page-editor[data-empty="true"]::before {
+.notebook-page-editor[data-empty="true"]:not([data-has-drawings="true"])::before {
   content:attr(data-placeholder);
   position:absolute;
   left:0;

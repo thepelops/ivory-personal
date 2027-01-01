@@ -70,6 +70,7 @@ interface InfiniteCanvasProps {
   note: Note;
   onUpdateElements: (elements: CanvasElement[]) => void;
   onUpdateViewport: (viewport: Viewport) => void;
+  onViewportTransform?: (viewport: Viewport) => void;
   onUpdatePaper: (paper: NonNullable<Note['canvasPaper']>) => void;
   onUpdateCanvasColors: (backgroundColor: string | null, ruleColor: string | null) => void;
   onUpdateLocalPdfs: (pdfs: NonNullable<Note['localPdfs']>) => void;
@@ -331,6 +332,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   note,
   onUpdateElements,
   onUpdateViewport,
+  onViewportTransform,
   onUpdatePaper,
   onUpdateCanvasColors,
   onUpdateLocalPdfs,
@@ -383,6 +385,8 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const sessionRef = useRef(sessionId);
 
   const updateCallbacksRef = useRef({ onUpdateElements, onUpdateViewport, onUpdatePaper, onUpdateCanvasColors, onUpdateLocalPdfs });
+  const onViewportTransformRef = useRef(onViewportTransform);
+  onViewportTransformRef.current = onViewportTransform;
   const [viewport, setViewport] = useState(() => validViewport(note.canvasViewport));
   const [canvasWidth, setCanvasWidth] = useState(0);
   const lastPdfFittedWidthRef = useRef<number>(0);
@@ -737,13 +741,38 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const stickyUiTop = selectedSticky ? Math.max(8, selectedSticky.y * zoom + pan.y - 18) : 0;
   const stickyResizeLeft = selectedSticky ? (selectedSticky.x + (selectedSticky.width || 200)) * zoom + pan.x - 15 : 0;
   const stickyResizeTop = selectedSticky ? (selectedSticky.y + (selectedSticky.height || 160)) * zoom + pan.y - 15 : 0;
+  const resetPinchPreview = useCallback(() => {
+    for (const layer of [backgroundCanvasRef.current, pdfCanvasRef.current, canvasRef.current]) {
+      if (layer && layer.style.transform) {
+        layer.style.transform = '';
+        layer.style.transformOrigin = '';
+      }
+    }
+  }, []);
+  const syncDomViewport = useCallback((v: Viewport) => {
+    const lastDom = lastDomViewportRef.current;
+    if (!lastDom || lastDom.panX !== v.panX || lastDom.panY !== v.panY || lastDom.zoom !== v.zoom) {
+      lastDomViewportRef.current = { panX: v.panX, panY: v.panY, zoom: v.zoom };
+      for (const binding of [bindingRearRef.current, bindingFrontRef.current]) if (binding) {
+        binding.style.left = `${v.panX}px`; binding.style.top = `${v.panY - 27 * v.zoom}px`;
+        binding.style.width = `${NOTEBOOK_PAGE_WIDTH * v.zoom}px`; binding.style.height = `${53 * v.zoom}px`;
+        binding.style.visibility = 'visible';
+      }
+      if (pageTextLayerRef.current) {
+        pageTextLayerRef.current.style.transform = `translate3d(${v.panX}px, ${v.panY}px, 0) scale(${v.zoom})`;
+        pageTextLayerRef.current.style.visibility = 'visible';
+      }
+      onViewportTransformRef.current?.(v);
+    }
+  }, []);
   const releasePointers = () => {
     const root = containerRef.current;
     for (const id of capturedRef.current) { try { if (root?.hasPointerCapture(id)) root.releasePointerCapture(id); } catch { /* Pointer may already be released by the OS. */ } }
     capturedRef.current.clear(); touchesRef.current.clear();
+    if (pageTextLayerRef.current) delete pageTextLayerRef.current.dataset.pinchActive;
   };
   const cancelGesture = () => {
-    const g = gestureRef.current; gestureRef.current = null; predictedPointsRef.current = []; releasePointers(); spaceRef.current = false;
+    const g = gestureRef.current; gestureRef.current = null; predictedPointsRef.current = []; resetPinchPreview(); releasePointers(); spaceRef.current = false;
     liveInkRef.current.reset(liveCanvasRef.current);
     if (g && g.kind !== 'laser') { eraseWorkingRef.current = null; eraseDirtyRef.current = false; previewElements(g.before); viewportRef.current = g.viewport; publishViewport(false); }
     requestDraw();
@@ -1455,9 +1484,20 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     pdfRuntimeRef.current?.notifyInteraction();
     if (interactionDisabled) return;
     const target = event.target as HTMLElement;
-    if (target.closest('[data-canvas-ui]') || editable(target) || (tool === 'write' && target.closest('.notebook-page-sheet-hit'))) return;
+    if (target.closest('[data-canvas-ui]')) return;
+    const isNotebookTextTarget =
+      note.kind === 'notebook' &&
+      tool === 'write' &&
+      !!target.closest('.notebook-page-sheet-hit, .notebook-page-editor');
+    const isTextTarget = editable(target) || (tool === 'write' && !!target.closest('.notebook-page-sheet-hit'));
+    if (isTextTarget && !(isNotebookTextTarget && event.pointerType === 'touch')) return;
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 1) return;
     if (gestureRef.current?.pointerType === 'pen' && event.pointerType !== 'pen') return;
+    if (isNotebookTextTarget && event.pointerType === 'touch' && touchesRef.current.size === 0) {
+      // Track the first touch for potential 2-finger pinch without hijacking single-finger editing/taps.
+      touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      return;
+    }
     const nowMs = Date.now();
     const penRecent = penActiveAtRef.current > 0 && nowMs - penActiveAtRef.current < 300;
     const isDrawingTool = tool === 'pen' || tool === 'highlighter' || tool === 'eraser' || tool === 'laser' || tool === 'rect' || tool === 'circle' || tool === 'line' || tool === 'arrow';
@@ -1475,8 +1515,26 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       penActiveAtRef.current = nowMs;
     }
     predictedPointsRef.current = [];
-    event.preventDefault(); containerRef.current?.focus({ preventScroll: true }); finishEditing();
     const client = { x: event.clientX, y: event.clientY }, p = screenToCanvas(event.clientX, event.clientY);
+    if (event.pointerType === 'touch' && touchesRef.current.size >= 1 && !touchesRef.current.has(event.pointerId)) {
+      // Second touch landing anywhere starts pinch-zoom immediately (including over notebook text layer).
+      touchesRef.current.set(event.pointerId, client);
+      if (viewportLockedRef.current) {
+        releasePointers();
+        return;
+      }
+      event.preventDefault();
+      if (pageTextLayerRef.current) pageTextLayerRef.current.dataset.pinchActive = 'true';
+      for (const id of touchesRef.current.keys()) capture(id);
+      const points = [...touchesRef.current.values()].slice(0, 2), a = points[0], b = points[1];
+      if (!a || !b) return;
+      const existing = gestureRef.current;
+      if (existing && existing.kind !== 'pan' && existing.kind !== 'pinch' && existing.kind !== 'laser') previewElements(existing.before);
+      const center = screenToCanvas((a.x + b.x) / 2, (a.y + b.y) / 2);
+      gestureRef.current = { kind: 'pinch', pointerId: event.pointerId, pointerType: 'touch', start: p, last: p, before: elementsRef.current, viewport: { ...viewportRef.current }, ids: [], started: event.timeStamp, moved: false, pinch: { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), world: center } };
+      requestDraw(); return;
+    }
+    event.preventDefault(); containerRef.current?.focus({ preventScroll: true }); finishEditing();
     const pdfHit = pdfPageAt(p);
     if (pdfHit && !pdfStudyMode) {
       clearPdfLongPress();
@@ -1485,18 +1543,6 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     }
     if (event.pointerType === 'touch') {
       touchesRef.current.set(event.pointerId, client); capture(event.pointerId);
-      if (touchesRef.current.size >= 2) {
-        if (viewportLockedRef.current) {
-          releasePointers();
-          return;
-        }
-        const points = [...touchesRef.current.values()].slice(0, 2), a = points[0], b = points[1];
-        const existing = gestureRef.current;
-        if (existing && existing.kind !== 'pan' && existing.kind !== 'pinch' && existing.kind !== 'laser') previewElements(existing.before);
-        const center = screenToCanvas((a.x + b.x) / 2, (a.y + b.y) / 2);
-        gestureRef.current = { kind: 'pinch', pointerId: event.pointerId, pointerType: 'touch', start: p, last: p, before: elementsRef.current, viewport: { ...viewportRef.current }, ids: [], started: event.timeStamp, moved: false, pinch: { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), world: center } };
-        requestDraw(); return;
-      }
       // Single-finger palm rejection & brief post-pen cooldown only block drawing initiation; pointer stays tracked in touchesRef for 2-finger pinch.
       if (isPalm && (isDrawingTool || stylusOnlyDraw || stylusDetectedRef.current || penRecent)) return;
       if (penRecent && isDrawingTool) return;
@@ -1626,10 +1672,12 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       eraserCursorRef.current = null;
       if (!gestureRef.current) requestDraw();
     }
+    if (event.pointerType === 'touch' && touchesRef.current.has(event.pointerId)) {
+      touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
     const g = gestureRef.current;
     if (!g) return;
     if (g.pointerType === 'pen' && event.pointerType !== 'pen') return;
-    if (event.pointerType === 'touch' && touchesRef.current.has(event.pointerId)) touchesRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const rect = containerRectRef.current.width > 0 ? containerRectRef.current : containerRef.current!.getBoundingClientRect();
     if (g.kind === 'pinch') {
       readingSwipeRef.current = null;
@@ -1798,6 +1846,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     }
     predictedPointsRef.current = [];
     liveInkRef.current.reset(liveCanvasRef.current);
+    resetPinchPreview();
     gestureRef.current = null; releasePointers();
     if (g.kind === 'laser') {
       requestDraw();
@@ -1966,20 +2015,23 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       liveInkRef.current.reset(liveCanvas);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
     }
-    // Only mutate binding & text-layer DOM styles when viewport actually changed (prevents 120-240Hz layer re-rasterization).
-    const lastDom = lastDomViewportRef.current;
-    if (!lastDom || lastDom.panX !== v.panX || lastDom.panY !== v.panY || lastDom.zoom !== v.zoom) {
-      lastDomViewportRef.current = { panX: v.panX, panY: v.panY, zoom: v.zoom };
-      for (const binding of [bindingRearRef.current, bindingFrontRef.current]) if (binding) {
-        binding.style.left = `${v.panX}px`; binding.style.top = `${v.panY - 27 * v.zoom}px`;
-        binding.style.width = `${NOTEBOOK_PAGE_WIDTH * v.zoom}px`; binding.style.height = `${53 * v.zoom}px`;
-        binding.style.visibility = 'visible';
+    // GPU-composited pinch preview: avoid clearing/re-rendering all layers on every frame during pinch.
+    if (g?.kind === 'pinch' && layersSized && layerKeysRef.current.background && contentCacheRef.current?.elements === elementsRef.current) {
+      const base = g.viewport;
+      const sx = v.zoom / Math.max(0.0001, base.zoom);
+      const tx = v.panX - base.panX * sx;
+      const ty = v.panY - base.panY * sx;
+      const transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sx})`;
+      for (const layer of [backgroundCanvas, pdfCanvas, canvas]) {
+        layer.style.transformOrigin = '0 0';
+        layer.style.transform = transform;
       }
-      if (pageTextLayerRef.current) {
-        pageTextLayerRef.current.style.transform = `translate3d(${v.panX}px, ${v.panY}px, 0) scale(${v.zoom})`;
-        pageTextLayerRef.current.style.visibility = 'visible';
-      }
+      syncDomViewport(v);
+      return;
     }
+    resetPinchPreview();
+    // Only mutate binding & text-layer DOM styles when viewport actually changed (prevents 120-240Hz layer re-rasterization).
+    syncDomViewport(v);
     const spreadPages = note.kind === 'notebook' ? (note.notebookVisiblePageCount === 1
       ? [{ x: 0, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }]
       : [{ x: 0, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }, { x: NOTEBOOK_PAGE_WIDTH + NOTEBOOK_PAGE_GUTTER, y: 0, width: NOTEBOOK_PAGE_WIDTH, height: NOTEBOOK_PAGE_HEIGHT, paperColor: note.notebookPaperColor || '#FFFEFA', ruleColor: note.notebookRuleColor || '#D6D9E0', paper: note.notebookPaper || 'ruled' }]) : undefined;
@@ -2245,7 +2297,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   useLayoutEffect(() => {
     aliveRef.current = true;
     return () => {
-      aliveRef.current = false; gestureRef.current = null; releasePointers(); clearPdfLongPress();
+      aliveRef.current = false; gestureRef.current = null; resetPinchPreview(); releasePointers(); clearPdfLongPress();
       pdfMoveCleanupRef.current?.();
       liveInkRef.current.reset(liveCanvasRef.current);
       pdfImportClientRef.current?.close(); pdfImportClientRef.current = null;

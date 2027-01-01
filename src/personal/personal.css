@@ -486,21 +486,8 @@ html[data-ivory-personal] .select-all {
   min-height: 0;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 12px 10px 10px;
-}
-
-.personal-nav-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px 6px;
-  color: var(--text-muted);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  flex-shrink: 0;
+  overflow: hidden;
+  padding: 10px 10px 10px;
 }
 
 .personal-nav nav {
@@ -644,8 +631,10 @@ html[data-ivory-personal] .select-all {
   flex-direction: column;
   gap: 2px;
   flex: 1 1 auto;
-  min-height: 48px;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .personal-folders p {
@@ -1505,7 +1494,7 @@ html[data-ivory-personal] .select-all {
 
 .personal-context-menu {
   position: fixed;
-  z-index: var(--z-menu);
+  z-index: calc(var(--z-drawer) + 10);
   width: 224px;
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
@@ -2519,7 +2508,10 @@ html[data-ivory-personal] .select-all {
   grid-template-rows: calc(48px + var(--safe-top)) minmax(0, 1fr) !important;
 }
 
-.personal-app.personal-focused .personal-nav,
+.personal-app.personal-focused .personal-nav:not(.is-open) {
+  display: none;
+}
+
 .personal-app.personal-focused .personal-workspace-name,
 .personal-app.personal-focused .personal-global-search,
 .personal-app.personal-focused .personal-list {
@@ -2584,7 +2576,7 @@ html[data-ivory-personal] .select-all {
     grid-template-rows: calc(46px + var(--safe-top)) minmax(0, 1fr) !important;
   }
   .personal-app.is-study-mode .personal-nav:not(.is-open) {
-    display: none !important;
+    display: none;
   }
   .personal-app.is-study-mode .personal-main {
     grid-column: 1 / -1 !important;
@@ -3750,19 +3742,24 @@ html[data-ivory-personal] .studio-document mark {
     bottom: 0;
     left: 0;
     width: min(292px, 84vw);
-    z-index: 130;
+    height: 100dvh;
+    max-height: 100dvh;
+    z-index: var(--z-drawer);
     background: var(--bg-sidebar);
-    padding: calc(14px + var(--safe-top)) 10px max(12px, var(--safe-bottom)) max(10px, var(--safe-left));
+    padding: calc(12px + var(--safe-top)) 10px max(12px, var(--safe-bottom)) max(10px, var(--safe-left));
     border-right: 1px solid var(--border-subtle);
     box-shadow: none;
+    overflow: hidden;
+    overscroll-behavior: contain;
     transform: translate3d(-104%, 0, 0);
+    opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: transform var(--dur-med) var(--ease-editorial), visibility var(--dur-med), box-shadow var(--dur-med);
-    will-change: transform;
+    transition: transform var(--dur-med) var(--ease-editorial), opacity var(--dur-med) var(--ease-editorial), visibility var(--dur-med);
   }
   .personal-nav.is-open {
     transform: translate3d(0, 0, 0);
+    opacity: 1;
     visibility: visible;
     pointer-events: auto;
     box-shadow: var(--shadow-elevated);
@@ -3771,9 +3768,20 @@ html[data-ivory-personal] .studio-document mark {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 129;
+    z-index: var(--z-drawer-shade);
+    border: 0;
+    padding: 0;
     background: var(--scrim);
-    animation: ivory-fade-in 160ms ease-out both;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    overscroll-behavior: contain;
+    transition: opacity var(--dur-med) var(--ease-editorial), visibility var(--dur-med);
+  }
+  .personal-nav-shade.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
   }
   .personal-quick-create { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .personal-quick-create button { padding: 12px 14px; gap: 10px; border-bottom: 1px solid var(--border-subtle); }
@@ -3891,10 +3899,12 @@ html[data-ivory-personal] .studio-document mark {
   .personal-app.personal-editor-open .personal-topbar .personal-brand { display: none !important; }
   .personal-mobile-nav,
   .personal-mobile-back { display: grid; place-items: center; min-width: 40px; min-height: 40px; }
-  .personal-nav { top: 0; width: min(300px, 85vw); padding-top: calc(14px + var(--safe-top)); }
+  .personal-nav { top: 0; width: min(300px, 85vw); padding-top: calc(12px + var(--safe-top)); }
+  .personal-nav-group.has-sep { margin-top: 6px; padding-top: 6px; }
+  .personal-folder-heading { margin: 8px 10px 4px; padding-top: 6px; }
   .personal-nav nav button,
   .personal-folder-select-btn,
-  .personal-nav-utility { min-height: 42px; font-size: 13.5px; }
+  .personal-nav-utility { min-height: 38px; font-size: 13.5px; }
   .personal-nav-shade { inset: 0; }
   .personal-main,
   .personal-list { grid-row: 2; grid-column: 1; }

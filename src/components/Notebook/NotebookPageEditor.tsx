@@ -296,12 +296,16 @@ function normalizeEditorDomInPlace(root: HTMLElement): void {
     selection.addRange(nextRange);
   }
 
-  root.dataset.empty = isNotebookTextEmpty(root.innerHTML) ? 'true' : 'false';
+  const hasDrawings = root.dataset.hasDrawings === 'true';
+  root.dataset.empty = !hasDrawings && isNotebookTextEmpty(root.innerHTML) ? 'true' : 'false';
 }
 
 function readPersistedHtml(page: Note | undefined): string {
   if (!page) return '';
-  if (page.notebookRichContent) return sanitizeNotebookHtml(page.notebookRichContent);
+  if (page.notebookRichContent) {
+    const sanitized = sanitizeNotebookHtml(page.notebookRichContent);
+    if (!isNotebookTextEmpty(sanitized)) return sanitized;
+  }
   if (page.content) return plainTextToNotebookHtml(page.content);
   return '';
 }
@@ -348,6 +352,9 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
     const activePageRef = useRef<number>(regions[0]?.pageNumber || 1);
     const composingPageRef = useRef<number | null>(null);
     const overflowGuardRef = useRef(false);
+    const activeTouchPointersRef = useRef<Set<number>>(new Set());
+    const pagesRef = useRef(pages);
+    pagesRef.current = pages;
 
     const callbacksRef = useRef({
       onPageTextChange,
@@ -634,8 +641,11 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
       (pageNumber: number, html: string) => {
         const el = getEditor(pageNumber);
         if (!el) return;
+        const page = pagesRef.current.get(pageNumber);
+        const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
         el.innerHTML = html;
-        el.dataset.empty = isNotebookTextEmpty(html) ? 'true' : 'false';
+        el.dataset.hasDrawings = hasDrawings ? 'true' : 'false';
+        el.dataset.empty = !hasDrawings && isNotebookTextEmpty(html, page?.content) ? 'true' : 'false';
         lastSyncedHtmlRef.current.set(pageNumber, html);
         scheduleSave(pageNumber, html, true);
         placeCaretAtEdge(el, 'end');
@@ -891,17 +901,21 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
         if (!el) continue;
         const page = pages.get(region.pageNumber);
         const incomingHtml = readPersistedHtml(page);
+        const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
         const lastSynced = lastSyncedHtmlRef.current.get(region.pageNumber);
         const hasPendingSave = pendingPayloadsRef.current.has(region.pageNumber);
         const isFocused = document.activeElement === el;
 
+        el.dataset.hasDrawings = hasDrawings ? 'true' : 'false';
         ensureUndoSeed(region.pageNumber, incomingHtml);
 
         if (lastSynced === undefined || (!isFocused && !hasPendingSave && lastSynced !== incomingHtml)) {
           el.innerHTML = incomingHtml;
-          el.dataset.empty = isNotebookTextEmpty(incomingHtml) ? 'true' : 'false';
+          el.dataset.empty = !hasDrawings && isNotebookTextEmpty(incomingHtml, page?.content) ? 'true' : 'false';
           lastSyncedHtmlRef.current.set(region.pageNumber, incomingHtml);
           undoMapRef.current.set(region.pageNumber, { entries: [incomingHtml], index: 0 });
+        } else if (!isFocused && !hasPendingSave) {
+          el.dataset.empty = !hasDrawings && isNotebookTextEmpty(lastSynced, page?.content) ? 'true' : 'false';
         }
       }
     }, [regions, pages, sessionId, ensureUndoSeed, getEditor]);
@@ -930,6 +944,30 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
       document.addEventListener('selectionchange', onSelectionChange);
       return () => document.removeEventListener('selectionchange', onSelectionChange);
     }, [interactive, emitActiveFormatState]);
+
+    // Track touch pointer releases so pinch passthrough never stays stuck.
+    useEffect(() => {
+      const clearPointer = (event: PointerEvent) => {
+        if (event.pointerType !== 'touch') return;
+        activeTouchPointersRef.current.delete(event.pointerId);
+        if (activeTouchPointersRef.current.size === 0 && layerRef.current) {
+          delete layerRef.current.dataset.pinchActive;
+        }
+      };
+      const resetAll = () => {
+        activeTouchPointersRef.current.clear();
+        if (layerRef.current) delete layerRef.current.dataset.pinchActive;
+      };
+      window.addEventListener('pointerup', clearPointer, true);
+      window.addEventListener('pointercancel', clearPointer, true);
+      window.addEventListener('blur', resetAll);
+      return () => {
+        window.removeEventListener('pointerup', clearPointer, true);
+        window.removeEventListener('pointercancel', clearPointer, true);
+        window.removeEventListener('blur', resetAll);
+        resetAll();
+      };
+    }, [layerRef]);
 
     // Flush pending edits on sync pull or unmount
     useEffect(() => {
@@ -1185,6 +1223,14 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
 
     const handleEditorPointerDown = (event: React.PointerEvent<HTMLDivElement>, pageNumber: number) => {
       if (!interactive) return;
+      if (event.pointerType === 'touch') {
+        activeTouchPointersRef.current.add(event.pointerId);
+        if (activeTouchPointersRef.current.size >= 2) {
+          if (layerRef.current) layerRef.current.dataset.pinchActive = 'true';
+          event.preventDefault();
+          return;
+        }
+      }
       activePageRef.current = pageNumber;
       callbacksRef.current.onActivePageChange?.(pageNumber);
 
@@ -1204,8 +1250,19 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
       }
     };
 
+    const handleSheetHitPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!interactive) return;
+      if (event.pointerType !== 'touch') return;
+      activeTouchPointersRef.current.add(event.pointerId);
+      if (activeTouchPointersRef.current.size >= 2) {
+        if (layerRef.current) layerRef.current.dataset.pinchActive = 'true';
+        event.preventDefault();
+      }
+    };
+
     const handleSheetHitMouseDown = (event: React.MouseEvent<HTMLDivElement>, pageNumber: number) => {
       if (!interactive) return;
+      if (layerRef.current?.dataset.pinchActive === 'true') return;
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
       const el = getEditor(pageNumber);
@@ -1226,9 +1283,14 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
         {regions.map((region, index) => {
           const side: 'single' | 'left' | 'right' = isDoubleSpread ? (index === 0 ? 'left' : 'right') : 'single';
           const regionMetrics = side === 'right' ? rightMetrics : metrics;
-          const isPageEmpty = isNotebookTextEmpty(
-            lastSyncedHtmlRef.current.get(region.pageNumber) ?? readPersistedHtml(pages.get(region.pageNumber)),
-          );
+          const page = pages.get(region.pageNumber);
+          const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
+          const isPageEmpty =
+            !hasDrawings &&
+            isNotebookTextEmpty(
+              lastSyncedHtmlRef.current.get(region.pageNumber) ?? readPersistedHtml(page),
+              page?.content,
+            );
           return (
             <React.Fragment key={region.pageNumber}>
               <div
@@ -1240,6 +1302,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
                   height: region.height,
                   pointerEvents: interactive ? 'auto' : 'none',
                 }}
+                onPointerDown={handleSheetHitPointerDown}
                 onMouseDown={e => handleSheetHitMouseDown(e, region.pageNumber)}
               />
               <div
@@ -1250,8 +1313,9 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
                 data-notebook-page-editor={region.pageNumber}
                 data-paper={paper}
                 data-side={side}
+                data-has-drawings={hasDrawings ? 'true' : 'false'}
                 data-empty={isPageEmpty ? 'true' : 'false'}
-                data-placeholder={region.pageNumber === 1 && interactive ? 'Yazmaya başla…' : ''}
+                data-placeholder={region.pageNumber === 1 && interactive && !hasDrawings ? 'Yazmaya başla…' : ''}
                 role="textbox"
                 aria-multiline="true"
                 aria-label={`Sayfa ${region.pageNumber} metin alanı`}
