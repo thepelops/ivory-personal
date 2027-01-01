@@ -337,7 +337,7 @@ export function buildGraph(
             degree: 1,
             centrality: 0,
             clusterId: 0,
-            contentSnippet: 'Bu bağlantılı düşünce henüz yazılmadı. Tıklayarak anında oluşturabilirsiniz.',
+            contentSnippet: 'Başka bir nottan [[bağlantı]] verilmiş ama henüz oluşturulmamış. İstersen hemen oluşturabilirsin.',
             x: (Math.random() - 0.5) * 600,
             y: (Math.random() - 0.5) * 600,
             vx: 0,

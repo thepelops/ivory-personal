@@ -2024,7 +2024,7 @@ export function PersonalApp() {
   }, [protect]);
   // These transactions operate on stored records, which may already be encrypted.
   const saveMany = async (next: Note[]) => { for (const note of next) if (ws.notes.find(n => n.id === note.id) !== note) await ws.save(note); };
-  const trashMany = async (ids: string[], value: boolean) => {
+  const trashMany = async (ids: string[], value: boolean, options?: { skipUndo?: boolean }) => {
     if (!ids.length) return;
     const idSet = new Set(ids);
     await ws.drain();
@@ -2040,7 +2040,7 @@ export function PersonalApp() {
       previousStates.push({ id: stored.id, isTrashed: Boolean(stored.isTrashed) });
       await ws.save({ ...stored, isTrashed: value, updatedAt: Date.now() });
     }
-    if (previousStates.length > 0) {
+    if (!options?.skipUndo && previousStates.length > 0) {
       const restoreStates = async (useValue: boolean) => {
         await ws.drain();
         const prevMap = new Map(previousStates.map(s => [s.id, s.isTrashed]));
@@ -2065,7 +2065,7 @@ export function PersonalApp() {
     if (activePdfId && idSet.has(activePdfId)) setActivePdfId(null);
     setSelectedTrashIds(current => current.filter(id => !idSet.has(id)));
   };
-  const trash = async (note: Note, value: boolean) => trashMany([note.id], value);
+  const trash = async (note: Note, value: boolean, options?: { skipUndo?: boolean }) => trashMany([note.id], value, options);
   const openFolder = async () => {
     await ws.drain(); const directory = await chooseDirectory(); if (!directory) return;
     const manifest = await directory.read('workspace.json');
@@ -2948,7 +2948,29 @@ export function PersonalApp() {
             </button>
           </div>
           <div className="flex-1 min-h-0">
-            <MindNetworkView notes={live} folders={ws.folders} activeNoteId={graphFocusId || activeId} theme="noir" themeMode={resolvedColorMode} personalTheme="monochrome" isSidebarOpen onToggleSidebar={() => setNavOpen(true)} onSelectNote={id => protect(select(id))} onCreateNoteWithTitle={title => protect(create('document', title))} onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })} />
+            <MindNetworkView
+              notes={live}
+              folders={ws.folders}
+              activeNoteId={graphFocusId || activeId}
+              theme="noir"
+              themeMode={resolvedColorMode}
+              personalTheme="monochrome"
+              isSidebarOpen
+              onToggleSidebar={() => setNavOpen(true)}
+              onSelectNote={id => protect(select(id))}
+              onCreateNoteWithTitle={title => protect(create('document', title))}
+              onOpenCreateLink={sourceId => setLinkPairModal({ open: true, sourceId: sourceId || null })}
+              onToggleLink={handleToggleCrossLink}
+              onRenameNote={id => {
+                const target = latestNotesRef.current.find(n => n.id === id);
+                if (target) setRenameTarget({ id: target.id, title: target.title });
+              }}
+              onMoveNoteToFolder={handleMoveItemToFolder}
+              onDeleteNote={id => {
+                const target = latestNotesRef.current.find(n => n.id === id);
+                if (target) protect(trash(target, true));
+              }}
+            />
           </div>
         </div>
       ) : <div className="personal-empty"><Network size={32} /><h2>Bağlantılar yakında.</h2><p>Bu özellik şimdilik geliştirme aşamasında. Notların, defterlerin ve PDF&apos;lerin arasındaki görsel bağlantılar sonraki bir sürümde açılacak.</p><button onClick={() => protect(selectView('home'))}><ArrowLeft size={16} />Başlangıca dön</button></div>)
@@ -3035,7 +3057,7 @@ export function PersonalApp() {
       })()
       : editorView && active ? <>
         {ws.states.get(active.id)?.conflicted ? <div className="personal-empty"><h2>Bu çalışmanın farklı sürümleri var.</h2><p>İçeriği değiştirmeden önce sürümleri karşılaştır.</p><button onClick={() => setConflictId(active.id)}>Sürümleri incele</button></div> : active.isLocked && !unlocked.has(active.id) ? <div className="personal-empty"><h2>Kilitli not</h2><div className="flex flex-wrap items-center justify-center gap-2"><button onClick={() => setLockOpen(true)}>Kilidi aç</button><button type="button" className="personal-btn-secondary" onClick={() => { const raw = ws.notes.find(n => n.id === active.id) || active; setExportDialogTarget({ note: raw }); }}>Şifreli / Dışa aktar</button></div></div> : <div className="personal-editor-body">
-          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onDeleteNote={id => { const target = allNotes.find(n => n.id === id); if (target) protect(trash(target, true)); }} onToggleFocus={() => setFocused(prev => !prev)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} onCreateTaskFromSelection={(title, sourceNoteId) => protect(ws.createTask({ title, status: 'todo', linkedNoteId: sourceNoteId }).then(created => { if (created) { undoManagerRef.current.push({ label: 'görev ekleme', undo: () => ws.deleteTask(created.id), redo: () => ws.saveTask(created) }); notifyToast('Görevlere eklendi'); } }))} onExtractSelectionToNote={(title, body, _sourceNoteId, targetFolderId) => protect((async () => { const extractedNote: Note = { ...makeNote('document', title, settings.defaultFont), content: body, folderId: targetFolderId ?? null }; await ws.save(extractedNote); undoManagerRef.current.push({ label: 'not çıkarma', undo: () => trash(extractedNote, true), redo: async () => { await ws.save({ ...extractedNote, isTrashed: false, updatedAt: Date.now() }); } }); notifyToast('Yeni not oluşturuldu ve bağlandı'); })())} />
+          <NoteEditor key={active.id} note={active} allNotes={live} folders={ws.folders} isSidebarOpen fullWidthEditor={settings.fullWidthEditor} hideCanvasHeaderChrome={isCanvasImmersive} onToggleSidebar={() => setNavOpen(true)} onCloseSidebar={() => setNavOpen(false)} onBack={() => protect(ws.drain().then(() => { setFocused(false); setActiveId(null); setMobileEditor(false); }))} onUpdateNote={async note => { try { await saveNote(note); } catch (e) { ws.setError((e as Error).message); } }} onUpdateCanvasAppearance={(id, appearance) => { const note = allNotes.find(n => n.id === id); if (note) protect(saveNote({ ...note, ...appearance })); }} onSelectNote={id => protect(select(id))} onOpenInspector={() => setInspector(!inspector)} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onDeleteNote={id => { const target = allNotes.find(n => n.id === id); if (target) protect(trash(target, true)); }} onToggleFocus={() => setFocused(prev => !prev)} isInspectorOpen={inspector} theme="noir" onCreateNoteWithTitle={title => protect(create('document', title))} onCreateTaskFromSelection={(title, sourceNoteId) => protect(ws.createTask({ title, status: 'todo', linkedNoteId: sourceNoteId }).then(created => { if (created) { undoManagerRef.current.push({ label: 'görev ekleme', undo: () => ws.deleteTask(created.id), redo: () => ws.saveTask(created) }); notifyToast('Görevlere eklendi'); } }))} onExtractSelectionToNote={(title, body, _sourceNoteId, targetFolderId) => protect((async () => { const extractedNote: Note = { ...makeNote('document', title, settings.defaultFont), content: body, folderId: targetFolderId ?? null }; await ws.save(extractedNote); undoManagerRef.current.push({ label: 'not çıkarma', undo: () => trash(extractedNote, true, { skipUndo: true }), redo: async () => { await ws.save({ ...extractedNote, isTrashed: false, updatedAt: Date.now() }); } }); notifyToast('Yeni not oluşturuldu ve bağlandı'); })())} />
           {inspector && <Suspense fallback={null}><NoteInspector isOpen note={active} isUnlocked={unlocked.has(active.id)} onClose={() => setInspector(false)} allNotes={live} onSelectNote={id => protect(select(id))} onUpdateNote={note => protect(saveNote(note))} onDeleteNote={() => protect(trash(active, true))} onOpenGraph={graphEnabled ? () => openGraphWithFocus(active.id) : undefined} onManageLinks={graphEnabled ? () => setLinksModalNoteId(active.id) : undefined} onRequestExportNote={n => { const orig = ws.notes.find(item => item.id === n.id) ?? n; setExportDialogTarget({ note: orig }); }} onOpenLockModal={() => { if (active.isLocked && unlocked.has(active.id)) { setUnlocked(map => { const next = new Map(map); next.delete(active.id); return next; }); } else { setLockOpen(true); } }} folders={ws.folders} onMoveNote={(id, nextFolderId) => { const n = allNotes.find(n => n.id === id); if (n) protect(saveNote({ ...n, folderId: nextFolderId || null })); }} onCreateFolder={async (name) => { const trimmed = name.trim(); if (!trimmed) return null; const id = crypto.randomUUID(); await ws.saveFolder({ id, name: trimmed, parentId: null }); return id; }} /></Suspense>}
         </div>}</> : <div className="personal-empty">{view === 'canvas' ? <PenTool size={32} /> : <FileText size={32} />}<h2>Bir çalışma seç.</h2><p>Listeden aç veya yeni bir sayfa oluştur.</p><button onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={16} />{view === 'canvas' ? 'Yeni tuval oluştur' : 'Yeni not oluştur'}</button></div>}
       </Suspense>

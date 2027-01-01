@@ -539,6 +539,33 @@
   gap: 14px;
 }
 
+.mnv-inspector-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mnv-inspector-folder-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mnv-inspector-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mnv-inspector-action-btn {
+  flex: 1 1 0;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  justify-content: center;
+}
+
 .mnv-inspector-section {
   display: flex;
   flex-direction: column;

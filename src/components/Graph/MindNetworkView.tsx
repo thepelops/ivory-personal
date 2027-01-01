@@ -37,6 +37,8 @@ import {
   Link2,
   Unlink,
   Lock,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import {
   getEntityDisplayTitle,
@@ -71,6 +73,9 @@ export interface MindNetworkViewProps {
   onCreateNoteWithTitle: (title: string) => void;
   onOpenCreateLink?: (sourceId?: string | null) => void;
   onToggleLink?: (sourceId: string, targetId: string) => void;
+  onRenameNote?: (noteId: string) => void;
+  onDeleteNote?: (noteId: string) => void;
+  onMoveNoteToFolder?: (noteId: string, folderId: string | null) => void;
 }
 
 function EntityIcon({ kind, size = 15, accent = true }: { kind?: EntityKind; size?: number; accent?: boolean }) {
@@ -82,11 +87,11 @@ function NodeKindBadge({ node, compact = false }: { node: GraphNode; compact?: b
     return (
       <span
         className={`mnv-kind-badge is-ghost${compact ? ' is-compact' : ''}`}
-        title="Gelecek"
-        aria-label={compact ? 'Gelecek' : undefined}
+        title="Oluşturulmamış"
+        aria-label={compact ? 'Oluşturulmamış' : undefined}
       >
         <Sparkles size={13} aria-hidden="true" />
-        {!compact && <span>Gelecek</span>}
+        {!compact && <span>Oluşturulmamış</span>}
       </span>
     );
   }
@@ -136,6 +141,9 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
   onCreateNoteWithTitle,
   onOpenCreateLink,
   onToggleLink,
+  onRenameNote,
+  onDeleteNote,
+  onMoveNoteToFolder,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -1878,7 +1886,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   htmlFor="graph-ghosts-checkbox"
                   className="min-h-[38px] flex items-center justify-between px-2.5 py-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] text-xs cursor-pointer bg-[var(--bg-sidebar)] hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="text-[var(--text-primary)] font-medium">Gelecek (Yazılmamış) Öğeler</span>
+                  <span className="text-[var(--text-primary)] font-medium">Henüz Oluşturulmamış Bağlantılar</span>
                   <input
                     id="graph-ghosts-checkbox"
                     name="showGhosts"
@@ -2003,7 +2011,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                   <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
                     <NodeKindBadge node={selectedNode} />
                     <span className="text-[11px] text-[var(--text-muted)] truncate">
-                      {selectedNode.folderName || (selectedNode.isGhost ? 'Gelecek Fikir' : 'Genel')}
+                      {selectedNode.folderName || (selectedNode.isGhost ? 'Henüz oluşturulmadı' : 'Klasörsüz')}
                     </span>
                   </div>
                   <h3 className="text-sm font-semibold text-[var(--text-primary)] leading-snug line-clamp-2 m-0">
@@ -2031,6 +2039,50 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
               </div>
 
               <div className="mnv-inspector-body">
+                {selectedNode.noteId && !selectedNode.isGhost && !selectedNode.isTag && (onRenameNote || onDeleteNote || onMoveNoteToFolder) && (
+                  <div className="mnv-inspector-actions" role="group" aria-label="Öğe düzenleme işlemleri">
+                    {onMoveNoteToFolder && (
+                      <div className="mnv-inspector-folder-select">
+                        <PersonalSelect
+                          ariaLabel="Klasörü değiştir"
+                          value={selectedNode.folderId || ''}
+                          onChange={(val) => onMoveNoteToFolder(selectedNode.noteId!, val || null)}
+                          options={[
+                            { value: '', label: 'Klasörsüz' },
+                            ...folders.map((f) => ({ value: f.id, label: f.name })),
+                          ]}
+                        />
+                      </div>
+                    )}
+                    <div className="mnv-inspector-action-btns">
+                      {onRenameNote && (
+                        <button
+                          type="button"
+                          className="mnv-btn mnv-inspector-action-btn"
+                          onClick={() => onRenameNote(selectedNode.noteId!)}
+                          title="Başlığı değiştir"
+                          aria-label="Başlığı değiştir"
+                        >
+                          <Pencil size={13} aria-hidden="true" />
+                          <span>Adlandır</span>
+                        </button>
+                      )}
+                      {onDeleteNote && (
+                        <button
+                          type="button"
+                          className="mnv-btn mnv-btn-danger mnv-inspector-action-btn"
+                          onClick={() => onDeleteNote(selectedNode.noteId!)}
+                          title="Çöp kutusuna taşı"
+                          aria-label="Çöp kutusuna taşı"
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                          <span>Sil</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {selectedNode.contentSnippet && (
                   <p className="m-0 border-l-2 border-[var(--accent-primary)] pl-2.5 text-xs leading-relaxed text-[var(--text-secondary)] line-clamp-3">
                     {selectedNode.contentSnippet}
@@ -2168,7 +2220,7 @@ export const MindNetworkView: React.FC<MindNetworkViewProps> = ({
                     className="mnv-btn mnv-btn-primary flex-1 text-[11px]"
                   >
                     <Plus size={13} />
-                    <span>Fikri Not Yap</span>
+                    <span>Notu Oluştur</span>
                   </button>
                 ) : selectedNode.noteId ? (
                   <>

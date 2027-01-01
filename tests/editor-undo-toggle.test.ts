@@ -203,4 +203,32 @@ describe('UndoManager', () => {
     await assert.rejects(() => manager.undo(), /boom/);
     assert.equal(manager.peekUndo()?.label, 'hatalı');
   });
+
+  it('ignores re-entrant push calls made during undo or redo', async () => {
+    const manager = new UndoManager(10);
+    let sideEffectUndoRan = false;
+
+    manager.push({
+      label: 'taşıma',
+      undo: async () => {
+        const ignored = manager.push({
+          label: 'yan etki',
+          undo: async () => { sideEffectUndoRan = true; },
+          redo: async () => undefined,
+        });
+        assert.equal(ignored, null);
+      },
+      redo: async () => undefined,
+    });
+
+    const first = await manager.undo();
+    assert.equal(first?.action.label, 'taşıma');
+    assert.equal(manager.undoCount, 0);
+    assert.equal(manager.redoCount, 1);
+
+    // Second undo must be a no-op and must not bounce back via a side-effect entry
+    const second = await manager.undo();
+    assert.equal(second, null);
+    assert.equal(sideEffectUndoRan, false);
+  });
 });

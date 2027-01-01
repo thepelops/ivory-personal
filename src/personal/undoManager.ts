@@ -27,7 +27,9 @@ export class UndoManager {
     undo: () => void | Promise<void>;
     redo: () => void | Promise<void>;
     timestamp?: number;
-  }): UndoAction {
+  }): UndoAction | null {
+    // Ignore re-entrant pushes triggered as side effects of an active undo/redo.
+    if (this.inFlight) return null;
     const action: UndoAction = {
       id: this.nextId++,
       label: entry.label,

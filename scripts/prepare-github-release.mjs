@@ -138,6 +138,8 @@ async function main() {
     {
       key: 'android',
       sources: [
+        { dir: SETUP_DIR, file: 'Ivory Personal Android arm64.apk' },
+        { dir: OUT_DIR, file: 'Ivory Personal Android arm64.apk' },
         { dir: SETUP_DIR, file: 'Ivory Personal Android.apk' },
         { dir: OUT_DIR, file: 'Ivory Personal Android.apk' },
       ],
