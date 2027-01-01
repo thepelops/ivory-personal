@@ -1,6 +1,10 @@
 /* ==========================================================================
    Ivory Personal — Editorial Design Tokens (Single Source of Truth)
    Dual-theme: Dark Mora (default) ↔ Light Fildişi
+   Official Responsive Breakpoints:
+     - mobile:  <= 767px
+     - tablet:  <= 1180px (768px..1180px)
+     - desktop: > 1180px
    ========================================================================== */
 
 @font-face { font-family: 'Ivory Iosevka'; src: url('/fonts/IosevkaExtended.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
@@ -26,8 +30,14 @@ html[data-ivory-personal] {
   --z-popover: 80;
   --z-drawer-shade: 99;
   --z-drawer: 100;
+  --z-drawer-menu: 110;
   --z-dialog: 120;
   --z-toast: 200;
+
+  /* Button Size / Ratio Scale */
+  --btn-height-sm: 32px;
+  --btn-height-md: 38px;
+  --btn-height-lg: 44px;
 
   /* Typography Scale (complements ink tokens --text-primary/--text-strong/...) */
   --text-xs: 0.75rem;    /* 12px */

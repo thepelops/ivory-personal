@@ -71,6 +71,9 @@ import { FolderView } from './FolderView';
 import { ItemActionMenu } from './ItemActionMenu';
 import { PersonalNavDrawer } from './PersonalNavDrawer';
 import { IvoryLogo } from '../components/IvoryLogo';
+import { EmptyState } from './ui/EmptyState';
+import { IvoryEmptyIcon } from './icons/IvoryEmptyIcons';
+import { IvoryGlyph, type IvoryGlyphKind } from './icons/IvoryGlyphs';
 import { CreateLinkPairDialog, LinksDialog } from './LinksDialog';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { isGraphFeatureEnabled } from './featureFlags';
@@ -2048,7 +2051,6 @@ export function PersonalApp() {
               <ArrowLeft size={15} />
               <span>Defterler</span>
             </button>
-            <span className="personal-topbar-cover-dot" style={{ backgroundColor: currentBook.notebookCoverColor || 'var(--accent-primary)' }} aria-hidden="true" />
             <strong className="personal-topbar-ctx-title" title={currentBook.title}>{currentBook.title}</strong>
           </div>
           <div className="personal-topbar-drag-spacer" />
@@ -2185,6 +2187,7 @@ export function PersonalApp() {
       graphEnabled={graphEnabled}
       paymentAlertCount={homeAlertPlans.length}
       hasUrgentPaymentAlert={hasUrgentPaymentAlert}
+      trashCount={trashedCount}
       onClose={handleCloseNav}
       onSelectView={handleSelectViewFromNav}
       onOpenFolder={handleOpenFolderFromNav}
@@ -2385,7 +2388,21 @@ export function PersonalApp() {
                 </>
               )
             ) : (
-              <div className="personal-empty"><h2>Henüz bir şey yok</h2><p>İlk notunu veya tuvalini oluşturarak başlayabilirsin.</p><button onClick={() => requestCreateWithFolder('document')}><Plus size={15} />Yeni not</button></div>
+              <EmptyState
+                icon={<IvoryEmptyIcon kind="home" size={56} />}
+                title="Henüz bir şey yok"
+                description="İlk notunu veya tuvalini oluşturarak başlayabilirsin."
+                action={
+                  <button
+                    type="button"
+                    className="personal-btn-primary personal-btn-sm"
+                    onClick={() => requestCreateWithFolder('document')}
+                  >
+                    <Plus size={15} />
+                    <span>Yeni not</span>
+                  </button>
+                }
+              />
             )}
           </div>
         );
@@ -2512,6 +2529,8 @@ export function PersonalApp() {
                 </div>
                 {trashedItems.map(n => {
                   const isSelected = validSelected.includes(n.id);
+                  const glyphKind: IvoryGlyphKind = n.kind === 'notebook' ? 'notebook' : n.kind === 'pdf' ? 'pdf' : n.mode === 'canvas' ? 'canvas' : 'note';
+                  const kindLabel = n.kind === 'notebook' ? 'Defter' : n.kind === 'pdf' ? 'PDF' : n.mode === 'canvas' ? 'Tuval' : 'Not';
                   return (
                     <article key={n.id} className={isSelected ? 'is-selected' : undefined}>
                       <input
@@ -2520,16 +2539,34 @@ export function PersonalApp() {
                         onChange={() => toggleSelectItem(n.id)}
                         aria-label={`${n.title || 'Başlıksız not'} seç`}
                       />
-                      {n.kind === 'notebook' ? <BookOpen size={18} /> : n.kind === 'pdf' ? <FileUp size={18} /> : n.mode === 'canvas' ? <PenTool size={18} /> : <FileText size={18} />}
-                      <strong>{n.title || 'Başlıksız not'}</strong>
-                      <button type="button" onClick={() => protect(trash(n, false))}>Geri yükle</button>
-                      <button type="button" className="personal-btn-danger" onClick={() => setPermanentIds([n.id])}>Kalıcı sil</button>
+                      <span className="personal-trash-item-icon" aria-hidden="true">
+                        <IvoryGlyph kind={glyphKind} size={18} accent />
+                      </span>
+                      <div className="personal-trash-item-body">
+                        <strong>{n.title || 'Başlıksız not'}</strong>
+                        <div className="personal-trash-item-meta">
+                          <span className="personal-trash-kind-badge">
+                            <IvoryGlyph kind={glyphKind} size={12} accent />
+                            <span>{kindLabel}</span>
+                          </span>
+                          <time className="tabular-nums">{formatRelativeDate(n.updatedAt)}</time>
+                        </div>
+                      </div>
+                      <div className="personal-trash-item-actions">
+                        <button type="button" onClick={() => protect(trash(n, false))}>Geri yükle</button>
+                        <button type="button" className="personal-btn-danger" onClick={() => setPermanentIds([n.id])}>Kalıcı sil</button>
+                      </div>
                     </article>
                   );
                 })}
               </>
             ) : (
-              <div className="personal-trash-empty">Çöp kutusu boş.</div>
+              <EmptyState
+                className="personal-trash-empty"
+                icon={<IvoryEmptyIcon kind="trash" size={56} />}
+                title="Çöp kutusu boş"
+                description="Silinen çalışmalar burada toplanır ve istediğin zaman geri yüklenebilir."
+              />
             )}
           </div>
         );

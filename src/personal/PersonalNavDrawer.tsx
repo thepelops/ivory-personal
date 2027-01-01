@@ -32,7 +32,6 @@ const navigationGroups = [
     items: [
       { id: 'home', label: 'Başlangıç', Icon: Home },
       { id: 'profile', label: 'Profil', Icon: User },
-      { id: 'trash', label: 'Çöp kutusu', Icon: Trash2 },
     ],
   },
   {
@@ -64,6 +63,7 @@ export interface PersonalNavDrawerProps {
   graphEnabled: boolean;
   paymentAlertCount: number;
   hasUrgentPaymentAlert: boolean;
+  trashCount: number;
   onClose: () => void;
   onSelectView: (next: AppViewType) => void;
   onOpenFolder: (id: string) => void;
@@ -92,6 +92,7 @@ export const PersonalNavDrawer = memo(function PersonalNavDrawer({
   graphEnabled,
   paymentAlertCount,
   hasUrgentPaymentAlert,
+  trashCount,
   onClose,
   onSelectView,
   onOpenFolder,
@@ -337,6 +338,21 @@ export const PersonalNavDrawer = memo(function PersonalNavDrawer({
           <button type="button" className="personal-nav-utility" aria-label="Yerel Wi-Fi Eşitleme" onClick={onOpenLanSync}>
             <Wifi size={16} />
             <span>Yerel Wi-Fi Eşitleme</span>
+          </button>
+          <button
+            type="button"
+            className="personal-nav-utility"
+            aria-label="Çöp kutusu"
+            aria-current={view === 'trash' ? 'page' : undefined}
+            onClick={() => onSelectView('trash')}
+          >
+            <Trash2 size={16} />
+            <span>Çöp kutusu</span>
+            {trashCount > 0 && (
+              <small className="tabular-nums" data-testid="nav-trash-badge">
+                {trashCount}
+              </small>
+            )}
           </button>
           <button type="button" className="personal-nav-utility" aria-label="Ayarlar" onClick={onOpenSettings}>
             <Settings size={16} />
