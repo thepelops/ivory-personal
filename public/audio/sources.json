@@ -28,12 +28,13 @@
     "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "retrieved": "2026-10-08",
     "sourceStartSeconds": 8,
-    "durationSeconds": 71.0,
-    "bytes": 1137644,
-    "sha256": "c049a0d1910da20820c5f25d8b45a5df46cc672789aaabfd8c2e9709e77aaafe",
-    "processing": "32 kHz stereo, high-pass 45 Hz, low-pass 9 kHz, loudnorm -24 LUFS / -5 dBTP / LRA 6; 1 s complementary loop crossfade; MP3 128 kbps",
-    "pcmRmsDb": -24.87,
-    "pcmPeakDb": -5.01
+    "durationSeconds": 30,
+    "bytes": 300960,
+    "sha256": "1a09b4956c35c9f7455ce2c7a01d05269b2d712740c74ca796bb0b81ec392f25",
+    "processing": "32 kHz stereo, 30 s seamless loop (2 s qsin complementary head/tail crossfade from 71 s normalized backup); MP3 80 kbps CBR",
+    "pcmRmsDb": -25.7,
+    "pcmPeakDb": -6.08,
+    "bitRate": 80256
   },
   {
     "id": "forest",
@@ -46,12 +47,13 @@
     "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "retrieved": "2026-10-08",
     "sourceStartSeconds": 8,
-    "durationSeconds": 71.0,
-    "bytes": 1137644,
-    "sha256": "0ef3b47b4505f5a5bbeb6003a429784356b723995476fdeb7736f96dec062c39",
-    "processing": "32 kHz stereo, high-pass 45 Hz, low-pass 9 kHz, loudnorm -24 LUFS / -5 dBTP / LRA 6; 1 s complementary loop crossfade; MP3 128 kbps",
-    "pcmRmsDb": -27.19,
-    "pcmPeakDb": -5.22
+    "durationSeconds": 30,
+    "bytes": 300960,
+    "sha256": "d4494a9e4d890fecc35f5d69bca91a0c5f9652296ecaf9d6be232b5b52f5155a",
+    "processing": "32 kHz stereo, 30 s seamless loop (2 s qsin complementary head/tail crossfade from 71 s normalized backup); MP3 80 kbps CBR",
+    "pcmRmsDb": -27.28,
+    "pcmPeakDb": -5.89,
+    "bitRate": 80256
   },
   {
     "id": "exam",
@@ -64,12 +66,13 @@
     "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "retrieved": "2026-10-08",
     "sourceStartSeconds": 12,
-    "durationSeconds": 89.0,
-    "bytes": 1425644,
-    "sha256": "d6e2869ed5cc2597e42670d8d1240be0f0d28c0af362dedf76ffbc3682bba9e0",
-    "processing": "32 kHz stereo, high-pass 45 Hz, low-pass 9 kHz, loudnorm -24 LUFS / -5 dBTP / LRA 6; 1 s complementary loop crossfade; MP3 128 kbps",
-    "pcmRmsDb": -29.94,
-    "pcmPeakDb": -4.93
+    "durationSeconds": 30,
+    "bytes": 240768,
+    "sha256": "264749b060e224ad9c9407902e2178e5275118a17bf4a13b222c783380d5057e",
+    "processing": "32 kHz stereo, 30 s seamless loop (2 s qsin complementary head/tail crossfade from 89 s normalized backup); MP3 64 kbps CBR",
+    "pcmRmsDb": -30.95,
+    "pcmPeakDb": -5.25,
+    "bitRate": 64204
   },
   {
     "id": "page-turn",
@@ -84,9 +87,9 @@
     "durationSeconds": 1.224,
     "sampleRateHz": 48000,
     "channels": 2,
-    "bitRate": 256000,
-    "bytes": 39168,
-    "sha256": "600be61dd4591f09cdc1711fa8e07098fd3d948f619a7e096513ed6ab5aa82d8",
-    "processing": "Original 48 kHz stereo MP3; playback gain 0.22"
+    "bitRate": 133019,
+    "bytes": 20352,
+    "sha256": "ec20e616255dcfd9017a5abe2f925c3893b5332b3e62700ff950672f248f9b5b",
+    "processing": "48 kHz stereo MP3 128 kbps CBR (re-encoded from 256 kbps backup); playback gain 0.22"
   }
 ]

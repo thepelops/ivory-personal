@@ -48,6 +48,13 @@ import confetti from 'canvas-confetti';
 import { soundEngine } from '../../utils/soundEngine';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { WikiLinkAutocomplete } from './WikiLinkAutocomplete';
+import { SelectionQuickMenu } from './SelectionQuickMenu';
+import {
+  clampTaskTitleFromSelection,
+  deriveNoteExtractionFromSelection,
+  toggleWikiLinkText,
+  type SelectionRectLike,
+} from './selectionQuickMenuHelpers';
 import { InfiniteCanvas } from '../Canvas/InfiniteCanvas';
 import { RichDocumentView } from './RichDocumentView';
 import { EditorHistory, type EditorHistoryMode, type EditorHistoryPushOptions } from './editorHistory';
@@ -101,6 +108,13 @@ interface NoteEditorProps {
   isInspectorOpen: boolean;
   theme?: ThemeType;
   onCreateNoteWithTitle?: (title: string) => void;
+  onCreateTaskFromSelection?: (title: string, sourceNoteId: string) => void | Promise<void>;
+  onExtractSelectionToNote?: (
+    title: string,
+    body: string,
+    sourceNoteId: string,
+    folderId: string | null,
+  ) => void | Promise<void>;
   hideCanvasHeaderChrome?: boolean;
   onChangeTitleExternal?: (title: string) => void;
   isAdmin?: boolean;
@@ -251,6 +265,131 @@ const isCaretAtStartOfElement = (el: HTMLElement, range: Range): boolean => {
   }
 };
 
+const BLOCK_TAG_NAMES = new Set(['div', 'p', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+const getEnclosingBlockElement = (root: HTMLElement, node: Node | null): HTMLElement | null => {
+  let cur: Node | null = node;
+  while (cur && cur !== root) {
+    if (cur.nodeType === Node.ELEMENT_NODE && BLOCK_TAG_NAMES.has((cur as HTMLElement).tagName.toLowerCase())) {
+      return cur as HTMLElement;
+    }
+    cur = cur.parentNode;
+  }
+  return null;
+};
+
+const isMeaningfulInlineNode = (node: Node): boolean => {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return stripZwsp(node.textContent || '').length > 0;
+  }
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const tag = (node as HTMLElement).tagName.toLowerCase();
+    if (tag === 'br' || tag === 'img' || tag === 'hr') return true;
+    return stripZwsp(node.textContent || '').length > 0;
+  }
+  return false;
+};
+
+const findHighestInlineBoundaryAtEdge = (
+  inlineEl: HTMLElement,
+  stopAt: HTMLElement,
+  edge: 'start' | 'end',
+): HTMLElement => {
+  let boundary: HTMLElement = inlineEl;
+  while (boundary.parentNode && boundary.parentNode !== stopAt) {
+    const parent = boundary.parentNode;
+    if (parent.nodeType !== Node.ELEMENT_NODE) break;
+    const parentEl = parent as HTMLElement;
+    if (BLOCK_TAG_NAMES.has(parentEl.tagName.toLowerCase())) break;
+    let sibling: Node | null = edge === 'end' ? boundary.nextSibling : boundary.previousSibling;
+    let hasOtherContent = false;
+    while (sibling) {
+      if (isMeaningfulInlineNode(sibling)) {
+        hasOtherContent = true;
+        break;
+      }
+      sibling = edge === 'end' ? sibling.nextSibling : sibling.previousSibling;
+    }
+    if (hasOtherContent) break;
+    boundary = parentEl;
+  }
+  return boundary;
+};
+
+/**
+ * Strip empty `<mark>` / `<code>` ghost tags that browsers or Android IMEs
+ * may spawn when splitting lines on Enter near inline formatted text.
+ */
+const unwrapEmptyInlineTags = (root: HTMLElement): boolean => {
+  const candidates = root.querySelectorAll('mark, code');
+  if (candidates.length === 0) return false;
+  const sel = window.getSelection();
+  let changed = false;
+
+  candidates.forEach((node) => {
+    const elem = node as HTMLElement;
+    const parent = elem.parentNode;
+    if (!parent) return;
+    if (stripZwsp(elem.textContent || '').length > 0) return;
+
+    const caretInside = Boolean(sel && sel.rangeCount > 0 && elem.contains(sel.anchorNode));
+    const idxInParent = Array.prototype.indexOf.call(parent.childNodes, elem);
+    const firstChild = elem.firstChild;
+    while (elem.firstChild) {
+      parent.insertBefore(elem.firstChild, elem);
+    }
+    parent.removeChild(elem);
+    changed = true;
+
+    if (caretInside && sel) {
+      try {
+        const nextRange = document.createRange();
+        if (firstChild && firstChild.parentNode === parent) {
+          nextRange.setStartBefore(firstChild);
+        } else {
+          nextRange.setStart(parent, Math.min(idxInParent, parent.childNodes.length));
+        }
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      } catch {
+        // Leave selection as-is if range positioning fails
+      }
+    }
+  });
+
+  return changed;
+};
+
+const INLINE_FORMAT_TAGS = new Set([
+  'mark',
+  'code',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  'del',
+  's',
+  'strike',
+  'a',
+]);
+
+const getEnclosingInlineFormatTags = (root: HTMLElement, node: Node | null): HTMLElement[] => {
+  const tags: HTMLElement[] = [];
+  let cur: Node | null = node;
+  while (cur && cur !== root) {
+    if (cur.nodeType === Node.ELEMENT_NODE) {
+      const el = cur as HTMLElement;
+      const name = el.tagName.toLowerCase();
+      if (BLOCK_TAG_NAMES.has(name)) break;
+      if (INLINE_FORMAT_TAGS.has(name)) tags.push(el);
+    }
+    cur = cur.parentNode;
+  }
+  return tags;
+};
+
 const getNodeCaretKey = (el: HTMLElement): string | null => {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return null;
@@ -320,6 +459,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onOpenGraph,
   isInspectorOpen,
   onCreateNoteWithTitle,
+  onCreateTaskFromSelection,
+  onExtractSelectionToNote,
   hideCanvasHeaderChrome = false,
   onDeleteNote,
   onToggleFocus,
@@ -397,6 +538,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [highlightMenuPos, setHighlightMenuPos] = useState<{ top: number; left: number } | null>(null);
   const highlightMenuRef = useRef<HTMLDivElement | null>(null);
   const highlightPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<{
+    visible: boolean;
+    text: string;
+    rect: SelectionRectLike | null;
+    minTop: number;
+  }>({ visible: false, text: '', rect: null, minTop: 8 });
+  const isDraggingSelectionRef = useRef(false);
+  const selectionRafRef = useRef<number | null>(null);
   const [linkPopover, setLinkPopover] = useState<LinkPopoverState | null>(null);
   const linkPopoverRef = useRef<HTMLDivElement | null>(null);
   const linkUrlInputRef = useRef<HTMLInputElement | null>(null);
@@ -835,6 +984,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const handleVisualInput = useCallback((options?: EditorHistoryPushOptions) => {
     const el = visualEditorRef.current;
     if (!el) return;
+    unwrapEmptyInlineTags(el);
     const md = htmlToMarkdown(el.innerHTML);
     const offsets = getVisualCaretOffsets(el);
     latestContentRef.current = md;
@@ -1023,6 +1173,266 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     applyNext(EMPTY_ACTIVE_MARKS);
   }, [editMode]);
 
+  const hideSelectionMenu = useCallback(() => {
+    setSelectionMenu((prev) => (prev.visible ? { visible: false, text: '', rect: null, minTop: prev.minTop } : prev));
+  }, []);
+
+  const syncSelectionMenuNow = useCallback(() => {
+    if (editMode !== 'visual' || highlightMenuOpen || linkPopover?.open) {
+      hideSelectionMenu();
+      return;
+    }
+    if (isDraggingSelectionRef.current) return;
+    const el = visualEditorRef.current;
+    const sel = window.getSelection();
+    if (!el || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      hideSelectionMenu();
+      return;
+    }
+    if (!sel.anchorNode || !sel.focusNode || !el.contains(sel.anchorNode) || !el.contains(sel.focusNode)) {
+      hideSelectionMenu();
+      return;
+    }
+    const text = stripZwsp(sel.toString());
+    if (!text.trim()) {
+      hideSelectionMenu();
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    let rect = range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      const firstClientRect = range.getClientRects()[0];
+      if (!firstClientRect || (firstClientRect.width === 0 && firstClientRect.height === 0)) {
+        hideSelectionMenu();
+        return;
+      }
+      rect = firstClientRect;
+    }
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      hideSelectionMenu();
+      return;
+    }
+    const toolbarBottom = formatBarRef.current?.closest('.studio-document-toolbar')?.getBoundingClientRect().bottom ?? 0;
+    const minTop = Math.max(8, Math.round(toolbarBottom + 6));
+    const nextRect: SelectionRectLike = {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      width: rect.width,
+      height: rect.height,
+    };
+    setSelectionMenu((prev) => {
+      if (
+        prev.visible &&
+        prev.text === text &&
+        prev.minTop === minTop &&
+        prev.rect &&
+        Math.abs(prev.rect.top - nextRect.top) < 1 &&
+        Math.abs(prev.rect.left - nextRect.left) < 1 &&
+        Math.abs(prev.rect.width - nextRect.width) < 1 &&
+        Math.abs(prev.rect.height - nextRect.height) < 1
+      ) {
+        return prev;
+      }
+      return { visible: true, text, rect: nextRect, minTop };
+    });
+  }, [editMode, hideSelectionMenu, highlightMenuOpen, linkPopover?.open]);
+
+  const scheduleSelectionMenuSync = useCallback(() => {
+    if (selectionRafRef.current !== null) cancelAnimationFrame(selectionRafRef.current);
+    selectionRafRef.current = requestAnimationFrame(() => {
+      selectionRafRef.current = null;
+      syncSelectionMenuNow();
+    });
+  }, [syncSelectionMenuNow]);
+
+  useEffect(() => {
+    if (editMode !== 'visual') {
+      hideSelectionMenu();
+      return;
+    }
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (target && (target as HTMLElement).closest?.('.studio-sel-menu')) return;
+      if (e.button === 0 && target && visualEditorRef.current?.contains(target)) {
+        isDraggingSelectionRef.current = true;
+        hideSelectionMenu();
+      } else {
+        isDraggingSelectionRef.current = false;
+        hideSelectionMenu();
+      }
+    };
+    const onMouseUp = () => {
+      if (!isDraggingSelectionRef.current) return;
+      isDraggingSelectionRef.current = false;
+      scheduleSelectionMenuSync();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        hideSelectionMenu();
+      }
+    };
+    const onBlur = () => {
+      isDraggingSelectionRef.current = false;
+      hideSelectionMenu();
+    };
+    document.addEventListener('selectionchange', scheduleSelectionMenuSync);
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('scroll', scheduleSelectionMenuSync, true);
+    window.addEventListener('resize', scheduleSelectionMenuSync);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      if (selectionRafRef.current !== null) {
+        cancelAnimationFrame(selectionRafRef.current);
+        selectionRafRef.current = null;
+      }
+      document.removeEventListener('selectionchange', scheduleSelectionMenuSync);
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('scroll', scheduleSelectionMenuSync, true);
+      window.removeEventListener('resize', scheduleSelectionMenuSync);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [editMode, hideSelectionMenu, scheduleSelectionMenuSync]);
+
+  const clearVisualSelectionFormatting = useCallback(() => {
+    const el = visualEditorRef.current;
+    const sel = window.getSelection();
+    if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0);
+    if (range.collapsed) return;
+
+    const plainText = stripZwsp(range.toString());
+    if (!plainText) return;
+
+    const preOffsets = getVisualCaretOffsets(el);
+    editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+
+    // If selection lies strictly inside one or more nested inline format tags, split outward
+    // so only the selected slice becomes plain text while adjacent styled slices stay intact.
+    const startTags = getEnclosingInlineFormatTags(el, range.startContainer);
+    const endTags = getEnclosingInlineFormatTags(el, range.endContainer);
+    const sharedTags = startTags.filter((tagEl) => endTags.includes(tagEl));
+    const outerShared = sharedTags.length > 0 ? sharedTags[sharedTags.length - 1] : null;
+
+    let plainNode: Text;
+    if (outerShared && outerShared.parentNode) {
+      const beforeRange = document.createRange();
+      beforeRange.setStartBefore(outerShared);
+      beforeRange.setEnd(range.startContainer, range.startOffset);
+      const afterRange = document.createRange();
+      afterRange.setStart(range.endContainer, range.endOffset);
+      afterRange.setEndAfter(outerShared);
+
+      const beforeFrag = beforeRange.cloneContents();
+      const afterFrag = afterRange.cloneContents();
+
+      plainNode = document.createTextNode(plainText);
+      const parent = outerShared.parentNode;
+      const frag = document.createDocumentFragment();
+      if (stripZwsp(beforeFrag.textContent || '').length > 0) frag.appendChild(beforeFrag);
+      frag.appendChild(plainNode);
+      if (stripZwsp(afterFrag.textContent || '').length > 0) frag.appendChild(afterFrag);
+      parent.replaceChild(frag, outerShared);
+    } else {
+      range.deleteContents();
+      plainNode = document.createTextNode(plainText);
+      range.insertNode(plainNode);
+    }
+
+    unwrapEmptyInlineTags(el);
+    const nextRange = document.createRange();
+    nextRange.setStart(plainNode, 0);
+    nextRange.setEnd(plainNode, plainNode.length);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+    pendingMarksRef.current = {};
+    pendingExitMarksRef.current = {};
+    lastPendingCaretKeyRef.current = null;
+    handleVisualInput({ forceNew: true, groupKey: 'format' });
+    updateActiveMarks();
+    scheduleSelectionMenuSync();
+    soundEngine.playActionChime('high');
+  }, [handleVisualInput, scheduleSelectionMenuSync, updateActiveMarks]);
+
+  const toggleVisualWikiLink = useCallback(() => {
+    const el = visualEditorRef.current;
+    const sel = window.getSelection();
+    if (!el || !sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0);
+    if (range.collapsed) return;
+
+    const raw = stripZwsp(range.toString());
+    if (!raw.trim()) return;
+    const next = toggleWikiLinkText(raw);
+    const preOffsets = getVisualCaretOffsets(el);
+    editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+
+    range.deleteContents();
+    const textNode = document.createTextNode(next.text);
+    range.insertNode(textNode);
+
+    const nextRange = document.createRange();
+    nextRange.setStart(textNode, 0);
+    nextRange.setEnd(textNode, textNode.length);
+    sel.removeAllRanges();
+    sel.addRange(nextRange);
+
+    handleVisualInput({ forceNew: true, groupKey: 'wikilink' });
+    updateActiveMarks();
+    scheduleSelectionMenuSync();
+    soundEngine.playActionChime('high');
+  }, [handleVisualInput, scheduleSelectionMenuSync, updateActiveMarks]);
+
+  const handleSelectionCreateTask = useCallback(() => {
+    if (!onCreateTaskFromSelection) return;
+    const title = clampTaskTitleFromSelection(selectionMenu.text);
+    if (!title) return;
+    hideSelectionMenu();
+    void onCreateTaskFromSelection(title, note.id);
+    soundEngine.playActionChime('high');
+  }, [hideSelectionMenu, note.id, onCreateTaskFromSelection, selectionMenu.text]);
+
+  const handleSelectionExtractToNote = useCallback(() => {
+    if (!onExtractSelectionToNote) return;
+    const el = visualEditorRef.current;
+    const sel = window.getSelection();
+    const extracted = deriveNoteExtractionFromSelection(selectionMenu.text);
+    if (!extracted) return;
+
+    if (el && sel && sel.rangeCount > 0 && el.contains(sel.anchorNode) && !sel.isCollapsed) {
+      const range = sel.getRangeAt(0);
+      const preOffsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+      range.deleteContents();
+      const linkNode = document.createTextNode(`[[${extracted.title}]]`);
+      range.insertNode(linkNode);
+      const nextRange = document.createRange();
+      nextRange.setStart(linkNode, linkNode.length);
+      nextRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+      handleVisualInput({ forceNew: true, groupKey: 'wikilink' });
+      updateActiveMarks();
+    }
+
+    hideSelectionMenu();
+    void onExtractSelectionToNote(extracted.title, extracted.body, note.id, note.folderId ?? null);
+    soundEngine.playActionChime('high');
+  }, [
+    handleVisualInput,
+    hideSelectionMenu,
+    note.folderId,
+    note.id,
+    onExtractSelectionToNote,
+    selectionMenu.text,
+    updateActiveMarks,
+  ]);
+
   useEffect(() => {
     document.addEventListener('selectionchange', updateActiveMarks);
     updateActiveMarks();
@@ -1049,15 +1459,96 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (el) {
       const offsets = getVisualCaretOffsets(el);
       editorHistoryRef.current.syncSelection(offsets.start, offsets.end, 'visual');
+
+      const sel = window.getSelection();
+      const pendingExitFmt = pendingExitMarksRef.current.highlight
+        ? 'highlight'
+        : pendingExitMarksRef.current.code
+          ? 'code'
+          : null;
+      const pendingOnFmt = pendingMarksRef.current.highlight
+        ? 'highlight'
+        : pendingMarksRef.current.code
+          ? 'code'
+          : null;
+
+      if (sel && sel.rangeCount > 0 && el.contains(sel.anchorNode) && sel.getRangeAt(0).collapsed) {
+        const range = sel.getRangeAt(0);
+        if (pendingExitFmt) {
+          const tag = pendingExitFmt === 'highlight' ? 'mark' : 'code';
+          const enclosing = findEnclosingInlineTag(el, range.startContainer, tag);
+          if (enclosing && enclosing.parentNode) {
+            const atEnd = isCaretAtEndOfElement(enclosing, range);
+            const atStart = isCaretAtStartOfElement(enclosing, range);
+            const plainNode = document.createTextNode(plainText);
+            if (atEnd) {
+              const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'end');
+              boundary.parentNode?.insertBefore(plainNode, boundary.nextSibling);
+            } else if (atStart) {
+              const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'start');
+              boundary.parentNode?.insertBefore(plainNode, boundary);
+            } else {
+              const afterRange = document.createRange();
+              afterRange.setStart(range.startContainer, range.startOffset);
+              afterRange.setEnd(enclosing, enclosing.childNodes.length);
+              const trailingFrag = afterRange.extractContents();
+              const trailingColor =
+                pendingExitFmt === 'highlight'
+                  ? sanitizeHighlightColor(enclosing.getAttribute('data-hl'))
+                  : undefined;
+              const trailingEl = createStyledInlineElement(pendingExitFmt, undefined, trailingColor);
+              trailingEl.appendChild(trailingFrag);
+              const refNode = enclosing.nextSibling;
+              enclosing.parentNode.insertBefore(plainNode, refNode);
+              if (stripZwsp(trailingEl.textContent || '').length > 0) {
+                enclosing.parentNode.insertBefore(trailingEl, refNode);
+              }
+            }
+            const nextRange = document.createRange();
+            nextRange.setStart(plainNode, plainNode.length);
+            nextRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(nextRange);
+            pendingExitMarksRef.current = {};
+            lastPendingCaretKeyRef.current = null;
+            handleVisualInput({ forceNew: true, groupKey: 'paste' });
+            updateActiveMarks();
+            return;
+          }
+        } else if (pendingOnFmt) {
+          const elem = createStyledInlineElement(
+            pendingOnFmt,
+            plainText,
+            pendingOnFmt === 'highlight' ? pendingHighlightColorRef.current : undefined,
+          );
+          if (el.childNodes.length === 0) {
+            const lineDiv = document.createElement('div');
+            lineDiv.appendChild(elem);
+            el.appendChild(lineDiv);
+          } else {
+            range.insertNode(elem);
+          }
+          const nextRange = document.createRange();
+          nextRange.selectNodeContents(elem);
+          nextRange.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(nextRange);
+          pendingMarksRef.current = {};
+          lastPendingCaretKeyRef.current = null;
+          handleVisualInput({ forceNew: true, groupKey: 'paste' });
+          updateActiveMarks();
+          return;
+        }
+      }
     }
     document.execCommand('insertText', false, plainText);
     handleVisualInput({ forceNew: true, groupKey: 'paste' });
   };
 
   /**
-   * Handle bas-çek (toggle ON / OFF) text insertion in visual contentEditable mode
-   * for `<mark>` and `<code>` using the NATIVE DOM `beforeinput` InputEvent
-   * (React 19's synthetic `onBeforeInput` lacks `inputType` and cannot intercept reliably).
+   * Handle bas-çek (toggle ON / OFF) text insertion and clean Enter/Shift+Enter exit
+   * in visual contentEditable mode for `<mark>` and `<code>` using the NATIVE DOM
+   * `beforeinput` InputEvent (React 19's synthetic `onBeforeInput` lacks `inputType`).
    */
   const handleVisualBeforeInput = useCallback((e: InputEvent) => {
     if (e.isComposing) return;
@@ -1071,9 +1562,167 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (pendingExitMarksRef.current.highlight) pendingOff.push('highlight');
     if (pendingExitMarksRef.current.code) pendingOff.push('code');
 
-    if (pendingOn.length === 0 && pendingOff.length === 0) return;
-
     const inputType = typeof e.inputType === 'string' ? e.inputType : '';
+
+    // Always handle Enter / Shift+Enter cleanly around <mark>/<code> so browsers never
+    // clone a ghost highlight onto the next line (either when toggled OFF or at span end).
+    if (inputType === 'insertParagraph' || inputType === 'insertLineBreak') {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+      const range = sel.getRangeAt(0);
+      if (!range.collapsed) return;
+
+      const exitTagFromPending =
+        pendingOff.length > 0 ? (pendingOff[0] === 'highlight' ? 'mark' : 'code') : null;
+      const enclosingFromPending = exitTagFromPending
+        ? findEnclosingInlineTag(el, range.startContainer, exitTagFromPending)
+        : null;
+      const enclosingMark = findEnclosingInlineTag(el, range.startContainer, 'mark');
+      const enclosingCode = findEnclosingInlineTag(el, range.startContainer, 'code');
+      const enclosing = enclosingFromPending ?? enclosingMark ?? enclosingCode;
+      if (!enclosing || !enclosing.parentNode) {
+        pendingMarksRef.current = {};
+        pendingExitMarksRef.current = {};
+        lastPendingCaretKeyRef.current = null;
+        return;
+      }
+
+      const atEnd = isCaretAtEndOfElement(enclosing, range);
+      const atStart = isCaretAtStartOfElement(enclosing, range);
+      const forceExitByToggle = Boolean(enclosingFromPending);
+      if (!forceExitByToggle && !atEnd) {
+        // Inside an active span without turning it off -> let browser split naturally.
+        return;
+      }
+
+      e.preventDefault();
+      const preOffsets = getVisualCaretOffsets(el);
+      editorHistoryRef.current.syncSelection(preOffsets.start, preOffsets.end, 'visual');
+
+      const fmt: 'highlight' | 'code' = enclosing.tagName.toLowerCase() === 'mark' ? 'highlight' : 'code';
+      const enclosingBlock = getEnclosingBlockElement(el, enclosing);
+      const container: HTMLElement = enclosingBlock ?? el;
+
+      if (inputType === 'insertLineBreak') {
+        const br = document.createElement('br');
+        let insertParent: Node;
+        let insertBeforeNode: Node | null;
+
+        if (atEnd) {
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'end');
+          insertParent = boundary.parentNode ?? container;
+          insertBeforeNode = boundary.nextSibling;
+        } else if (atStart) {
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'start');
+          insertParent = boundary.parentNode ?? container;
+          insertBeforeNode = boundary;
+        } else {
+          const afterRange = document.createRange();
+          afterRange.setStart(range.startContainer, range.startOffset);
+          afterRange.setEnd(enclosing, enclosing.childNodes.length);
+          const trailingFrag = afterRange.extractContents();
+          const trailingColor =
+            fmt === 'highlight' ? sanitizeHighlightColor(enclosing.getAttribute('data-hl')) : undefined;
+          const trailingEl = createStyledInlineElement(fmt, undefined, trailingColor);
+          trailingEl.appendChild(trailingFrag);
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'end');
+          insertParent = boundary.parentNode ?? container;
+          insertBeforeNode = boundary.nextSibling;
+          if (stripZwsp(trailingEl.textContent || '').length > 0) {
+            insertParent.insertBefore(trailingEl, insertBeforeNode);
+            insertBeforeNode = trailingEl;
+          }
+        }
+
+        insertParent.insertBefore(br, insertBeforeNode);
+        if (!br.nextSibling) {
+          insertParent.appendChild(document.createElement('br'));
+        }
+        const brIndex = Array.prototype.indexOf.call(insertParent.childNodes, br);
+        const nextRange = document.createRange();
+        nextRange.setStart(insertParent, brIndex + 1);
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      } else {
+        // insertParagraph: split into a clean new <div> block outside <mark>/<code>
+        const newBlock = document.createElement(
+          enclosingBlock && enclosingBlock.tagName.toLowerCase() === 'p' ? 'p' : 'div',
+        );
+
+        if (atStart && forceExitByToggle) {
+          newBlock.appendChild(document.createElement('br'));
+          if (enclosingBlock && enclosingBlock.parentNode) {
+            enclosingBlock.parentNode.insertBefore(newBlock, enclosingBlock);
+          } else {
+            const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'start');
+            el.insertBefore(newBlock, boundary);
+          }
+        } else {
+          let trailingSpan: HTMLElement | null = null;
+          if (!atEnd && !atStart) {
+            const afterInline = document.createRange();
+            afterInline.setStart(range.startContainer, range.startOffset);
+            afterInline.setEnd(enclosing, enclosing.childNodes.length);
+            const splitFrag = afterInline.extractContents();
+            const trailingColor =
+              fmt === 'highlight' ? sanitizeHighlightColor(enclosing.getAttribute('data-hl')) : undefined;
+            const candidate = createStyledInlineElement(fmt, undefined, trailingColor);
+            candidate.appendChild(splitFrag);
+            if (stripZwsp(candidate.textContent || '').length > 0) {
+              trailingSpan = candidate;
+            }
+          }
+
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'end');
+          const afterRange = document.createRange();
+          afterRange.setStartAfter(boundary);
+          afterRange.setEnd(container, container.childNodes.length);
+          const trailingFrag = afterRange.extractContents();
+
+          if (trailingSpan) {
+            newBlock.appendChild(trailingSpan);
+          }
+          if (Array.from(trailingFrag.childNodes).some(isMeaningfulInlineNode)) {
+            newBlock.appendChild(trailingFrag);
+          }
+          if (newBlock.childNodes.length === 0) {
+            newBlock.appendChild(document.createElement('br'));
+          }
+
+          if (enclosingBlock && enclosingBlock.parentNode) {
+            enclosingBlock.parentNode.insertBefore(newBlock, enclosingBlock.nextSibling);
+            if (stripZwsp(enclosingBlock.textContent || '').length === 0 && !enclosingBlock.querySelector('br,img,hr')) {
+              enclosingBlock.appendChild(document.createElement('br'));
+            }
+          } else {
+            const leadingDiv = document.createElement('div');
+            const leadRange = document.createRange();
+            leadRange.setStart(el, 0);
+            leadRange.setEndAfter(boundary);
+            leadingDiv.appendChild(leadRange.extractContents());
+            el.insertBefore(leadingDiv, el.firstChild);
+            el.insertBefore(newBlock, leadingDiv.nextSibling);
+          }
+        }
+
+        unwrapEmptyInlineTags(el);
+        const nextRange = document.createRange();
+        nextRange.setStart(newBlock, 0);
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+
+      pendingMarksRef.current = {};
+      pendingExitMarksRef.current = {};
+      lastPendingCaretKeyRef.current = null;
+      handleVisualInput({ forceNew: true, groupKey: 'format-exit' });
+      updateActiveMarks();
+      return;
+    }
+
+    if (pendingOn.length === 0 && pendingOff.length === 0) return;
 
     // Backspace / delete cancels pending toggle cleanly
     if (inputType.startsWith('delete')) {
@@ -1105,9 +1754,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const plainNode = document.createTextNode(e.data);
 
         if (atEnd) {
-          enclosing.parentNode.insertBefore(plainNode, enclosing.nextSibling);
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'end');
+          boundary.parentNode?.insertBefore(plainNode, boundary.nextSibling);
         } else if (atStart) {
-          enclosing.parentNode.insertBefore(plainNode, enclosing);
+          const boundary = findHighestInlineBoundaryAtEdge(enclosing, el, 'start');
+          boundary.parentNode?.insertBefore(plainNode, boundary);
         } else {
           // Split enclosing inline element cleanly at caret
           const afterRange = document.createRange();
@@ -3857,6 +4508,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </button>
         </div>
       )}
+      <SelectionQuickMenu
+        visible={selectionMenu.visible && editMode === 'visual' && !highlightMenuOpen && !linkPopover?.open}
+        selectedText={selectionMenu.text}
+        anchorRect={selectionMenu.rect}
+        minTop={selectionMenu.minTop}
+        activeMarks={activeMarks}
+        highlightColor={highlightColor}
+        onHighlightColor={(choice) => {
+          applyHighlightChoice(choice);
+          scheduleSelectionMenuSync();
+        }}
+        onFormat={(fmt) => {
+          if (fmt === 'link') hideSelectionMenu();
+          applyToolbarFormat(fmt);
+          if (fmt !== 'link') scheduleSelectionMenuSync();
+        }}
+        onClearFormatting={clearVisualSelectionFormatting}
+        onToggleWikiLink={toggleVisualWikiLink}
+        onCreateTask={onCreateTaskFromSelection ? handleSelectionCreateTask : undefined}
+        onExtractToNote={onExtractSelectionToNote ? handleSelectionExtractToNote : undefined}
+      />
     </div>
   );
 };

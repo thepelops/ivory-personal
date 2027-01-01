@@ -880,6 +880,10 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
   const completedTasks = useMemo(() => filteredItems.filter((t) => t.status === 'completed'), [filteredItems]);
 
   const hasActiveFilters = Boolean(searchQuery.trim()) || activeFilter !== 'all' || hideCompleted;
+  const activeFilterCount =
+    (activeFilter !== 'all' ? 1 : 0) +
+    (hideCompleted ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
 
   const renderCheckbox = (status: TaskStatus, isPulsing = false) => {
     if (status === 'completed') {
@@ -1314,22 +1318,50 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 Doğrudan görev ekle veya notlarındaki kontrol listelerini tek panodan yönet.
               </p>
             </div>
-            {items.length > 0 && (
-              <div
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12px] font-semibold border rounded-[var(--radius-pill)] shrink-0 tabular-nums"
+            <div className="flex items-center gap-2 shrink-0">
+              {items.length > 0 && (
+                <div
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12px] font-semibold border rounded-[var(--radius-pill)] shrink-0 tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent-border)',
+                    color: 'var(--accent-primary)',
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {completedTotal} / {items.length}
+                    <span className="hidden sm:inline"> Tamamlandı</span>
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                aria-label="Arama ve filtreler"
+                aria-expanded={mobileFiltersOpen}
+                title="Arama ve filtreler"
+                className="relative md:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center border rounded-[var(--radius-md)] shrink-0 cursor-pointer transition-colors"
                 style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  borderColor: 'var(--accent-border)',
-                  color: 'var(--accent-primary)',
+                  backgroundColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-soft)' : 'var(--bg-card)',
+                  borderColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-border)' : 'var(--border-subtle)',
+                  color: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
               >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {completedTotal} / {items.length}
-                  <span className="hidden sm:inline"> Tamamlandı</span>
-                </span>
-              </div>
-            )}
+                <Search className="w-4 h-4" />
+                {activeFilterCount > 0 && (
+                  <span
+                    className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-[var(--radius-pill)] flex items-center justify-center tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--accent-button)',
+                      color: 'var(--on-accent)',
+                    }}
+                  >
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Tek satır hızlı görev ekleme: Mobilde tek yumuşak kapsül, masaüstünde tam şerit */}
@@ -1516,77 +1548,43 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
             </div>
           </div>
 
-          {/* Mobil sekme çubuğu + kompakt arama/filtre açma butonu (< md) */}
-          {(() => {
-            const activeFilterCount =
-              (activeFilter !== 'all' ? 1 : 0) +
-              (hideCompleted ? 1 : 0) +
-              (searchQuery.trim() ? 1 : 0);
-            return (
-              <div className="md:hidden mb-3.5">
-                <div className="flex items-center gap-2">
-                  <div
-                    role="tablist"
-                    aria-label="Görev durumları"
-                    className="flex-1 min-w-0 flex items-center gap-0.5 p-1 border rounded-[var(--radius-lg)] box-border"
-                    style={{
-                      backgroundColor: 'var(--bg-card)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    {columns.map((col) => {
-                      const active = mobileTab === col.key;
-                      const mobileLabel = col.key === 'todo' ? 'Bekleyen' : col.key === 'inprogress' ? 'Sürüyor' : 'Tamamlandı';
-                      return (
-                        <button
-                          key={col.key}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => selectMobileTab(col.key)}
-                          className="relative flex-auto min-w-0 min-h-[40px] px-1.5 py-1.5 text-[11.5px] font-semibold rounded-[var(--radius-md)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
-                          style={{
-                            backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                            color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          <span
-                            className="w-1.5 h-1.5 rounded-[var(--radius-pill)] shrink-0"
-                            style={{ backgroundColor: col.dotColor }}
-                          />
-                          <span>{mobileLabel}</span>
-                          <span className="tabular-nums text-[11px] opacity-80 shrink-0">{col.items.length}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                    aria-label="Arama ve filtreler"
-                    aria-expanded={mobileFiltersOpen}
-                    title="Arama ve filtreler"
-                    className="relative min-w-[44px] min-h-[44px] inline-flex items-center justify-center border rounded-[var(--radius-lg)] shrink-0 cursor-pointer transition-colors"
-                    style={{
-                      backgroundColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-soft)' : 'var(--bg-card)',
-                      borderColor: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-border)' : 'var(--border-subtle)',
-                      color: mobileFiltersOpen || hasActiveFilters ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    <Search className="w-4 h-4" />
-                    {activeFilterCount > 0 && (
-                      <span
-                        className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-[var(--radius-pill)] flex items-center justify-center tabular-nums"
+          {/* Mobil sekme çubuğu (< md) */}
+          <div className="md:hidden mb-3.5">
+                <div
+                  role="tablist"
+                  aria-label="Görev durumları"
+                  className="flex items-center gap-1 p-1 border rounded-[var(--radius-lg)] w-full box-border"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {columns.map((col) => {
+                    const active = mobileTab === col.key;
+                    const mobileLabel = col.key === 'todo' ? 'Bekleyen' : col.key === 'inprogress' ? 'Sürüyor' : 'Tamamlandı';
+                    return (
+                      <button
+                        key={col.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => selectMobileTab(col.key)}
+                        className="relative flex-auto min-w-0 min-h-[42px] px-2 py-2 text-[12px] font-semibold rounded-[var(--radius-md)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
                         style={{
-                          backgroundColor: 'var(--accent-button)',
-                          color: 'var(--on-accent)',
+                          backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                          color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
                         }}
                       >
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </button>
+                        <span>{mobileLabel}</span>
+                        <span
+                          className="tabular-nums text-[11px] font-medium shrink-0"
+                          style={{ opacity: active ? 0.95 : 0.65 }}
+                        >
+                          {col.items.length}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {mobileFiltersOpen && (
@@ -1678,8 +1676,6 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                   </div>
                 )}
               </div>
-            );
-          })()}
 
           {/* 3 Eşit Sütun (Masaüstünde yan yana, mobilde yatay swipe + scroll-snap) */}
           <div
@@ -1695,7 +1691,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <div
                   key={col.key}
                   data-kanban-column={col.key}
-                  className="flex flex-col w-full shrink-0 snap-center snap-always md:w-auto md:shrink md:snap-align-none min-h-[260px] md:h-full min-w-0 p-3.5 sm:p-5 border border-[var(--border-subtle)] md:border-t-2 md:border-t-[var(--accent-primary)] rounded-[var(--radius-lg)]"
+                  className="flex flex-col w-full shrink-0 snap-center snap-always md:w-auto md:shrink md:snap-align-none min-h-[clamp(380px,54dvh,540px)] md:min-h-[260px] md:h-full min-w-0 p-4 sm:p-5 border border-[var(--border-subtle)] md:border-t-2 md:border-t-[var(--accent-primary)] rounded-[var(--radius-lg)]"
                   style={{
                     backgroundColor: 'var(--bg-sidebar)',
                     borderColor: isDropTarget ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -1748,7 +1744,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     ))}
 
                     {col.items.length === 0 && !isDropTarget && (
-                      <div className="flex-1 min-h-[160px] md:min-h-[180px] py-8 px-4 text-center border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-lg)]">
+                      <div className="flex-1 min-h-[260px] md:min-h-[180px] py-10 px-5 text-center border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col items-center justify-center gap-2 rounded-[var(--radius-lg)]">
                         {col.emptyIcon}
                         <p className="text-[13px] text-[var(--text-muted)] font-medium">{col.emptyTitle}</p>
                         {col.emptySub && (

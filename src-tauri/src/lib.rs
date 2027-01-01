@@ -1776,8 +1776,196 @@ mod app_updater {
     }
 
     #[cfg(target_os = "linux")]
+    const LINUX_RPM_PACKAGE_NAME: &str = "ivory-personal";
+
+    #[cfg(target_os = "linux")]
+    const LINUX_RPM_BIN_PATH: &str = "/usr/bin/ivory-personal";
+
+    #[cfg(any(target_os = "linux", test))]
+    fn select_rpm_dnf_subcommand(package_installed: bool) -> &'static str {
+        if package_installed {
+            "upgrade"
+        } else {
+            "install"
+        }
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn extract_version_from_rpm_name(file_name: &str) -> Option<String> {
+        let stem = file_name
+            .strip_suffix(".rpm")
+            .or_else(|| file_name.strip_suffix(".RPM"))?;
+        stem.split(['-', '_', ' ']).find_map(|part| {
+            let clean = part.strip_prefix('v').unwrap_or(part);
+            let mut segs = clean.split('.');
+            let (Some(a), Some(b), Some(c), None) =
+                (segs.next(), segs.next(), segs.next(), segs.next())
+            else {
+                return None;
+            };
+            if [a, b, c]
+                .iter()
+                .all(|s| !s.is_empty() && s.bytes().all(|ch| ch.is_ascii_digit()))
+            {
+                Some(clean.to_string())
+            } else {
+                None
+            }
+        })
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn parse_installed_rpm_version(stdout: &str) -> Option<String> {
+        stdout
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(|line| line.to_string())
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn verify_installed_rpm_version(
+        expected_version: Option<&str>,
+        installed_version: Option<&str>,
+        bin_exists: bool,
+    ) -> Result<(), String> {
+        let Some(installed) = installed_version else {
+            return Err(
+                "Paket kurulumu doğrulanamadı: ivory-personal sistemde kurulu görünmüyor."
+                    .to_string(),
+            );
+        };
+        if !bin_exists {
+            return Err(
+                "Paket kuruldu görünüyor ancak /usr/bin/ivory-personal bulunamadı.".to_string(),
+            );
+        }
+        if let Some(expected) = expected_version {
+            if is_newer_version(expected, installed) {
+                return Err(format!(
+                    "Paket beklenen sürüme güncellenemedi (beklenen: {expected}, kurulu: {installed})."
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn query_installed_rpm_version() -> Option<String> {
+        let output = std::process::Command::new("/usr/bin/rpm")
+            .args(["-q", "--qf", "%{VERSION}\n", LINUX_RPM_PACKAGE_NAME])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        parse_installed_rpm_version(&String::from_utf8_lossy(&output.stdout))
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    fn build_linux_relaunch_script(clear_appimage_env: bool) -> &'static str {
+        if clear_appimage_env {
+            concat!(
+                "unset APPIMAGE APPDIR OWD ARGV0 LD_LIBRARY_PATH; ",
+                "pid=\"$IVORY_RELAUNCH_PID\"; ",
+                "exe=\"$IVORY_RELAUNCH_EXE\"; ",
+                "i=0; ",
+                "while [ \"$i\" -lt 100 ] && kill -0 \"$pid\" 2>/dev/null; do ",
+                "sleep 0.1; ",
+                "i=$((i + 1)); ",
+                "done; ",
+                "sleep 0.15; ",
+                "exec \"$exe\"",
+            )
+        } else {
+            concat!(
+                "pid=\"$IVORY_RELAUNCH_PID\"; ",
+                "exe=\"$IVORY_RELAUNCH_EXE\"; ",
+                "i=0; ",
+                "while [ \"$i\" -lt 100 ] && kill -0 \"$pid\" 2>/dev/null; do ",
+                "sleep 0.1; ",
+                "i=$((i + 1)); ",
+                "done; ",
+                "sleep 0.15; ",
+                "exec \"$exe\"",
+            )
+        }
+    }
+
+    #[cfg(target_os = "linux")]
     fn spawn_detached_linux(path: &std::path::Path, clear_appimage_env: bool) -> Result<(), String> {
-        let mut cmd = std::process::Command::new(path);
+        let pid = std::process::id().to_string();
+        let script = build_linux_relaunch_script(clear_appimage_env);
+        let exe_str = path.to_string_lossy().into_owned();
+
+        // Run the relaunch helper in a separate transient systemd user unit so that:
+        // 1) It waits for this process to exit (avoiding tauri_plugin_single_instance collision).
+        // 2) It lives outside our cgroup (avoiding KillMode=control-group termination on exit).
+        let systemd_run = std::path::Path::new("/usr/bin/systemd-run");
+        if systemd_run.exists() {
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis();
+            let unit = format!("ivory-personal-relaunch-{pid}-{nonce}");
+            let mut cmd = std::process::Command::new(systemd_run);
+            cmd.args([
+                "--user",
+                "--collect",
+                "--quiet",
+                "--no-block",
+                &format!("--unit={unit}"),
+                &format!("--setenv=IVORY_RELAUNCH_PID={pid}"),
+                &format!("--setenv=IVORY_RELAUNCH_EXE={exe_str}"),
+            ]);
+            for key in [
+                "DISPLAY",
+                "WAYLAND_DISPLAY",
+                "XDG_RUNTIME_DIR",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "XDG_SESSION_TYPE",
+                "XDG_CURRENT_DESKTOP",
+                "LANG",
+                "LC_ALL",
+                "GDK_BACKEND",
+                "WEBKIT_DISABLE_DMABUF_RENDERER",
+                "WEBKIT_DISABLE_COMPOSITING_MODE",
+            ] {
+                if let Ok(val) = std::env::var(key) {
+                    if !val.is_empty() {
+                        cmd.arg(format!("--setenv={key}={val}"));
+                    }
+                }
+            }
+            cmd.args(["/bin/sh", "-c", script])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+
+            if cmd.status().is_ok_and(|s| s.success()) {
+                return Ok(());
+            }
+        }
+
+        let setsid = std::path::Path::new("/usr/bin/setsid");
+        let mut cmd = if setsid.exists() {
+            let mut c = std::process::Command::new(setsid);
+            c.args(["-f", "/bin/sh", "-c", script]);
+            c
+        } else {
+            let mut c = std::process::Command::new("/bin/sh");
+            c.args(["-c", script]);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                c.process_group(0);
+            }
+            c
+        };
+
+        cmd.env("IVORY_RELAUNCH_PID", &pid)
+            .env("IVORY_RELAUNCH_EXE", &exe_str);
         if clear_appimage_env {
             // Avoid leaking the old AppImage mount environment into the new AppImage process.
             cmd.env_remove("APPIMAGE")
@@ -1789,11 +1977,6 @@ mod app_updater {
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
         cmd.spawn()
             .map(|_| ())
             .map_err(|e| format!("Güncellenen uygulama başlatılamadı: {e}"))
@@ -1878,7 +2061,10 @@ mod app_updater {
             let use_dnf = std::path::Path::new("/usr/bin/dnf").exists();
             let mut cmd = std::process::Command::new(pkexec);
             if use_dnf {
-                cmd.args(["/usr/bin/dnf", "-y", "upgrade"]).arg(&rpm_owned);
+                let package_installed = query_installed_rpm_version().is_some();
+                let subcommand = select_rpm_dnf_subcommand(package_installed);
+                cmd.args(["/usr/bin/dnf", "-y", subcommand])
+                    .arg(&rpm_owned);
             } else {
                 cmd.args(["/usr/bin/rpm", "-Uvh", "--replacepkgs"])
                     .arg(&rpm_owned);
@@ -1904,18 +2090,34 @@ mod app_updater {
             return Err(format!("Paket kurulumu başarısız: {detail}"));
         }
 
+        let expected_version = rpm_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(extract_version_from_rpm_name);
+        let installed_version = query_installed_rpm_version();
+        let installed_bin = PathBuf::from(LINUX_RPM_BIN_PATH);
+        if let Err(err) = verify_installed_rpm_version(
+            expected_version.as_deref(),
+            installed_version.as_deref(),
+            installed_bin.is_file(),
+        ) {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr
+                .lines()
+                .chain(stdout.lines())
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .map(str::trim);
+            return Err(match detail {
+                Some(line) => format!("{err} ({line})"),
+                None => err,
+            });
+        }
+
         let _ = std::fs::remove_file(rpm_path);
 
-        let relaunch_path = {
-            let installed = PathBuf::from("/usr/bin/ivory-personal");
-            if installed.is_file() {
-                installed
-            } else {
-                std::env::current_exe()
-                    .map_err(|e| format!("Yeni uygulama dosyası bulunamadı: {e}"))?
-            }
-        };
-        spawn_detached_linux(&relaunch_path, false)?;
+        spawn_detached_linux(&installed_bin, false)?;
 
         emit_progress(
             app,
@@ -2067,6 +2269,58 @@ mod app_updater {
             assert!(!is_allowed_update_redirect_url(&evil));
             assert!(!is_allowed_update_redirect_url(&raw));
             assert!(!is_allowed_update_redirect_url(&lookalike));
+        }
+
+        #[test]
+        fn selects_dnf_install_when_rpm_is_not_installed() {
+            assert_eq!(select_rpm_dnf_subcommand(false), "install");
+            assert_eq!(select_rpm_dnf_subcommand(true), "upgrade");
+        }
+
+        #[test]
+        fn extracts_version_from_rpm_file_names() {
+            assert_eq!(
+                extract_version_from_rpm_name("ivory-personal-1.2.0-x86_64.rpm").as_deref(),
+                Some("1.2.0")
+            );
+            assert_eq!(
+                extract_version_from_rpm_name("Ivory Personal-1.2.0-1.x86_64.rpm").as_deref(),
+                Some("1.2.0")
+            );
+            assert_eq!(
+                extract_version_from_rpm_name("ivory-personal-v0.3.11-1.x86_64.RPM").as_deref(),
+                Some("0.3.11")
+            );
+            assert_eq!(extract_version_from_rpm_name("ivory-personal.rpm"), None);
+            assert_eq!(extract_version_from_rpm_name("ivory-personal-1.2.0.AppImage"), None);
+        }
+
+        #[test]
+        fn parses_and_verifies_installed_rpm_version() {
+            assert_eq!(parse_installed_rpm_version("1.2.0\n").as_deref(), Some("1.2.0"));
+            assert_eq!(parse_installed_rpm_version("   \n\n"), None);
+
+            assert!(verify_installed_rpm_version(Some("1.2.0"), Some("1.2.0"), true).is_ok());
+            assert!(verify_installed_rpm_version(Some("1.2.0"), Some("1.2.1"), true).is_ok());
+            assert!(verify_installed_rpm_version(None, Some("1.2.0"), true).is_ok());
+
+            assert!(verify_installed_rpm_version(Some("1.2.0"), None, true).is_err());
+            assert!(verify_installed_rpm_version(Some("1.2.0"), Some("1.2.0"), false).is_err());
+            assert!(verify_installed_rpm_version(Some("1.2.0"), Some("1.1.0"), true).is_err());
+        }
+
+        #[test]
+        fn relaunch_script_waits_for_pid_using_env_vars() {
+            let script = build_linux_relaunch_script(false);
+            assert!(script.contains("$IVORY_RELAUNCH_PID"));
+            assert!(script.contains("$IVORY_RELAUNCH_EXE"));
+            assert!(script.contains("kill -0"));
+            assert!(script.contains("exec \"$exe\""));
+            assert!(!script.contains("unset APPIMAGE"));
+
+            let appimage_script = build_linux_relaunch_script(true);
+            assert!(appimage_script.contains("unset APPIMAGE APPDIR OWD ARGV0 LD_LIBRARY_PATH"));
+            assert!(appimage_script.contains("exec \"$exe\""));
         }
     }
 }

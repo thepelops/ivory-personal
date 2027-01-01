@@ -1,7 +1,7 @@
 {
   "name": "ivory-personal",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
@@ -15,7 +15,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4180 --open /personal.html",
     "test": "playwright test personal- --project=chromium --project=webkit",
-    "test:unit": "node --test tests/payment-*.test.ts tests/pdf-*.test.ts tests/notebook-audio-invariants.test.ts tests/tasks-model-sync.test.ts tests/editor-undo-toggle.test.ts tests/markdown-bridge-graph.test.ts tests/note-export-security.test.ts tests/highlighter-colors.test.ts",
+    "test:unit": "node --test tests/payment-*.test.ts tests/pdf-*.test.ts tests/notebook-audio-invariants.test.ts tests/tasks-model-sync.test.ts tests/editor-undo-toggle.test.ts tests/markdown-bridge-graph.test.ts tests/note-export-security.test.ts tests/highlighter-colors.test.ts tests/selection-quick-menu.test.ts",
     "check": "node scripts/check-personal-environment.mjs",
     "lint": "oxlint",
     "tauri": "tauri",
@@ -25,8 +25,10 @@
     "desktop:build:rpm": "tauri build --bundles rpm",
     "desktop:build:windows": "tauri build --bundles nsis",
     "android:dev": "tauri android dev",
-    "android:build": "tauri android build --apk --target aarch64 --target armv7",
+    "android:build": "tauri android build --apk --target aarch64",
     "android:build:arm64": "tauri android build --apk --target aarch64",
+    "android:build:universal": "tauri android build --apk --target aarch64 --target armv7",
+    "android:build:split": "tauri android build --apk --target aarch64 --target armv7 --split-per-abi",
     "release:manifest": "node scripts/prepare-github-release.mjs",
     "dev:personal": "npm run dev",
     "build:personal": "npm run build"

@@ -54,7 +54,7 @@ export const ZWSP = '\u200B';
 
 export const getHighlightInlineStyle = (color: HighlightColor = DEFAULT_HIGHLIGHT_COLOR): string => {
   const safe = sanitizeHighlightColor(color);
-  return `--_hl:var(--hl-${safe});background-color:transparent;background-image:linear-gradient(104deg,transparent 0%,var(--_hl) 1.5%,var(--_hl) 98.5%,transparent 100%);border:none;color:var(--text-strong);padding:0 3px;border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;`;
+  return `--_hl:var(--hl-${safe});background-color:var(--_hl);background-image:none;border:none;color:var(--text-strong);padding:0 2px;border-radius:0;box-decoration-break:clone;-webkit-box-decoration-break:clone;`;
 };
 
 export const MARK_STYLE_HIGHLIGHT = getHighlightInlineStyle('yellow');

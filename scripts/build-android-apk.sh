@@ -6,24 +6,55 @@ export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-ARM64_ONLY=0
+MODE="arm64"
+HAS_ARM64_FLAG=0
+HAS_UNIVERSAL_FLAG=0
+HAS_SPLIT_FLAG=0
+
+print_usage() {
+  echo "Kullanım: ./scripts/build-android-apk.sh [--arm64-only | --universal | --split-per-abi]"
+  echo "  (varsayılan)     Yalnızca 64-bit (aarch64) APK derler ve imzalar (npm run android:build)."
+  echo "  --arm64-only     Varsayılan arm64 modu için geriye dönük uyumlu takma ad."
+  echo "  --universal      Hem aarch64 hem armv7 hedefli evrensel APK derler (npm run android:build:universal)."
+  echo "  --split-per-abi  Her ABI (aarch64, armv7) için ayrı APK derler (npm run android:build:split)."
+}
+
 for arg in "$@"; do
   case "$arg" in
     --arm64-only)
-      ARM64_ONLY=1
+      HAS_ARM64_FLAG=1
+      MODE="arm64"
+      ;;
+    --universal)
+      HAS_UNIVERSAL_FLAG=1
+      MODE="universal"
+      ;;
+    --split-per-abi)
+      HAS_SPLIT_FLAG=1
+      MODE="split"
       ;;
     -h|--help)
-      echo "Kullanım: ./scripts/build-android-apk.sh [--arm64-only]"
-      echo "  --arm64-only  Yalnızca 64-bit (aarch64) test APK derler ve imzalar."
+      print_usage
       exit 0
       ;;
     *)
       echo "Bilinmeyen argüman: $arg" >&2
-      echo "Kullanım: ./scripts/build-android-apk.sh [--arm64-only]" >&2
+      print_usage >&2
       exit 1
       ;;
   esac
 done
+
+if (( HAS_UNIVERSAL_FLAG == 1 && HAS_SPLIT_FLAG == 1 )); then
+  echo "HATA: --universal ve --split-per-abi birlikte kullanılamaz." >&2
+  print_usage >&2
+  exit 1
+fi
+if (( HAS_ARM64_FLAG == 1 && (HAS_UNIVERSAL_FLAG == 1 || HAS_SPLIT_FLAG == 1) )); then
+  echo "HATA: --arm64-only, --universal veya --split-per-abi ile birlikte kullanılamaz." >&2
+  print_usage >&2
+  exit 1
+fi
 
 missing=()
 if [[ -z "${ANDROID_HOME:-}" || ! -d "${ANDROID_HOME}" ]]; then
@@ -41,7 +72,7 @@ if command -v rustup >/dev/null 2>&1; then
   installed_targets="$(rustup target list --installed)"
 fi
 
-if (( ARM64_ONLY == 1 )); then
+if [[ "$MODE" == "arm64" ]]; then
   required_targets=(aarch64-linux-android)
 else
   required_targets=(aarch64-linux-android armv7-linux-androideabi)
@@ -67,12 +98,15 @@ BUILD_MARKER="$(mktemp)"
 trap 'rm -f "$BUILD_MARKER"' EXIT
 touch "$BUILD_MARKER"
 
-if (( ARM64_ONLY == 1 )); then
-  echo "==> Android arm64 test APK derleniyor (npm run android:build:arm64)..."
-  npm run android:build:arm64
-else
-  echo "==> Android APK derleniyor (npm run android:build)..."
+if [[ "$MODE" == "arm64" ]]; then
+  echo "==> Android arm64 APK derleniyor (npm run android:build)..."
   npm run android:build
+elif [[ "$MODE" == "universal" ]]; then
+  echo "==> Android evrensel APK derleniyor (npm run android:build:universal)..."
+  npm run android:build:universal
+else
+  echo "==> Android ABI bazlı bölünmüş APK'lar derleniyor (npm run android:build:split)..."
+  npm run android:build:split
 fi
 
 RELEASE_DIR="$ROOT_DIR/dist-releases"
@@ -135,8 +169,15 @@ if (( ${#fresh_apks[@]} == 0 )); then
   exit 1
 fi
 
-primary_apk=""
-if (( ARM64_ONLY == 1 )); then
+for apk in "${fresh_apks[@]}"; do
+  apk_base="$(basename "$apk")"
+  cp -f "$apk" "$RELEASE_DIR/"
+  echo "Kopyalandı: dist-releases/$apk_base"
+  copied=$((copied + 1))
+done
+
+if [[ "$MODE" == "arm64" ]]; then
+  primary_apk=""
   for apk in "${fresh_apks[@]}"; do
     apk_base="$(basename "$apk")"
     if [[ "$apk_base" == *arm64* ]]; then
@@ -153,7 +194,11 @@ if (( ARM64_ONLY == 1 )); then
       fi
     done
   fi
-else
+  if [[ -n "$primary_apk" ]]; then
+    sign_and_copy_apk "$primary_apk" "Ivory Personal Android arm64.apk"
+  fi
+elif [[ "$MODE" == "universal" ]]; then
+  primary_apk=""
   for apk in "${fresh_apks[@]}"; do
     apk_base="$(basename "$apk")"
     if [[ "$apk_base" == *universal* ]]; then
@@ -161,20 +206,31 @@ else
       break
     fi
   done
-fi
-
-for apk in "${fresh_apks[@]}"; do
-  apk_base="$(basename "$apk")"
-  cp -f "$apk" "$RELEASE_DIR/"
-  echo "Kopyalandı: dist-releases/$apk_base"
-  copied=$((copied + 1))
-done
-
-if [[ -n "$primary_apk" ]]; then
-  if (( ARM64_ONLY == 1 )); then
-    sign_and_copy_apk "$primary_apk" "Ivory Personal Android arm64.apk"
-  else
+  if [[ -n "$primary_apk" ]]; then
     sign_and_copy_apk "$primary_apk" "Ivory Personal Android.apk"
+  fi
+else
+  arm64_apk=""
+  armv7_apk=""
+  universal_apk=""
+  for apk in "${fresh_apks[@]}"; do
+    apk_base="$(basename "$apk")"
+    if [[ -z "$arm64_apk" && "$apk_base" == *arm64* ]]; then
+      arm64_apk="$apk"
+    elif [[ -z "$armv7_apk" && ( "$apk_base" == *armeabi-v7a* || "$apk_base" == *armv7* ) ]]; then
+      armv7_apk="$apk"
+    elif [[ -z "$universal_apk" && "$apk_base" == *universal* ]]; then
+      universal_apk="$apk"
+    fi
+  done
+  if [[ -n "$arm64_apk" ]]; then
+    sign_and_copy_apk "$arm64_apk" "Ivory Personal Android arm64.apk"
+  fi
+  if [[ -n "$armv7_apk" ]]; then
+    sign_and_copy_apk "$armv7_apk" "Ivory Personal Android armv7.apk"
+  fi
+  if [[ -n "$universal_apk" ]]; then
+    sign_and_copy_apk "$universal_apk" "Ivory Personal Android.apk"
   fi
 fi
 

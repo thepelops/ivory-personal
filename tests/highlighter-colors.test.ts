@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
@@ -22,6 +23,9 @@ describe('semantic PDF-style highlighters', () => {
       const style = getHighlightInlineStyle(c.id);
       assert.match(style, /var\(--hl-/);
       assert.doesNotMatch(style, /#[0-9a-f]{3,8}/i);
+      assert.match(style, /background-color:var\(--_hl\)/);
+      assert.match(style, /background-image:none/);
+      assert.match(style, /border-radius:0;/);
       assert.match(style, /border:none/);
       assert.match(style, /box-decoration-break:clone/);
     }
@@ -122,5 +126,12 @@ describe('semantic PDF-style highlighters', () => {
     const res = computeMarkdownFormatToggle(empty, pos, pos, 'highlight', { highlightColor: 'green' });
     assert.equal(res.content, '');
     assert.equal(res.action, 'close-empty');
+  });
+
+  it('keeps square marker styling in studio.css and removes legacy !important overrides in personal.css', () => {
+    const studioCss = fs.readFileSync(new URL('../src/studio.css', import.meta.url), 'utf8');
+    assert.match(studioCss, /\.ivory-hl\s*\{[\s\S]*?border-radius:\s*0;[\s\S]*?background-color:\s*var\(--_hl\);[\s\S]*?background-image:\s*none;/);
+    const personalCss = fs.readFileSync(new URL('../src/personal/personal.css', import.meta.url), 'utf8');
+    assert.doesNotMatch(personalCss, /\.studio-document(?:-rich-body|-visual-editor)?\s+mark\s*\{/);
   });
 });

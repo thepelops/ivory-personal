@@ -3730,14 +3730,6 @@ html[data-ivory-personal] .studio-document del {
   opacity: 0.75;
 }
 
-html[data-ivory-personal] .studio-document-rich-body mark,
-html[data-ivory-personal] .studio-document mark {
-  background-color: color-mix(in srgb, var(--accent-warm) 28%, transparent) !important;
-  color: var(--text-strong) !important;
-  padding: 0.1em 0.3em;
-  border-radius: var(--radius-xs);
-}
-
 .studio-document-visual-editor {
   outline: none;
   min-height: clamp(340px, 48dvh, 500px);
@@ -3772,13 +3764,6 @@ html[data-ivory-personal] .studio-document mark {
 .studio-document-visual-editor s {
   text-decoration: line-through !important;
   opacity: 0.75;
-}
-
-.studio-document-visual-editor mark {
-  background-color: color-mix(in srgb, var(--accent-warm) 28%, transparent) !important;
-  color: var(--text-strong) !important;
-  padding: 0.1em 0.3em;
-  border-radius: var(--radius-xs);
 }
 
 .studio-document-visual-editor code {

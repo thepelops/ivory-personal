@@ -7,19 +7,24 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 BUILD_APPIMAGE=0
+FAST_BUILD=0
 for arg in "$@"; do
   case "$arg" in
     --appimage)
       BUILD_APPIMAGE=1
       ;;
+    --fast)
+      FAST_BUILD=1
+      ;;
     -h|--help)
-      echo "Kullanım: ./scripts/build-linux-fedora.sh [--appimage]"
+      echo "Kullanım: ./scripts/build-linux-fedora.sh [--appimage] [--fast]"
       echo "  --appimage  RPM ile birlikte AppImage paketini de üretir."
+      echo "  --fast      Yerel hızlı test profili (release-fast) kullanır; çıktıları dist-releases/fast/ altına yazar ve resmi yayın dosyalarına dokunmaz."
       exit 0
       ;;
     *)
       echo "Bilinmeyen argüman: $arg" >&2
-      echo "Kullanım: ./scripts/build-linux-fedora.sh [--appimage]" >&2
+      echo "Kullanım: ./scripts/build-linux-fedora.sh [--appimage] [--fast]" >&2
       exit 1
       ;;
   esac
@@ -96,19 +101,40 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-if (( BUILD_APPIMAGE == 1 )); then
-  echo "==> Linux RPM ve AppImage paketleri derleniyor (v${VERSION})..."
-  npm run desktop:build:linux
+if (( FAST_BUILD == 1 )); then
+  PROFILE="release-fast"
+  TAURI_BIN="$ROOT_DIR/node_modules/.bin/tauri"
+  if [[ ! -x "$TAURI_BIN" ]]; then
+    echo "HATA: Yerel tauri CLI bulunamadı: $TAURI_BIN" >&2
+    exit 1
+  fi
+  echo "==> Hızlı yerel test profili aktif (release-fast — resmi yayın için kullanmayın)."
+  if (( BUILD_APPIMAGE == 1 )); then
+    echo "==> Linux RPM ve AppImage test paketleri derleniyor (v${VERSION}, release-fast)..."
+    "$TAURI_BIN" build --bundles rpm,appimage -- --profile release-fast
+  else
+    echo "==> Linux RPM test paketi derleniyor (v${VERSION}, release-fast)..."
+    "$TAURI_BIN" build --bundles rpm -- --profile release-fast
+  fi
+  RELEASE_DIR="$ROOT_DIR/dist-releases/fast"
+  SETUP_APPS_DIR=""
+  mkdir -p "$RELEASE_DIR"
 else
-  echo "==> Linux RPM paketi derleniyor (v${VERSION})..."
-  npm run desktop:build:rpm
+  PROFILE="release"
+  if (( BUILD_APPIMAGE == 1 )); then
+    echo "==> Linux RPM ve AppImage paketleri derleniyor (v${VERSION})..."
+    npm run desktop:build:linux
+  else
+    echo "==> Linux RPM paketi derleniyor (v${VERSION})..."
+    npm run desktop:build:rpm
+  fi
+  RELEASE_DIR="$ROOT_DIR/dist-releases"
+  SETUP_APPS_DIR="$ROOT_DIR/setup apps"
+  mkdir -p "$RELEASE_DIR" "$SETUP_APPS_DIR"
 fi
 
-RELEASE_DIR="$ROOT_DIR/dist-releases"
-SETUP_APPS_DIR="$ROOT_DIR/setup apps"
-RPM_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/release/bundle/rpm"
-APPIMAGE_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/release/bundle/appimage"
-mkdir -p "$RELEASE_DIR" "$SETUP_APPS_DIR"
+RPM_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/${PROFILE}/bundle/rpm"
+APPIMAGE_BUNDLE_DIR="$ROOT_DIR/src-tauri/target/${PROFILE}/bundle/appimage"
 
 rpm_copied=0
 appimage_copied=0
@@ -135,16 +161,37 @@ fi
 if (( ${#rpm_matches[@]} == 1 )); then
   rpm="${rpm_matches[0]}"
   cp -f "$rpm" "$RELEASE_DIR/"
-  cp -f "$rpm" "$SETUP_APPS_DIR/"
-  echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$rpm") ve setup apps/$(basename "$rpm")"
+  if [[ -n "$SETUP_APPS_DIR" ]]; then
+    cp -f "$rpm" "$SETUP_APPS_DIR/"
+    echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$rpm") ve setup apps/$(basename "$rpm")"
+  else
+    echo "Kopyalandı (v${VERSION}, release-fast): dist-releases/fast/$(basename "$rpm")"
+  fi
   rpm_copied=1
 fi
 if (( BUILD_APPIMAGE == 1 && ${#appimage_matches[@]} == 1 )); then
   appimage="${appimage_matches[0]}"
   cp -f "$appimage" "$RELEASE_DIR/"
-  cp -f "$appimage" "$SETUP_APPS_DIR/"
-  echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$appimage") ve setup apps/$(basename "$appimage")"
+  if [[ -n "$SETUP_APPS_DIR" ]]; then
+    cp -f "$appimage" "$SETUP_APPS_DIR/"
+    echo "Kopyalandı (v${VERSION}): dist-releases/$(basename "$appimage") ve setup apps/$(basename "$appimage")"
+  else
+    echo "Kopyalandı (v${VERSION}, release-fast): dist-releases/fast/$(basename "$appimage")"
+  fi
   appimage_copied=1
+fi
+
+if (( FAST_BUILD == 1 )); then
+  if (( rpm_copied == 0 )); then
+    echo "HATA: v${VERSION} sürümüyle eşleşen .rpm çıktısı bulunamadı: $RPM_BUNDLE_DIR/*-${VERSION}-*.rpm" >&2
+    exit 1
+  fi
+  if (( BUILD_APPIMAGE == 1 && appimage_copied == 0 )); then
+    echo "HATA: v${VERSION} sürümüyle eşleşen .AppImage çıktısı bulunamadı: $APPIMAGE_BUNDLE_DIR/*_${VERSION}_*.AppImage" >&2
+    exit 1
+  fi
+  echo "Tamamlandı (release-fast). İkili: src-tauri/target/release-fast/ivory-personal"
+  exit 0
 fi
 
 KDE_INSTALLER="$RELEASE_DIR/install-kde-user.sh"

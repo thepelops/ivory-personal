@@ -1,6 +1,6 @@
 [package]
 name = "ivory-personal"
-version = "1.2.0"
+version = "1.2.1"
 description = "Personal offline Ivory workspace"
 authors = ["pelops"]
 edition = "2021"
@@ -34,3 +34,8 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[profile.release-fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16

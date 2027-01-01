@@ -1,5 +1,24 @@
 # Değişiklik Günlüğü
 
+## 1.2.1 — 1 Ocak 2027
+
+Editör fosforlu kalem (`<mark>`) satır geçişi ve köşeli gerçek kalem görünümü düzeltmesi, seçili metin için yüzen hızlı işlemler menüsü, Linux RPM güncelleyici & yeniden başlatma güvenilirliği, küçültülmüş ortam sesleri ve hızlı yerel derleme iyileştirmeleri (`Android versionCode: 10201`).
+
+### Öne Çıkan Yenilikler
+- **Yüzen Seçili Metin Mini Hap Widget'ı (`SelectionQuickMenu.tsx`, `selectionQuickMenuHelpers.ts`, `NoteEditor.tsx`):** Görsel editörde metin seçildiğinde otomatik açılan, **`~260px × 38px`** boyutunda, tam oval (`border-radius: 999px`) ve uygulamanın kendi `var(--bg-elevated)` / `var(--border-strong)` (açık modda `var(--bg-card)`) rengini kullanan kompakt yüzen widget eklendi.
+  - Doğrudan hapta: **5 yuvarlak fosforlu kalem rengi** (aktif renge tekrar basınca kaldırır), **`[[ ]]` Bağla**, **`+ Görev`** (Kanban `TaskRecord`, `Ctrl+Z` destekli) ve **`Kopyala`** (tik onaylı).
+  - **`•••` Diğer** menüsünde: *Yeni nota çıkar* (`[[Başlık]]` olarak bağlar), *Kalın*, *İtalik*, *Satır içi kod*, *Bağlantı ekle*, *Vurguyu kaldır* ve *Biçimi temizle*.
+  - Üst araç çubuğuna çarpmamak için otomatik **alta döner**; dokunmatik/mobilde (`pointer: coarse`) Android'in yerel menüsüyle çakışmamak için seçimin altında açılır ve `onMouseDown` ile seçimi kaybetmez.
+
+### Düzeltmeler
+- **Mobil Görevler Sekme Şeridi & Boş Durum Yüksekliği (`TasksKanban.tsx`):** Dar mobil ekranlarda Arama/Filtre butonu başlık satırına taşınarak `Bekleyen` / `Sürüyor` / `Tamamlandı` sekmelerine tüm ekran genişliği (`flex-auto`, `min-h-[42px]`, `12px`) verildi (kırpılmasız); boş sütun ve boş kart yüksekliği `clamp(380px, 54dvh, 540px)` / `min-h-[260px]` değerine çıkarılarak telefon ekranının altındaki boşluk dengelendi.
+- **Fosforlu Kalem & Kod Satır Çıkışı (`NoteEditor.tsx`):** `handleVisualBeforeInput` içinde `insertParagraph` (`Enter`) ve `insertLineBreak` (`Shift+Enter`) olayları yakalanarak vurgu/kod kapatıldığında (veya vurgu sonundayken `Enter`'a basıldığında) yeni satırın `<mark>`/`<code>` dışında tertemiz düz blok olarak açılması sağlandı; `handleVisualPaste` pending exit/open durumunu korur ve `unwrapEmptyInlineTags` tarayıcı/Android IME kaynaklı hayalet boş `<mark><br></mark>` kalıntılarını otomatik temizler.
+- **Köşeli Gerçek Fosforlu Kalem Görünümü (`inlineFormat.ts`, `studio.css`, `personal.css`):** Eğik gradient solma ve `2px` yuvarlatma kaldırılarak keskin köşeli (`border-radius: 0`), düz şerit (`background-color: var(--_hl)`, `background-image: none`, `padding: 0 2px`, `box-decoration-break: clone`) stiline geçildi. `personal.css` içinde 5 semantik rengi `--accent-warm` ile ezen iki eski `!important` kuralı kaldırıldı.
+- **Linux RPM Güncelleyici & Yeniden Başlatma (`src-tauri/src/lib.rs`):** Fedora 45 (`dnf5`) üzerinde paket kurulu değilken `dnf -y upgrade <rpm>` çağrısının sessizce `EXIT=0` ("Yapılacak bir şey yok.") dönüp indirilen RPM'i silmesi düzeltildi: kurulumdan önce `rpm -q ivory-personal` ile `dnf -y install` / `dnf -y upgrade` seçilir ve kurulum sonrası kurulu sürüm ile `/usr/bin/ivory-personal` doğrulanmadan paket dosyası silinmez. Yeniden başlatma `systemd-run --user --collect --quiet --no-block` (fallback: `setsid -f`) ile ayrı cgroup'a alındı ve yardımcı betik `IVORY_RELAUNCH_PID` kapanana kadar bekleyerek `tauri_plugin_single_instance` yarışını ve `KillMode=control-group` sonlandırmasını engeller (AppImage ortam değişkenleri shell içinde `unset` edilir).
+
+### İyileştirmeler
+- **Daha Hafif Paket & Hızlı Derleme:** Ortam sesleri 30 sn kusursuz döngü / 80 kbps MP3 olarak küçültüldü (`public/audio/*`), kullanılmayan PDF.js WASM fallback dosyaları (`copy-pdfjs-assets.mjs`) paket dışı bırakıldı; `release-fast` Cargo profili, `lld` bağlayıcı (`src-tauri/.cargo/config.toml`), `./scripts/build-linux-fedora.sh --fast` ve `./scripts/build-android-apk.sh` (`arm64` varsayılan, `--universal` / `--split-per-abi`) eklendi.
+
 ## 1.2.0 — 1 Ocak 2027
 
 Birleşik `Ctrl+Z` geri al/yinele altyapısı, bas-çek editör biçimlendirme, İkinci Beyin `.md`/`.txt`/klasör köprüsü, hızlandırılmış Bağlantılar grafı, şifreli `.ivorynote` dışa aktarımı ve PDF-tarzı 5 renkli saydam fosforlu kalem (`Android versionCode: 10200`).
