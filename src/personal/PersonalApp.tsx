@@ -361,20 +361,33 @@ export function PersonalApp() {
     if (!availableUpdate) return;
     setUpdateInstalling(true);
     setUpdateInstallTone('info');
-    setUpdateInstallMsg(isAndroidRuntime() ? 'Tarayıcı açılıyor…' : 'Bağlantı kuruluyor…');
+    setUpdateInstallMsg(
+      isAndroidRuntime()
+        ? 'Tarayıcı açılıyor…'
+        : updateNeedsInstallOnly
+          ? 'Güncelleme uygulanıyor…'
+          : 'Bağlantı kuruluyor…',
+    );
     setUpdateProgress(null);
     try {
-      const res = await downloadAndInstallUpdate(availableUpdate, evt => {
-        setUpdateProgress(evt);
-        setUpdateInstallMsg(evt.message);
-      });
+      const res = await downloadAndInstallUpdate(
+        availableUpdate,
+        evt => {
+          setUpdateProgress(evt);
+          setUpdateInstallMsg(evt.message);
+        },
+        { installOnly: updateNeedsInstallOnly },
+      );
       if (res.ok) {
         setUpdateNeedsInstallOnly(false);
         setUpdateInstallTone('success');
         setUpdateInstallMsg(
           res.openedBrowser
             ? 'Tarayıcı açıldı. İndirilen APK dosyasını açıp güncelleyebilirsin.'
-            : `İndirildi ve doğrulandı: ${res.downloadedPath || ''}`
+            : res.message ||
+              (res.restarted
+                ? 'Güncelleme uygulanıyor, uygulama yeniden başlatılıyor…'
+                : `İndirildi ve doğrulandı: ${res.downloadedPath || ''}`)
         );
       } else {
         setUpdateNeedsInstallOnly(Boolean(res.needsPermission));
@@ -2697,7 +2710,7 @@ export function PersonalApp() {
       const androidMode = isAndroidRuntime();
       const noteItems = parseUpdateNoteItems(availableUpdate.notes, 4);
       const pct = updateProgress?.percent ?? null;
-      const showBar = !androidMode && (updateInstalling || (updateProgress && (updateProgress.phase === 'downloading' || updateProgress.phase === 'verifying' || updateProgress.phase === 'ready' || updateProgress.phase === 'cached')));
+      const showBar = !androidMode && (updateInstalling || (updateProgress && (updateProgress.phase === 'downloading' || updateProgress.phase === 'verifying' || updateProgress.phase === 'ready' || updateProgress.phase === 'cached' || updateProgress.phase === 'installing' || updateProgress.phase === 'restarting')));
       const progressDetail = updateProgress?.totalBytes
         ? `${formatUpdateBytesMb(updateProgress.downloadedBytes)} / ${formatUpdateBytesMb(updateProgress.totalBytes)}`
         : updateProgress?.downloadedBytes
@@ -2735,9 +2748,13 @@ export function PersonalApp() {
                 onClick={() => void handleDirectUpdateInstall()}
               >
                 {updateInstalling
-                  ? pct !== null
-                    ? `%${pct}`
-                    : 'Açılıyor…'
+                  ? updateProgress?.phase === 'restarting'
+                    ? 'Açılıyor…'
+                    : updateProgress?.phase === 'installing'
+                      ? 'Kuruluyor…'
+                      : pct !== null
+                        ? `%${pct}`
+                        : 'Açılıyor…'
                   : androidMode
                     ? 'İndir'
                     : updateNeedsInstallOnly

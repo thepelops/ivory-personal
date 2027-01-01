@@ -669,20 +669,27 @@ export function SettingsModal({
     if (!updateInfo) return;
     setUpdateInstalling(true);
     setUpdateProgress(null);
-    setUpdateStatus(updateNeedsInstallOnly ? 'Kurulum ekranı açılıyor…' : 'Bağlantı kuruluyor…');
+    setUpdateStatus(updateNeedsInstallOnly ? 'Güncelleme uygulanıyor…' : 'Bağlantı kuruluyor…');
     try {
-      const res = await downloadAndInstallUpdate(updateInfo, evt => {
-        setUpdateProgress(evt);
-        setUpdateStatus(evt.message);
-      });
+      const res = await downloadAndInstallUpdate(
+        updateInfo,
+        evt => {
+          setUpdateProgress(evt);
+          setUpdateStatus(evt.message);
+        },
+        { installOnly: updateNeedsInstallOnly },
+      );
       if (res.ok) {
         setUpdateNeedsInstallOnly(false);
         setUpdateStatus(
           res.openedBrowser
             ? 'Tarayıcı açıldı. İndirilen APK dosyasını açıp güncelleyebilirsin.'
-            : res.downloadedPath
-              ? `Doğrulandı ve indirildi: ${res.downloadedPath}`
-              : 'Kurulum ekranı açıldı. Güncellemeyi onayla.'
+            : res.message ||
+              (res.restarted
+                ? 'Güncelleme uygulanıyor, uygulama yeniden başlatılıyor…'
+                : res.downloadedPath
+                  ? `Doğrulandı ve indirildi: ${res.downloadedPath}`
+                  : 'Güncelleme uygulandı.')
         );
       } else {
         setUpdateNeedsInstallOnly(Boolean(res.needsPermission));
@@ -1272,9 +1279,13 @@ export function SettingsModal({
                     <Download size={14} aria-hidden="true" />
                     <span className="tabular-nums">
                       {updateInstalling
-                        ? pct !== null
-                          ? `İndiriliyor (%${pct})`
-                          : 'Açılıyor…'
+                        ? updateProgress?.phase === 'restarting'
+                          ? 'Yeniden başlatılıyor…'
+                          : updateProgress?.phase === 'installing'
+                            ? 'Kuruluyor…'
+                            : pct !== null
+                              ? `İndiriliyor (%${pct})`
+                              : 'Açılıyor…'
                         : isAndroidRuntime()
                           ? 'Tarayıcıda İndir'
                           : updateNeedsInstallOnly

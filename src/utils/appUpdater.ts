@@ -17,7 +17,7 @@ export interface UpdateCheckResult {
 }
 
 export interface UpdateProgressEvent {
-  phase: 'connecting' | 'downloading' | 'verifying' | 'cached' | 'ready';
+  phase: 'connecting' | 'downloading' | 'verifying' | 'cached' | 'ready' | 'installing' | 'restarting';
   downloadedBytes: number;
   totalBytes: number;
   percent: number | null;
@@ -27,6 +27,9 @@ export interface UpdateProgressEvent {
 export interface InstallUpdateResult {
   ok: boolean;
   openedBrowser?: boolean;
+  restarted?: boolean;
+  method?: string;
+  message?: string;
   needsPermission?: boolean;
   downloadedPath?: string;
   error?: string;
@@ -176,6 +179,7 @@ export async function checkAppUpdate(): Promise<UpdateCheckResult> {
 export async function downloadAndInstallUpdate(
   info: UpdateCheckResult,
   onProgress?: (event: UpdateProgressEvent) => void,
+  options?: { installOnly?: boolean },
 ): Promise<InstallUpdateResult> {
   // On Android, open the official GitHub APK download directly in the user's browser
   // so no risky REQUEST_INSTALL_PACKAGES permission or Xiaomi security lock is needed.
@@ -210,16 +214,50 @@ export async function downloadAndInstallUpdate(
     }
   }
 
-  let downloadedPath: string;
+  let downloadedPath: string | undefined;
   try {
-    downloadedPath = await invoke<string>('download_verified_update', {
-      url: info.downloadUrl,
-      expectedSha256: info.sha256,
-      fileName: info.fileName,
+    if (!options?.installOnly) {
+      downloadedPath = await invoke<string>('download_verified_update', {
+        url: info.downloadUrl,
+        expectedSha256: info.sha256,
+        fileName: info.fileName,
+      });
+    }
+
+    onProgress?.({
+      phase: 'installing',
+      downloadedBytes: 0,
+      totalBytes: 0,
+      percent: 100,
+      message: 'Güncelleme uygulanıyor…',
     });
+
+    const installed = await invoke<{ restarted: boolean; method: string; message: string }>(
+      'install_verified_update',
+      {
+        expectedSha256: info.sha256,
+        fileName: info.fileName,
+      },
+    );
+
+    return {
+      ok: true,
+      restarted: installed.restarted,
+      method: installed.method,
+      message: installed.message,
+      downloadedPath,
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e || 'Güncelleme başlatılamadı.');
+    const needsPermission =
+      /yetki|izin|iptal|pkexec/i.test(message);
+    return {
+      ok: false,
+      needsPermission: Boolean(downloadedPath) || needsPermission,
+      downloadedPath,
+      error: message,
+    };
   } finally {
     unlisten?.();
   }
-
-  return { ok: true, downloadedPath };
 }

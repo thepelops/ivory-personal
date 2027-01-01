@@ -1250,9 +1250,16 @@ mod app_updater {
         android: Option<ReleaseAsset>,
         linux: Option<ReleaseAsset>,
         #[serde(rename = "linuxAppImage", default)]
-        #[allow(dead_code)]
         linux_app_image: Option<ReleaseAsset>,
         windows: Option<ReleaseAsset>,
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct InstallUpdateResult {
+        pub restarted: bool,
+        pub method: String,
+        pub message: String,
     }
 
     #[derive(Debug, Serialize)]
@@ -1368,7 +1375,11 @@ mod app_updater {
         let asset = match platform.as_str() {
             "android" => manifest.android,
             "windows" => manifest.windows,
-            "linux" => manifest.linux,
+            "linux" => select_linux_asset(
+                manifest.linux,
+                manifest.linux_app_image,
+                is_running_as_appimage(),
+            ),
             _ => None,
         };
 
@@ -1621,6 +1632,342 @@ mod app_updater {
         Ok(target.to_string_lossy().into_owned())
     }
 
+    fn is_running_as_appimage() -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
+    }
+
+    fn select_linux_asset(
+        linux_rpm: Option<ReleaseAsset>,
+        linux_app_image: Option<ReleaseAsset>,
+        running_as_appimage: bool,
+    ) -> Option<ReleaseAsset> {
+        if running_as_appimage {
+            linux_app_image.or(linux_rpm)
+        } else {
+            linux_rpm.or(linux_app_image)
+        }
+    }
+
+    #[allow(dead_code)]
+    fn is_appimage_package(file_name: &str) -> bool {
+        file_name.to_ascii_lowercase().ends_with(".appimage")
+    }
+
+    #[allow(dead_code)]
+    fn is_rpm_package(file_name: &str) -> bool {
+        file_name.to_ascii_lowercase().ends_with(".rpm")
+    }
+
+    #[allow(dead_code)]
+    fn is_windows_exe_package(file_name: &str) -> bool {
+        file_name.to_ascii_lowercase().ends_with(".exe")
+    }
+
+    fn verify_cached_package(
+        app: &tauri::AppHandle,
+        expected_sha256: &str,
+        file_name: &str,
+    ) -> Result<PathBuf, String> {
+        let expected = expected_sha256.trim().to_ascii_lowercase();
+        if !is_valid_sha256_hex(&expected) {
+            return Err("Geçersiz SHA-256 doğrulama özeti.".to_string());
+        }
+        let clean_name = sanitize_file_name(file_name)?;
+        let mut dir: PathBuf = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| format!("Önbellek dizini bulunamadı: {e}"))?;
+        dir.push("updates");
+        let canonical_dir = std::fs::canonicalize(&dir)
+            .map_err(|_| "Doğrulanmış güncelleme paketi bulunamadı.".to_string())?;
+        let target = dir.join(&clean_name);
+        let canonical_target = std::fs::canonicalize(&target)
+            .map_err(|_| "İndirilen güncelleme dosyası bulunamadı.".to_string())?;
+        if !canonical_target.starts_with(&canonical_dir) || !canonical_target.is_file() {
+            return Err("Geçersiz güncelleme dosyası yolu reddedildi.".to_string());
+        }
+        if !file_matches_sha256(&canonical_target, &expected) {
+            return Err(
+                "SHA-256 doğrulaması başarısız! Kurulum güvenlik nedeniyle iptal edildi."
+                    .to_string(),
+            );
+        }
+        Ok(canonical_target)
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn schedule_app_exit(app: tauri::AppHandle) {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            app.exit(0);
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    fn install_windows_nsis(
+        app: &tauri::AppHandle,
+        installer_path: &std::path::Path,
+    ) -> Result<InstallUpdateResult, String> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+        let current_exe = std::env::current_exe()
+            .map_err(|e| format!("Uygulama yolu alınamadı: {e}"))?;
+        let current_pid = std::process::id().to_string();
+
+        // Pass all paths via environment variables to avoid shell quoting/injection issues.
+        let ps_script = concat!(
+            "$ErrorActionPreference = 'Stop'; ",
+            "$pidToWait = [int]$env:IVORY_UPDATE_PID; ",
+            "$installer = $env:IVORY_UPDATE_INSTALLER; ",
+            "$exe = $env:IVORY_UPDATE_EXE; ",
+            "try { Wait-Process -Id $pidToWait -Timeout 25 -ErrorAction SilentlyContinue } catch {}; ",
+            "Start-Sleep -Milliseconds 350; ",
+            "$proc = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru; ",
+            "if ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $exe)) { ",
+            "  Start-Process -FilePath $exe | Out-Null; ",
+            "}",
+        );
+
+        emit_progress(
+            app,
+            "installing",
+            0,
+            0,
+            None,
+            "Güncelleme uygulanıyor…",
+        );
+
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_script])
+            .env("IVORY_UPDATE_INSTALLER", installer_path)
+            .env("IVORY_UPDATE_EXE", &current_exe)
+            .env("IVORY_UPDATE_PID", current_pid)
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Sessiz güncelleme başlatılamadı: {e}"))?;
+
+        emit_progress(
+            app,
+            "restarting",
+            0,
+            0,
+            Some(100),
+            "Güncelleme kuruluyor, uygulama yeniden başlatılacak…",
+        );
+        schedule_app_exit(app.clone());
+
+        Ok(InstallUpdateResult {
+            restarted: true,
+            method: "windows-nsis-silent".to_string(),
+            message: "Güncelleme arka planda kuruluyor. Uygulama birkaç saniye içinde yeniden açılacak.".to_string(),
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn spawn_detached_linux(path: &std::path::Path, clear_appimage_env: bool) -> Result<(), String> {
+        let mut cmd = std::process::Command::new(path);
+        if clear_appimage_env {
+            // Avoid leaking the old AppImage mount environment into the new AppImage process.
+            cmd.env_remove("APPIMAGE")
+                .env_remove("APPDIR")
+                .env_remove("OWD")
+                .env_remove("ARGV0")
+                .env_remove("LD_LIBRARY_PATH");
+        }
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        cmd.spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Güncellenen uygulama başlatılamadı: {e}"))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn install_linux_appimage(
+        app: &tauri::AppHandle,
+        downloaded_path: &std::path::Path,
+    ) -> Result<InstallUpdateResult, String> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dest_str = std::env::var_os("APPIMAGE")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| "AppImage dosya konumu bulunamadı.".to_string())?;
+        let dest = PathBuf::from(dest_str);
+        let parent = dest
+            .parent()
+            .ok_or_else(|| "AppImage üst klasörü bulunamadı.".to_string())?;
+        let file_name = dest
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("IvoryPersonal.AppImage");
+
+        emit_progress(app, "installing", 0, 0, Some(100), "Uygulama dosyası güncelleniyor…");
+
+        // Copy into the destination directory first so rename stays atomic even across filesystems.
+        let tmp_path = parent.join(format!(".{file_name}.update-{}", std::process::id()));
+        if let Err(e) = std::fs::copy(downloaded_path, &tmp_path) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!("AppImage dosyası kopyalanamadı: {e}"));
+        }
+        if let Err(e) = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o755)) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!("AppImage çalıştırma izni verilemedi: {e}"));
+        }
+        if let Err(e) = std::fs::rename(&tmp_path, &dest) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(format!("AppImage dosyası değiştirilemedi: {e}"));
+        }
+
+        let _ = std::fs::remove_file(downloaded_path);
+        spawn_detached_linux(&dest, true)?;
+
+        emit_progress(
+            app,
+            "restarting",
+            0,
+            0,
+            Some(100),
+            "Güncelleme tamamlandı, yeniden başlatılıyor…",
+        );
+        schedule_app_exit(app.clone());
+
+        Ok(InstallUpdateResult {
+            restarted: true,
+            method: "linux-appimage".to_string(),
+            message: "Güncelleme tamamlandı. Uygulama yeniden başlatılıyor…".to_string(),
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn install_linux_rpm(
+        app: &tauri::AppHandle,
+        rpm_path: &std::path::Path,
+    ) -> Result<InstallUpdateResult, String> {
+        let rpm_owned = rpm_path.to_path_buf();
+        emit_progress(
+            app,
+            "installing",
+            0,
+            0,
+            None,
+            "Paket kuruluyor (sistem şifresi istenebilir)…",
+        );
+
+        let output = tauri::async_runtime::spawn_blocking(move || {
+            let pkexec = std::path::Path::new("/usr/bin/pkexec");
+            if !pkexec.exists() {
+                return Err("Yönetici yetki aracı (pkexec) bulunamadı.".to_string());
+            }
+            let use_dnf = std::path::Path::new("/usr/bin/dnf").exists();
+            let mut cmd = std::process::Command::new(pkexec);
+            if use_dnf {
+                cmd.args(["/usr/bin/dnf", "-y", "upgrade"]).arg(&rpm_owned);
+            } else {
+                cmd.args(["/usr/bin/rpm", "-Uvh", "--replacepkgs"])
+                    .arg(&rpm_owned);
+            }
+            cmd.output()
+                .map_err(|e| format!("Paket kurulumu başlatılamadı: {e}"))
+        })
+        .await
+        .map_err(|e| format!("Kurulum görevi başarısız oldu: {e}"))??;
+
+        if !output.status.success() {
+            let code = output.status.code().unwrap_or(-1);
+            if code == 126 || code == 127 {
+                return Err("Yönetici izni verilmedi veya kurulum iptal edildi.".to_string());
+            }
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("Bilinmeyen paket yöneticisi hatası.")
+                .trim();
+            return Err(format!("Paket kurulumu başarısız: {detail}"));
+        }
+
+        let _ = std::fs::remove_file(rpm_path);
+
+        let relaunch_path = {
+            let installed = PathBuf::from("/usr/bin/ivory-personal");
+            if installed.is_file() {
+                installed
+            } else {
+                std::env::current_exe()
+                    .map_err(|e| format!("Yeni uygulama dosyası bulunamadı: {e}"))?
+            }
+        };
+        spawn_detached_linux(&relaunch_path, false)?;
+
+        emit_progress(
+            app,
+            "restarting",
+            0,
+            0,
+            Some(100),
+            "Güncelleme tamamlandı, yeniden başlatılıyor…",
+        );
+        schedule_app_exit(app.clone());
+
+        Ok(InstallUpdateResult {
+            restarted: true,
+            method: "linux-rpm".to_string(),
+            message: "Güncelleme tamamlandı. Uygulama yeniden başlatılıyor…".to_string(),
+        })
+    }
+
+    pub async fn install_verified(
+        app: tauri::AppHandle,
+        expected_sha256: String,
+        file_name: String,
+    ) -> Result<InstallUpdateResult, String> {
+        let verified_path = verify_cached_package(&app, &expected_sha256, &file_name)?;
+
+        #[cfg(target_os = "windows")]
+        {
+            if !is_windows_exe_package(&file_name) {
+                return Err("Desteklenmeyen Windows güncelleme paketi.".to_string());
+            }
+            return install_windows_nsis(&app, &verified_path);
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if is_appimage_package(&file_name) && is_running_as_appimage() {
+                return install_linux_appimage(&app, &verified_path);
+            }
+            if is_rpm_package(&file_name) {
+                return install_linux_rpm(&app, &verified_path).await;
+            }
+            let _ = verified_path;
+            return Err("Bu Linux paket türü için doğrudan kurulum desteklenmiyor.".to_string());
+        }
+
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            let _ = verified_path;
+            Err("Bu platformda doğrudan uygulama içi kurulum desteklenmiyor.".to_string())
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -1643,6 +1990,34 @@ mod app_updater {
             assert!(sanitize_file_name("..").is_err());
             assert!(sanitize_file_name("").is_err());
             assert!(sanitize_file_name("ivory-1.0.0.apk").is_ok());
+        }
+
+        #[test]
+        fn selects_matching_linux_asset_for_runtime() {
+            let mk = |name: &str| ReleaseAsset {
+                url: format!("https://github.com/thepelops/ivory-personal/releases/download/v1.0.1/{name}"),
+                sha256: "a".repeat(64),
+                file_name: Some(name.to_string()),
+            };
+            let rpm_selected = select_linux_asset(
+                Some(mk("ivory-1.0.1.rpm")),
+                Some(mk("ivory-1.0.1.AppImage")),
+                false,
+            );
+            assert_eq!(rpm_selected.unwrap().file_name.as_deref(), Some("ivory-1.0.1.rpm"));
+
+            let appimage_selected = select_linux_asset(
+                Some(mk("ivory-1.0.1.rpm")),
+                Some(mk("ivory-1.0.1.AppImage")),
+                true,
+            );
+            assert_eq!(
+                appimage_selected.unwrap().file_name.as_deref(),
+                Some("ivory-1.0.1.AppImage")
+            );
+            assert!(is_appimage_package("ivory-1.0.1.AppImage"));
+            assert!(is_rpm_package("ivory-1.0.1.rpm"));
+            assert!(is_windows_exe_package("ivory-1.0.1-setup.exe"));
         }
 
         #[test]
@@ -1709,6 +2084,15 @@ async fn download_verified_update(
     file_name: String,
 ) -> Result<String, String> {
     app_updater::download_verified(app, url, expected_sha256, file_name).await
+}
+
+#[tauri::command]
+async fn install_verified_update(
+    app: tauri::AppHandle,
+    expected_sha256: String,
+    file_name: String,
+) -> Result<app_updater::InstallUpdateResult, String> {
+    app_updater::install_verified(app, expected_sha256, file_name).await
 }
 
 #[tauri::command]
@@ -2010,6 +2394,7 @@ pub fn run() {
             fetch_fx_rates,
             check_app_update,
             download_verified_update,
+            install_verified_update,
             core_sync_search_index,
             core_search_notes,
             core_compute_diff,
