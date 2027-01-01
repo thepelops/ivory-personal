@@ -47,7 +47,6 @@ import {
   writeAnnotatedPdfBytes,
   type PreparedLocalPdfWithPath,
 } from '../Canvas/pdfStore';
-import { exportAnnotatedPdfBytes } from '../Canvas/pdfExport';
 import { AMBIENT_TRACKS, focusAudio, isRecordedAmbient, type RecordedAmbient } from '../../utils/focusAudio';
 import { recordStudyMinutes, setRecordStudyTime, useStudyStats } from '../../utils/studyStats';
 import './pdf-study.css';
@@ -887,6 +886,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
         throw new Error('PDF verisi bulunamadı; yalnızca çalışma alanı kaydedildi.');
       }
 
+      const { exportAnnotatedPdfBytes } = await import('../Canvas/pdfExport');
       const exported = await exportAnnotatedPdfBytes({
         baseBytes: baseLocal.bytes,
         pdf: pdfMeta,

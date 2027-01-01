@@ -1,4 +1,4 @@
-declare module 'pdfjs-dist/build/pdf.mjs' {
+declare module 'pdfjs-dist/build/pdf.min.mjs' {
   export { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
   export type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 }

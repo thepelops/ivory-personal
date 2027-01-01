@@ -1,6 +1,6 @@
 import type { ThemeType } from '../../types/note';
 import type { GraphNode, GraphLink } from '../../utils/graphEngine';
-import { drawIvoryGlyph, type IvoryGlyphKind } from '../../personal/icons/IvoryGlyphs';
+import { drawIvoryGlyph, type IvoryGlyphKind } from '../../personal/icons/ivoryGlyphPaths';
 
 export interface GraphThemeConfig {
   bgCanvas: string;

@@ -35,6 +35,7 @@ interface InfiniteCanvasProps {
   notebookOverlay?: React.ReactNode;
   notebookRegions?: PageRegion[];
   notebookPagesMap?: ReadonlyMap<number, Note>;
+  notebookDrawnPages?: ReadonlySet<number>;
   notebookLatestTextsRef?: React.RefObject<Map<number, { content?: string; richContent?: string }>>;
   notebookFontVersion?: number;
   notebookPendingFocus?: { pageNumber: number; edge: 'start' | 'end'; token: number } | null;
@@ -339,6 +340,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   onProvideHeaderControls,
   notebookRegions,
   notebookPagesMap,
+  notebookDrawnPages,
   notebookLatestTextsRef,
   notebookFontVersion,
   notebookPendingFocus,
@@ -774,6 +776,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
   const cancelGesture = () => {
     const g = gestureRef.current; gestureRef.current = null; predictedPointsRef.current = []; resetPinchPreview(); releasePointers(); spaceRef.current = false;
     liveInkRef.current.reset(liveCanvasRef.current);
+    if (g?.draft?.notebookPageNumber) pageEditorRef.current?.setDrawingActive(g.draft.notebookPageNumber, false, false);
     if (g && g.kind !== 'laser') { eraseWorkingRef.current = null; eraseDirtyRef.current = false; previewElements(g.before); viewportRef.current = g.viewport; publishViewport(false); }
     requestDraw();
   };
@@ -1529,6 +1532,9 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       const points = [...touchesRef.current.values()].slice(0, 2), a = points[0], b = points[1];
       if (!a || !b) return;
       const existing = gestureRef.current;
+      if (existing?.draft?.notebookPageNumber) {
+        pageEditorRef.current?.setDrawingActive(existing.draft.notebookPageNumber, false, false);
+      }
       if (existing && existing.kind !== 'pan' && existing.kind !== 'pinch' && existing.kind !== 'laser') previewElements(existing.before);
       const center = screenToCanvas((a.x + b.x) / 2, (a.y + b.y) / 2);
       gestureRef.current = { kind: 'pinch', pointerId: event.pointerId, pointerType: 'touch', start: p, last: p, before: elementsRef.current, viewport: { ...viewportRef.current }, ids: [], started: event.timeStamp, moved: false, pinch: { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), world: center } };
@@ -1652,7 +1658,11 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       return;
     }
     g.parent = stickyLayer; g.parentLayout = stickyLayer ? textLayout(stickyLayer) : undefined;
-    if (g.draft && notebookRegions) g.draft = { ...g.draft, notebookPageNumber: stickyLayer?.notebookPageNumber || owningPage(g.draft, notebookRegions), notebookClip: true };
+    if (g.draft && notebookRegions) {
+      const pageNumber = stickyLayer?.notebookPageNumber || owningPage(g.draft, notebookRegions);
+      g.draft = { ...g.draft, notebookPageNumber: pageNumber, notebookClip: true };
+      pageEditorRef.current?.setDrawingActive(pageNumber, true);
+    }
     gestureRef.current = g; requestDraw();
   };
 
@@ -1889,7 +1899,10 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         draft = recognizeFreehandShape(draft, g.viewport.zoom);
       }
       updateAndSaveElements([...elementsRef.current, toCanonicalEl(draft)]);
+      if (draft.notebookPageNumber) pageEditorRef.current?.setDrawingActive(draft.notebookPageNumber, false, true);
       if (g.kind === 'shape') setTool('select');
+    } else if (g.kind === 'shape' && g.draft?.notebookPageNumber) {
+      pageEditorRef.current?.setDrawingActive(g.draft.notebookPageNumber, false, false);
     } else if ((g.kind === 'drag' || g.kind === 'resize') && !g.moved) {
       previewElements(g.before);
     } else if (g.kind === 'erase') {
@@ -2859,6 +2872,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
         notebook={note}
         regions={notebookRegions}
         pages={notebookPagesMap || EMPTY_PAGE_MAP}
+        drawnPages={notebookDrawnPages}
         zoom={zoom}
         interactive={tool === 'write' && !interactionDisabled}
         sessionId={sessionId || ''}

@@ -293,6 +293,14 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
   const left = pages.get(start), right = visibleCount === 2 ? pages.get(start + 1) : undefined;
   const leftElements = localElementsMap.get(start) ?? left?.canvasElements;
   const rightElements = visibleCount === 2 ? (localElementsMap.get(start + 1) ?? right?.canvasElements) : undefined;
+  const drawnPageKey = regions
+    .filter((r, i) => ((i === 0 ? leftElements : rightElements)?.length ?? 0) > 0)
+    .map(r => r.pageNumber)
+    .join(',');
+  const notebookDrawnPages = useMemo<ReadonlySet<number>>(
+    () => new Set(drawnPageKey ? drawnPageKey.split(',').map(Number) : []),
+    [drawnPageKey],
+  );
   const mergedElements = useMemo(() => regions.flatMap((r, i) => ((i === 0 ? leftElements : rightElements) || []).map(e => ({ ...(r.x ? moveElement(e, r.x, 0) : e), notebookPageNumber: r.pageNumber }))), [leftElements, rightElements, regions]);
   const canvasNote = useMemo<Note>(() => ({ ...notebook, mode: 'canvas', kind: 'notebook', canvasViewport: undefined, canvasElements: mergedElements, notebookPageNumber: start, notebookVisiblePageCount: visibleCount }), [notebook, mergedElements, start, visibleCount]);
   const releaseTurnResources = useCallback(() => {
@@ -729,6 +737,7 @@ export function NotebookReader({ notebook, records, onClose, onUpdateNotebook, o
           note={canvasNote}
           notebookRegions={regions}
           notebookPagesMap={pages}
+          notebookDrawnPages={notebookDrawnPages}
           notebookLatestTextsRef={latestPageTextsRef}
           notebookFontVersion={fontVersion}
           notebookPendingFocus={pendingFocusPage}

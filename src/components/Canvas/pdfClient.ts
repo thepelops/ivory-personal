@@ -1,7 +1,7 @@
-import { getDocument, GlobalWorkerOptions, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/build/pdf.mjs';
+import { getDocument, GlobalWorkerOptions, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/build/pdf.min.mjs';
 import type { NormalizedCropRect } from './pdfQuality';
 
-GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).toString();
+GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 export type PdfDimensions = { width: number; height: number };
 export type OpenedPdf = { pageCount: number; dimensions: PdfDimensions[] };
 export type PdfRenderedPage = {

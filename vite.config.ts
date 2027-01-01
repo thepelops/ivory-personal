@@ -33,6 +33,9 @@ export default defineConfig({
           if (id.includes('node_modules/canvas-confetti/')) {
             return 'vendor-confetti';
           }
+          if (id.includes('src/components/Canvas/pdfExport.ts') || id.includes('node_modules/pdf-lib/')) {
+            return 'pdf-export';
+          }
           if (id.includes('src/components/Canvas/') || id.includes('pdfjs-dist')) {
             return 'canvas-engine';
           }

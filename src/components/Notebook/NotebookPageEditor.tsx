@@ -55,6 +55,7 @@ export interface NotebookPageEditorHandle {
   redo: () => boolean;
   canUndo: () => boolean;
   canRedo: () => boolean;
+  setDrawingActive: (pageNumber: number, active: boolean, committed?: boolean) => void;
 }
 
 interface NotebookPageEditorProps {
@@ -62,6 +63,7 @@ interface NotebookPageEditorProps {
   notebook: Note;
   regions: PageRegion[];
   pages: ReadonlyMap<number, Note>;
+  drawnPages?: ReadonlySet<number>;
   zoom: number;
   interactive: boolean;
   sessionId: string;
@@ -326,6 +328,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
       notebook,
       regions,
       pages,
+      drawnPages,
       zoom,
       interactive,
       sessionId,
@@ -355,6 +358,20 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
     const activeTouchPointersRef = useRef<Set<number>>(new Set());
     const pagesRef = useRef(pages);
     pagesRef.current = pages;
+    const drawnPagesRef = useRef(drawnPages);
+    drawnPagesRef.current = drawnPages;
+    const activeDrawingPagesRef = useRef<Set<number>>(new Set());
+    const hasCommittedDrawings = useCallback((pageNumber: number, page: Note | undefined): boolean => {
+      if (drawnPagesRef.current !== undefined) return drawnPagesRef.current.has(pageNumber);
+      return (page?.canvasElements?.length ?? 0) > 0;
+    }, []);
+    const isPageDrawn = useCallback(
+      (pageNumber: number, page: Note | undefined): boolean =>
+        activeDrawingPagesRef.current.has(pageNumber) || hasCommittedDrawings(pageNumber, page),
+      [hasCommittedDrawings],
+    );
+    const interactiveRef = useRef(interactive);
+    interactiveRef.current = interactive;
 
     const callbacksRef = useRef({
       onPageTextChange,
@@ -642,7 +659,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
         const el = getEditor(pageNumber);
         if (!el) return;
         const page = pagesRef.current.get(pageNumber);
-        const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
+        const hasDrawings = isPageDrawn(pageNumber, page);
         el.innerHTML = html;
         el.dataset.hasDrawings = hasDrawings ? 'true' : 'false';
         el.dataset.empty = !hasDrawings && isNotebookTextEmpty(html, page?.content) ? 'true' : 'false';
@@ -652,7 +669,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
         emitActiveFormatState(pageNumber);
         callbacksRef.current.onHistoryChange?.();
       },
-      [emitActiveFormatState, getEditor, scheduleSave],
+      [emitActiveFormatState, getEditor, isPageDrawn, scheduleSave],
     );
 
     const undoPage = useCallback(
@@ -890,9 +907,37 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
           const stack = undoMapRef.current.get(activePageRef.current);
           return !!stack && stack.index < stack.entries.length - 1;
         },
+        setDrawingActive: (pageNumber: number, active: boolean, committed = false) => {
+          const el = getEditor(pageNumber);
+          if (active) {
+            activeDrawingPagesRef.current.add(pageNumber);
+            if (el) {
+              el.dataset.hasDrawings = 'true';
+              el.dataset.empty = 'false';
+              el.dataset.placeholder = '';
+            }
+            return;
+          }
+          activeDrawingPagesRef.current.delete(pageNumber);
+          if (committed || !el) return;
+          const page = pagesRef.current.get(pageNumber);
+          const hasDrawings = hasCommittedDrawings(pageNumber, page);
+          el.dataset.hasDrawings = hasDrawings ? 'true' : 'false';
+          el.dataset.empty =
+            !hasDrawings &&
+            isNotebookTextEmpty(lastSyncedHtmlRef.current.get(pageNumber) ?? readPersistedHtml(page), page?.content)
+              ? 'true'
+              : 'false';
+          el.dataset.placeholder = pageNumber === 1 && interactiveRef.current && !hasDrawings ? 'Yazmaya başla…' : '';
+        },
       }),
-      [applyFormat, emitActiveFormatState, flushAll, getEditor, redoPage, undoPage],
+      [applyFormat, emitActiveFormatState, flushAll, getEditor, hasCommittedDrawings, redoPage, undoPage],
     );
+
+    // Clear any in-flight drawing marker when switching notebooks or page sessions
+    useLayoutEffect(() => {
+      activeDrawingPagesRef.current.clear();
+    }, [notebook.id, sessionId]);
 
     // Sync incoming persisted page content into DOM only when safe (not clobbering active typing)
     useLayoutEffect(() => {
@@ -901,7 +946,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
         if (!el) continue;
         const page = pages.get(region.pageNumber);
         const incomingHtml = readPersistedHtml(page);
-        const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
+        const hasDrawings = isPageDrawn(region.pageNumber, page);
         const lastSynced = lastSyncedHtmlRef.current.get(region.pageNumber);
         const hasPendingSave = pendingPayloadsRef.current.has(region.pageNumber);
         const isFocused = document.activeElement === el;
@@ -918,7 +963,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
           el.dataset.empty = !hasDrawings && isNotebookTextEmpty(lastSynced, page?.content) ? 'true' : 'false';
         }
       }
-    }, [regions, pages, sessionId, ensureUndoSeed, getEditor]);
+    }, [regions, pages, drawnPages, sessionId, ensureUndoSeed, getEditor, isPageDrawn]);
 
     // Fulfill pending focus requests after page turns or overflow creation
     useEffect(() => {
@@ -1284,7 +1329,7 @@ const NotebookPageEditorInner = forwardRef<NotebookPageEditorHandle, NotebookPag
           const side: 'single' | 'left' | 'right' = isDoubleSpread ? (index === 0 ? 'left' : 'right') : 'single';
           const regionMetrics = side === 'right' ? rightMetrics : metrics;
           const page = pages.get(region.pageNumber);
-          const hasDrawings = (page?.canvasElements?.length ?? 0) > 0;
+          const hasDrawings = isPageDrawn(region.pageNumber, page);
           const isPageEmpty =
             !hasDrawings &&
             isNotebookTextEmpty(
