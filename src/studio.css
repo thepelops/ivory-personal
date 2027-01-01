@@ -323,6 +323,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visibl
 .studio-inspector { background: var(--bg-card) !important; }
 .studio-inspector-shade { position: fixed; inset: 0; z-index: 154; background: var(--scrim); }
 .studio-inspector button:has(> svg:only-child) { min-width: 40px; }
+.studio-inspector .studio-inspector-header { height: var(--editor-bar-height, 44px); min-height: var(--editor-bar-height, 44px); box-sizing: border-box; padding-block: 0; }
+.studio-inspector .studio-inspector-header button:has(> svg:only-child) { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
 @media (max-width: 1099px) { .studio-inspector { position: fixed; inset: 0 0 0 auto; width: min(380px, 88vw); height: 100dvh; z-index: 155; box-shadow: var(--shadow-elevated); padding-top: var(--safe-top, env(safe-area-inset-top, 0px)); } }
 @media (max-width: 767px) { .studio-inspector { inset: 0; width: 100%; max-width: 100%; border-left: 0 !important; box-shadow: none; } }
 .studio-app :is(.note-editor-header) button:has(> svg:only-child) { min-width: 44px; }
@@ -964,7 +966,7 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   .studio-system-actions { gap:2px; }
   .studio-system-focus-actions { gap:1px; padding:1px; border-radius:10px; }
   .studio-system-actions .app-system-button,.studio-system-focus-actions .studio-focus-button { width:32px; min-width:32px; height:32px; min-height:32px; border-radius:9px; }
-  .studio-document-scroll { padding:6px 12px max(24px, env(safe-area-inset-bottom, 0px)); }
+  .studio-document-scroll { padding-block:6px max(24px, var(--safe-bottom, env(safe-area-inset-bottom, 0px))); padding-inline-start:max(18px, calc(var(--safe-left, 0px) + 16px)); padding-inline-end:max(18px, calc(var(--safe-right, 0px) + 16px)); }
   .studio-document-heading { padding:2px 0 10px; }
   .studio-document-kicker { flex-wrap:nowrap; min-height:24px; margin-bottom:6px; gap:5px; }
   .studio-document-folder { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
@@ -1449,6 +1451,11 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   border-radius: 0 !important;
 }
 
+/* Shared editor/inspector header bar height (TB-05 pixel-exact bottom border alignment) */
+:root {
+  --editor-bar-height: 44px;
+}
+
 /* Unified Architectural Monochrome Editor Toolbar (Full-width docked bar above scroll surface) */
 .studio-document-toolbar-host {
   container-type: inline-size;
@@ -1457,9 +1464,11 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   top: 0;
   z-index: 26;
   width: 100%;
+  height: var(--editor-bar-height);
   min-width: 0;
   flex-shrink: 0;
   margin: 0;
+  box-sizing: border-box;
   background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1472,10 +1481,12 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   flex-wrap: nowrap;
   gap: 6px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 0;
   margin: 0;
-  padding: 6px 12px;
+  padding: 0 12px;
+  box-sizing: border-box;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1660,6 +1671,24 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 .studio-editor-overflow-option.is-active {
   background: var(--bg-active);
   color: var(--text-primary);
+}
+.studio-editor-overflow-option.is-danger {
+  color: var(--bad-strong);
+}
+.studio-editor-overflow-option.is-danger:hover {
+  background: var(--bad-soft);
+  color: var(--bad-strong);
+}
+.studio-editor-overflow-mobile-only {
+  display: none;
+}
+.studio-editor-font-aa {
+  display: none;
+  font-family: var(--heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 .studio-editor-mode-option {
   display: flex;
@@ -2118,6 +2147,28 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 }
 
 /* Inline Formatting Strip & Right Note Actions (borderless unified groups) */
+.studio-editor-format-scroll-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.studio-editor-format-scroll-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to left, var(--bg-sidebar) 0%, transparent 100%);
+  transition: opacity var(--dur-fast) var(--ease-editorial);
+}
+.studio-editor-format-scroll-wrap.has-scroll-right::after {
+  opacity: 1;
+}
 .studio-editor-format-bar,
 .studio-editor-note-actions {
   display: inline-flex;
@@ -2129,6 +2180,18 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   border-radius: 0;
   background: transparent;
   flex-shrink: 0;
+}
+.studio-editor-format-bar {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.studio-editor-format-bar::-webkit-scrollbar {
+  display: none;
 }
 .studio-editor-format-btn,
 .studio-editor-action-btn {
@@ -2183,7 +2246,6 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 @media (pointer: coarse) {
   .studio-document-toolbar {
     --ed-btn-h: 34px;
-    min-height: 44px;
   }
 }
 @media (max-width: 1024px), (pointer: coarse) {
@@ -2216,69 +2278,25 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
   }
 }
 @container note-toolbar (max-width: 720px) {
-  .studio-document-toolbar {
-    flex-wrap: wrap;
-    padding: 6px 8px;
-    row-gap: 4px;
-    column-gap: 4px;
-  }
-  .studio-document-toolbar-main {
-    display: contents;
-  }
-  .studio-editor-mode-wrap {
-    order: 1;
-    flex: 0 0 auto;
-  }
-  .studio-editor-mode-label {
-    display: none;
-  }
-  .studio-editor-typography-group {
-    order: 2;
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-  }
-  .studio-editor-font-trigger {
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    padding-inline: 6px;
-  }
-  .studio-editor-font-name {
-    max-width: none;
-  }
-  .studio-editor-block-wrap {
-    order: 3;
-    flex: 0 0 auto;
-  }
+  .studio-editor-mode-label,
+  .studio-editor-block-label,
+  .studio-toolbar-divider--format,
+  .studio-toolbar-divider--actions,
   .studio-editor-secondary-inline {
     display: none;
   }
   .studio-editor-overflow-wrap {
     display: inline-flex;
   }
-  .studio-editor-note-actions {
-    order: 4;
-    flex: 0 0 auto;
-    margin-left: 0;
-    gap: 2px;
+  .studio-editor-font-name {
+    max-width: 108px;
+  }
+  .studio-editor-format-scroll-wrap {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .studio-editor-format-bar {
-    order: 5;
-    flex: 1 0 100%;
-    width: 100%;
-    height: auto;
-    padding-top: 4px;
-    border-top: 1px solid var(--border-subtle);
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    gap: 2px;
-  }
-  .studio-editor-format-bar::-webkit-scrollbar {
-    display: none;
+    flex: 1 1 auto;
   }
 }
 @container note-toolbar (max-width: 480px) {
@@ -2289,12 +2307,112 @@ html[data-ivory-personal][data-color-mode='light'] .studio-document.has-accent .
 @media (max-width: 767px) {
   .studio-document-toolbar-host {
     margin-bottom: 0;
+    height: var(--editor-bar-height);
+  }
+  .studio-document-toolbar {
+    --ed-btn-h: 34px;
+    height: var(--editor-bar-height);
+    min-height: var(--editor-bar-height);
+    max-height: 48px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-block: 0;
+    padding-inline-start: max(6px, var(--safe-left, 0px));
+    padding-inline-end: max(6px, var(--safe-right, 0px));
+    overflow: hidden;
+  }
+  .studio-document-toolbar-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .studio-toolbar-divider {
+    display: none;
+  }
+  .studio-toolbar-divider--format,
+  .studio-toolbar-divider--actions {
+    display: block;
+    height: 18px;
+    margin: 0 2px;
+  }
+  .studio-editor-mode-wrap,
+  .studio-editor-typography-group,
+  .studio-editor-block-wrap,
+  .studio-editor-note-actions {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .studio-editor-mode-trigger,
+  .studio-editor-font-trigger,
+  .studio-editor-block-trigger {
+    min-width: var(--ed-btn-h);
+    padding: 0 6px;
+    justify-content: center;
+  }
+  .studio-editor-mode-label,
+  .studio-editor-block-label,
+  .studio-editor-font-icon,
+  .studio-editor-font-name,
+  .studio-editor-font-size-inline,
+  .studio-editor-mode-trigger .studio-editor-font-chevron,
+  .studio-editor-font-trigger .studio-editor-font-chevron,
+  .studio-editor-block-trigger .studio-editor-font-chevron {
+    display: none;
+  }
+  .studio-editor-font-aa {
+    display: inline-block;
+  }
+  .studio-editor-format-scroll-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--ed-btn-h);
+  }
+  .studio-editor-format-bar {
+    flex: 1 1 auto;
+    width: 100%;
+    height: var(--ed-btn-h);
+    padding-right: 12px;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    gap: 1px;
+  }
+  .studio-editor-format-btn,
+  .studio-editor-action-btn {
+    width: var(--ed-btn-h);
+    height: var(--ed-btn-h);
+    min-width: var(--ed-btn-h);
+  }
+  .studio-editor-secondary-inline,
+  .studio-editor-mobile-hide {
+    display: none;
+  }
+  .studio-editor-overflow-wrap {
+    display: inline-flex;
+  }
+  .studio-editor-overflow-mobile-only {
+    display: flex;
+  }
+  .studio-editor-overflow-option {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .studio-editor-note-actions {
+    margin-left: 0;
+    gap: 2px;
   }
   .studio-editor-font-popover,
   .studio-editor-block-popover,
-  .studio-editor-mode-popover {
+  .studio-editor-mode-popover,
+  .studio-editor-overflow-popover {
     position: fixed;
-    top: calc(var(--safe-top, 0px) + 104px);
+    top: calc(var(--safe-top, 0px) + var(--editor-bar-height) + 48px);
     left: 12px;
     right: 12px;
     width: auto;

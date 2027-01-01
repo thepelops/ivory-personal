@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronRight, Copy, Download, FileText, FileUp, FolderOpen, Grid3x3, Headphones, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Upload, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronRight, Copy, Download, FileText, FileUp, FolderOpen, Headphones, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Upload, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type CurrencyCode, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
@@ -64,7 +64,7 @@ import {
 import { AUTO_SNAPSHOT_INTERVAL_MS, MAX_NOTE_SNAPSHOTS, optimizeWorkspaceNotes } from './workspace/compact';
 import { flushEditor, useWorkspace } from './useWorkspace';
 import { PersonalDialog } from './PersonalDialogs';
-import { FormField, SegmentedControl } from './ui/Primitives';
+import { FormField } from './ui/Primitives';
 import { PersonalSelect } from '../components/PersonalSelect';
 import { FOLDER_COLORS, getFolderColor, IVORY_DRAG_ITEM_MIME } from './folderColors';
 import { FolderView } from './FolderView';
@@ -428,6 +428,7 @@ export function PersonalApp() {
     title: string;
     folderId: string | null;
     canvasPaper?: NonNullable<Note['canvasPaper']>;
+    folderOpen?: boolean;
   } | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [folderNotebookPrompt, setFolderNotebookPrompt] = useState<{ folderId: string } | null>(null);
@@ -2204,7 +2205,35 @@ export function PersonalApp() {
           <span>{folderId ? ws.folders.find(f => f.id === folderId)?.name : view === 'canvas' ? 'Tuvaller' : 'Notlar'}</span>
           <span className="personal-heading-count">{filtered.length} {view === 'canvas' ? 'tuval' : 'not'}</span>
         </h1>
-        <button aria-label={view === 'canvas' ? 'Yeni tuval' : 'Yeni not'} onClick={() => requestCreateWithFolder(view === 'canvas' ? 'canvas' : 'document')}><Plus size={18} /></button>
+        {view === 'canvas' ? (
+          <button
+            type="button"
+            className="personal-btn-primary"
+            aria-label="Yeni tuval"
+            onClick={() => requestCreateWithFolder('canvas')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              minHeight: 34,
+              padding: '0 12px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--accent-button)',
+              borderColor: 'var(--accent-button)',
+              color: 'var(--on-accent)',
+              fontSize: 12.5,
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>Yeni tuval</span>
+          </button>
+        ) : (
+          <button aria-label="Yeni not" onClick={() => requestCreateWithFolder('document')}><Plus size={18} /></button>
+        )}
       </header>
       <label className="personal-list-search"><Search size={14} /><input aria-label="Listede ara" placeholder="Bu listede ara" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <div className="personal-list-items">
@@ -2991,7 +3020,7 @@ export function PersonalApp() {
         title={createPrompt.mode === 'canvas' ? 'Yeni tuval' : 'Yeni not'}
         subtitle={
           createPrompt.mode === 'canvas'
-            ? 'Başlık, klasör ve zemin şablonunu seç.'
+            ? 'Adını yaz ve zemin desenini seç.'
             : 'Başlık ve kaydedilecek klasörü belirle.'
         }
         size="md"
@@ -3017,10 +3046,14 @@ export function PersonalApp() {
             protect(create(pending.mode, pending.title.trim(), '', pending.folderId, pending.canvasPaper));
           }}
         >
-          <FormField label="Başlık (isteğe bağlı)" htmlFor="personal-create-prompt-title">
+          <FormField label={createPrompt.mode === 'canvas' ? 'Ad' : 'Başlık (isteğe bağlı)'} htmlFor="personal-create-prompt-title">
             <input
               id="personal-create-prompt-title"
-              autoFocus
+              autoFocus={
+                typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                  ? !window.matchMedia('(max-width: 767px)').matches && !window.matchMedia('(pointer: coarse)').matches
+                  : false
+              }
               value={createPrompt.title}
               onChange={e => setCreatePrompt(prev => prev ? { ...prev, title: e.target.value } : null)}
               maxLength={140}
@@ -3029,33 +3062,149 @@ export function PersonalApp() {
           </FormField>
 
           {createPrompt.mode === 'canvas' && (
-            <FormField label="Zemin şablonu">
-              <SegmentedControl<NonNullable<Note['canvasPaper']>>
-                value={createPrompt.canvasPaper ?? 'dots'}
-                onChange={nextPaper => setCreatePrompt(prev => prev ? { ...prev, canvasPaper: nextPaper } : null)}
-                ariaLabel="Tuval zemin şablonu"
-                size="md"
+            <FormField label="Zemin">
+              <div
+                role="radiogroup"
+                aria-label="Tuval zemin deseni"
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}
+              >
+                {([
+                  { value: 'blank', label: 'Boş' },
+                  { value: 'dots', label: 'Noktalı' },
+                  { value: 'grid', label: 'Kareli' },
+                  { value: 'ruled', label: 'Çizgili' },
+                ] as const).map(opt => {
+                  const selected = (createPrompt.canvasPaper ?? 'dots') === opt.value;
+                  const patternId = `ivory-canvas-paper-preview-${opt.value}`;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setCreatePrompt(prev => prev ? { ...prev, canvasPaper: opt.value } : null)}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: 8,
+                        borderRadius: 'var(--radius-md)',
+                        border: selected ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                        background: selected ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                        color: selected ? 'var(--text-strong)' : 'var(--text-secondary)',
+                        fontSize: 12,
+                        fontWeight: selected ? 600 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 64 44"
+                        width="100%"
+                        height="44"
+                        aria-hidden="true"
+                        style={{
+                          display: 'block',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--bg-main)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <defs>
+                          {opt.value === 'dots' && (
+                            <pattern id={patternId} width="10" height="10" patternUnits="userSpaceOnUse">
+                              <circle cx="5" cy="5" r="1.1" fill="var(--text-muted)" opacity="0.65" />
+                            </pattern>
+                          )}
+                          {opt.value === 'grid' && (
+                            <pattern id={patternId} width="10" height="10" patternUnits="userSpaceOnUse">
+                              <path d="M 10 0 L 0 0 0 10" fill="none" stroke="var(--border-strong)" strokeWidth="0.8" />
+                            </pattern>
+                          )}
+                          {opt.value === 'ruled' && (
+                            <pattern id={patternId} width="16" height="10" patternUnits="userSpaceOnUse">
+                              <line x1="0" y1="9" x2="16" y2="9" stroke="var(--border-strong)" strokeWidth="0.85" />
+                            </pattern>
+                          )}
+                        </defs>
+                        {opt.value !== 'blank' && (
+                          <rect width="64" height="44" fill={`url(#${patternId})`} />
+                        )}
+                      </svg>
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </FormField>
+          )}
+
+          {createPrompt.mode === 'canvas' ? (
+            ws.folders.length > 0 && (
+              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+                <button
+                  type="button"
+                  aria-expanded={Boolean(createPrompt.folderOpen)}
+                  onClick={() => setCreatePrompt(prev => prev ? { ...prev, folderOpen: !prev.folderOpen } : null)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    minHeight: 38,
+                    padding: '6px 10px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-primary)',
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>
+                    <strong style={{ fontWeight: 600 }}>Klasör</strong>
+                    <span style={{ color: 'var(--text-muted)', marginLeft: 8 }}>
+                      {ws.folders.find(f => f.id === createPrompt.folderId)?.name ?? 'Klasörsüz'}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={15}
+                    aria-hidden="true"
+                    style={{
+                      color: 'var(--text-muted)',
+                      transform: createPrompt.folderOpen ? 'rotate(90deg)' : 'rotate(0deg)',
+                      transition: 'transform 150ms ease',
+                    }}
+                  />
+                </button>
+                {createPrompt.folderOpen && (
+                  <div style={{ marginTop: 8 }}>
+                    <PersonalSelect
+                      value={createPrompt.folderId ?? ''}
+                      ariaLabel="Kaydedilecek klasör"
+                      onChange={nextVal => setCreatePrompt(prev => prev ? { ...prev, folderId: nextVal || null } : null)}
+                      options={[
+                        { value: '', label: 'Klasörsüz' },
+                        ...ws.folders.map(f => ({ value: f.id, label: f.name })),
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <FormField label="Klasör" htmlFor="personal-create-prompt-folder">
+              <PersonalSelect
+                value={createPrompt.folderId ?? ''}
+                ariaLabel="Kaydedilecek klasör"
+                onChange={nextVal => setCreatePrompt(prev => prev ? { ...prev, folderId: nextVal || null } : null)}
                 options={[
-                  { value: 'blank', label: 'Boş', icon: <Square size={13} /> },
-                  { value: 'dots', label: 'Noktalı', icon: <MoreHorizontal size={14} /> },
-                  { value: 'grid', label: 'Kareli', icon: <Grid3x3 size={14} /> },
-                  { value: 'ruled', label: 'Çizgili', icon: <Minus size={14} /> },
+                  { value: '', label: 'Klasörsüz' },
+                  ...ws.folders.map(f => ({ value: f.id, label: f.name })),
                 ]}
               />
             </FormField>
           )}
-
-          <FormField label="Klasör" htmlFor="personal-create-prompt-folder">
-            <PersonalSelect
-              value={createPrompt.folderId ?? ''}
-              ariaLabel="Kaydedilecek klasör"
-              onChange={nextVal => setCreatePrompt(prev => prev ? { ...prev, folderId: nextVal || null } : null)}
-              options={[
-                { value: '', label: 'Klasörsüz' },
-                ...ws.folders.map(f => ({ value: f.id, label: f.name })),
-              ]}
-            />
-          </FormField>
         </form>
       </PersonalDialog>
     )}

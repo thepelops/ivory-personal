@@ -15,6 +15,8 @@ const TOOL_R = 66;
 const SWATCH_R = 120;
 const COMPACT_TOOL_R = 58;
 const COMPACT_SWATCH_R = 102;
+const IDLE_DIM_MS = 2800;
+const DOUBLE_TAP_MS = 260;
 
 /**
  * Custom Geometric Shape Assistant Icon (Circle + Square + Axis Line),
@@ -159,6 +161,13 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTapTimeRef = useRef<number>(0);
+  const lastToolRef = useRef<CanvasTool>(tool === 'eraser' ? 'pen' : 'eraser');
+  const prevToolRef = useRef<CanvasTool>(tool);
   const dragRafRef = useRef<number | null>(null);
   const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
   const [pos, setPos] = useState<{ x: number; y: number }>(readInitialPos);
@@ -175,14 +184,53 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     wasOpen: boolean;
   } | null>(null);
 
-  const [isCompact, setIsCompact] = useState<boolean>(() => (typeof window !== 'undefined' ? window.innerWidth < 480 : false));
+  const [isCompact, setIsCompact] = useState<boolean>(() => (typeof window !== 'undefined' ? window.innerWidth <= 767 : false));
   const [colorMode, setColorMode] = useState<string>(() => (typeof document !== 'undefined' ? document.documentElement.dataset.colorMode || 'dark' : 'dark'));
   const [isOpen, setIsOpen] = useState(false);
+  const [isIdle, setIsIdle] = useState(false);
   const [colorArcOpen, setColorArcOpen] = useState(false);
   const isOpenRef = useRef(isOpen);
   const colorArcOpenRef = useRef(colorArcOpen);
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
   useEffect(() => { colorArcOpenRef.current = colorArcOpen; }, [colorArcOpen]);
+
+  // Track last two distinct tools for double-tap quick switching
+  useEffect(() => {
+    const prev = prevToolRef.current;
+    if (prev !== tool) {
+      if (prev !== 'write') {
+        lastToolRef.current = prev;
+      }
+      prevToolRef.current = tool;
+    }
+  }, [tool]);
+
+  const scheduleIdleDim = () => {
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null;
+      if (!isOpenRef.current && !dragRef.current) {
+        setIsIdle(true);
+      }
+    }, IDLE_DIM_MS);
+  };
+
+  const bumpActivity = () => {
+    setIsIdle(false);
+    scheduleIdleDim();
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsIdle(false);
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    } else {
+      scheduleIdleDim();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
@@ -198,7 +246,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       if (dragRef.current) return;
       const parent = wrapRef.current?.parentElement;
       if (!parent || parent.clientWidth < 120 || parent.clientHeight < 120) return;
-      setIsCompact(parent.clientWidth < 480);
+      setIsCompact(parent.clientWidth <= 767);
       const clamped = clampCoords(posRef.current.x, posRef.current.y, parent.clientWidth, parent.clientHeight, false, true);
       if (clamped.x !== posRef.current.x || clamped.y !== posRef.current.y) {
         posRef.current = clamped;
@@ -298,6 +346,10 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
     clearOpenTimer();
     clearCloseTimer();
     cancelDragRaf();
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
   }, []);
 
   const openOnPenHover = (event: React.PointerEvent<HTMLElement>) => {
@@ -381,14 +433,24 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       /* ignore */
     }
     if (drag.moved) {
-      const snapped = { x: Math.round(posRef.current.x), y: Math.round(posRef.current.y) };
+      const edgeX = drag.vw >= 120
+        ? (posRef.current.x < drag.vw / 2 ? 36 : drag.vw - 36)
+        : posRef.current.x;
+      const snapped = clampCoords(edgeX, posRef.current.y, drag.vw, drag.vh, false, true);
       posRef.current = snapped;
       if (wrapRef.current) {
+        wrapRef.current.classList.add('is-snapping');
         wrapRef.current.style.transform = `translate3d(${snapped.x}px, ${snapped.y}px, 0)`;
+        if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = setTimeout(() => {
+          wrapRef.current?.classList.remove('is-snapping');
+          snapTimerRef.current = null;
+        }, 240);
       }
       setColorArcOpen(false);
       setIsOpen(false);
       setPos(snapped);
+      bumpActivity();
       try {
         localStorage.setItem(FAST_POS_KEY, JSON.stringify(snapped));
       } catch {
@@ -396,19 +458,47 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       }
       return;
     }
-    // Single tap / click on center core button toggles open/close
-    setIsOpen(open => {
-      if (open) {
-        setColorArcOpen(false);
-        return false;
+
+    bumpActivity();
+    const now = performance.now();
+    if (now - lastTapTimeRef.current <= DOUBLE_TAP_MS) {
+      // Double-tap: quick-switch between the last two distinct tools
+      lastTapTimeRef.current = 0;
+      if (tapTimerRef.current) {
+        clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
       }
-      const next = clampCoords(posRef.current.x, posRef.current.y, drag.vw, drag.vh, true, true);
-      if (next.x !== posRef.current.x || next.y !== posRef.current.y) {
-        posRef.current = next;
-        setPos(next);
+      const nextTool = lastToolRef.current === tool ? (tool === 'eraser' ? 'pen' : 'eraser') : lastToolRef.current;
+      onSelectTool(nextTool);
+      if (wrapRef.current) {
+        wrapRef.current.dataset.swapped = 'true';
+        if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
+        swapTimerRef.current = setTimeout(() => {
+          if (wrapRef.current) wrapRef.current.dataset.swapped = 'false';
+          swapTimerRef.current = null;
+        }, 220);
       }
-      return true;
-    });
+      return;
+    }
+
+    lastTapTimeRef.current = now;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => {
+      tapTimerRef.current = null;
+      // Single tap / click on center core button toggles open/close
+      setIsOpen(open => {
+        if (open) {
+          setColorArcOpen(false);
+          return false;
+        }
+        const next = clampCoords(posRef.current.x, posRef.current.y, drag.vw, drag.vh, true, true);
+        if (next.x !== posRef.current.x || next.y !== posRef.current.y) {
+          posRef.current = next;
+          setPos(next);
+        }
+        return true;
+      });
+    }, DOUBLE_TAP_MS);
   };
 
   const currentWidth = tool === 'highlighter' ? highlighterWidth : penWidth;
@@ -450,6 +540,7 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
       data-open={isOpen ? 'true' : 'false'}
       data-arc-open={isOpen && colorArcOpen ? 'true' : 'false'}
       data-compact={isCompact ? 'true' : 'false'}
+      data-idle={isIdle && !isOpen ? 'true' : 'false'}
       role="toolbar"
       aria-label="Halka hızlı araç çubuğu"
       className="radial-fast-wrap"
@@ -460,7 +551,9 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
           '--cur-ring': ringBorderColor,
         } as React.CSSProperties
       }
+      onPointerDown={bumpActivity}
       onPointerEnter={event => {
+        bumpActivity();
         if (event.pointerType === 'touch' || event.buttons !== 0) return;
         scheduleOpen();
       }}
@@ -670,8 +763,8 @@ export const FloatingFastToolbar: React.FC<FloatingFastToolbarProps> = React.mem
         type="button"
         className="radial-fast-core"
         aria-expanded={isOpen}
-        aria-label={isOpen ? 'Halka araç çubuğunu kapat' : 'Halka araç çubuğunu aç (taşımak için sürükle)'}
-        title={isOpen ? 'Kapat (taşımak için sürükle)' : 'Hızlı Araçlar (taşımak için sürükle)'}
+        aria-label={isOpen ? 'Halka araç çubuğunu kapat' : 'Halka araç çubuğunu aç (çift dokun: son iki araç arasında geçiş, taşımak için sürükle)'}
+        title={isOpen ? 'Kapat (taşımak için sürükle)' : 'Hızlı Araçlar (çift dokun: son iki araç, sürükle: kenara yapıştır)'}
         onPointerEnter={openOnPenHover}
         onPointerDown={handleCorePointerDown}
         onPointerMove={event => {

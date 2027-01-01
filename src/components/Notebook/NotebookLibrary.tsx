@@ -8,6 +8,8 @@ import { ItemActionMenu } from '../../personal/ItemActionMenu';
 import { BookCover } from './BookCover';
 import { CreateNotebookDialog, type NotebookSpreadKind } from './CreateNotebookDialog';
 import { covers } from './notebookModel';
+import { EmptyState } from '../../personal/ui/EmptyState';
+import { IvoryEmptyIcon } from '../../personal/icons/IvoryEmptyIcons';
 
 interface Props {
   notebooks: Note[];
@@ -152,17 +154,18 @@ export function NotebookLibrary({
           </div>
         </>
       ) : (
-        <div className="notebook-empty">
-          <div className="notebook-empty-book">
-            <BookCover title="İlk fikir" color={defaultCoverColor} />
-          </div>
-          <h2>İlk defterini oluştur</h2>
-          <p>Çizgili, kareli, noktalı ya da boş sayfalar. Fikirlerin için kendine ait bir yer.</p>
-          <button className="notebook-create-button" onClick={openCreate}>
-            <Plus />
-            Defter oluştur
-          </button>
-        </div>
+        <EmptyState
+          className="notebook-empty-state"
+          icon={<IvoryEmptyIcon kind="notebooks" size={56} />}
+          title="İlk defterini oluştur"
+          description="Çizgili, kareli, noktalı ya da boş sayfalar. Fikirlerin için kendine ait bir yer."
+          action={
+            <button type="button" className="personal-btn-primary notebook-create-button" onClick={openCreate}>
+              <Plus size={16} aria-hidden="true" />
+              Defter oluştur
+            </button>
+          }
+        />
       )}
 
       {dialog?.kind === 'create' && (

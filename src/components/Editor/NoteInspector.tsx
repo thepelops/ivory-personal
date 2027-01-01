@@ -294,15 +294,15 @@ export const NoteInspector: React.FC<NoteInspectorProps> = ({
       }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>
-        <h3 className="text-[15px] font-semibold tracking-tight flex items-center gap-2.5" style={{ color: 'var(--text-primary)' }}>
+      <div className="studio-inspector-header flex items-center justify-between px-4 sm:px-5 border-b shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>
+        <h3 className="text-[14px] font-semibold tracking-tight flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
           <FileText className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
           <span>Not Özeti</span>
         </h3>
         <button
           onClick={onClose}
           aria-label="Not özetini kapat"
-          className="w-10 h-10 sm:w-9 sm:h-9 inline-grid place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+          className="w-9 h-9 inline-grid place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

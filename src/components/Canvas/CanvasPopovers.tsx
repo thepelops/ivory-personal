@@ -795,6 +795,59 @@ export const CanvasPopovers: React.FC<CanvasPopoversProps> = ({
             <label htmlFor="canvas-paper-pattern-select" className="block mb-1">
               Desen
             </label>
+            <div className="canvas-paper-pattern-grid mb-2" role="group" aria-label="Hızlı desen seçimi">
+              {([
+                { value: 'blank', label: 'Boş' },
+                { value: 'dots', label: 'Noktalı' },
+                { value: 'grid', label: 'Kareli' },
+                { value: 'ruled', label: 'Çizgili' },
+              ] as const).map(opt => {
+                const active = canvasPaper === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="canvas-paper-pattern-card"
+                    aria-pressed={active}
+                    data-active={active ? 'true' : undefined}
+                    onClick={() => onUpdatePaper(opt.value)}
+                  >
+                    <svg viewBox="0 0 36 26" className="canvas-paper-pattern-svg" aria-hidden="true">
+                      {opt.value === 'dots' && (
+                        <>
+                          <circle cx="9" cy="7" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="18" cy="7" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="27" cy="7" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="9" cy="14" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="18" cy="14" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="27" cy="14" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="9" cy="21" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="18" cy="21" r="1.2" fill="currentColor" opacity="0.55" />
+                          <circle cx="27" cy="21" r="1.2" fill="currentColor" opacity="0.55" />
+                        </>
+                      )}
+                      {opt.value === 'grid' && (
+                        <path
+                          d="M12 2V24M24 2V24M2 9H34M2 17H34"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                          opacity="0.45"
+                        />
+                      )}
+                      {opt.value === 'ruled' && (
+                        <path
+                          d="M3 7H33M3 13H33M3 19H33"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                          opacity="0.45"
+                        />
+                      )}
+                    </svg>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
             <PersonalSelect
               id="canvas-paper-pattern-select"
               ariaLabel="Tuval kâğıt deseni"

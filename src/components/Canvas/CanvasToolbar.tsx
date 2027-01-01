@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlignCenterHorizontal,
   ArrowLeft,
   Bold,
   BookOpen,
@@ -19,6 +20,7 @@ import {
   Highlighter,
   ImagePlus,
   Italic,
+  Lasso,
   LayoutGrid,
   List,
   ListTodo,
@@ -34,6 +36,7 @@ import {
   PenTool,
   Plus,
   Redo2,
+  RotateCw,
   Ruler,
   SendToBack,
   Settings2,
@@ -309,6 +312,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   selectedPenColor,
   selectedStickyColor,
   rulerEnabled,
+  multiSelectMode,
+  lassoMode,
   selectedIds,
   isSingleStickySelected,
   hasSelectedText,
@@ -357,6 +362,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onSelectPresetSlot,
   onAddPresetSlot,
   onToggleRuler,
+  onSetSelectionMode,
   onAddNoteEmbed,
   onChooseImage,
   onChoosePdf,
@@ -372,6 +378,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onDuplicateSelection,
   onDeleteSelection,
   onReorderSelection,
+  onRotateSelection,
+  onAlignSelection,
   onResizeSelectedText,
   onConvertInkToText,
   onZoomOut,
@@ -415,7 +423,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     setShowPageJump(false);
     if (railHidden && onToggleRailHidden) onToggleRailHidden();
   }, [onSetOpenMenu, railHidden, onToggleRailHidden]);
-  const isCompactLayout = availableWidth < 540;
+  const isPhone = availableWidth <= 767;
+  const isCompactLayout = isPhone;
   const { handleFocus, handleKeyDown } = useRovingToolbar(barRef, [isCompactLayout, isPdfStudyMode, isNotebookMode, tool, railHidden, effectiveDock]);
 
   useEffect(() => {
@@ -437,11 +446,12 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
   const isShapeTool = SHAPE_TOOLS.includes(tool);
   const isWriteMode = isNotebookMode && tool === 'write';
-  const isPhone = availableWidth < 540;
-  const isNarrowToolbar = availableWidth <= 900;
-  const showDesktopTitle = !isVerticalDock && availableWidth >= 980 && !isNotebookMode && !isPdfStudyMode && typeof onChangeTitle === 'function';
-  const showInlineSizeDots = !isWriteMode && availableWidth >= 1120 && (tool === 'pen' || tool === 'highlighter' || isShapeTool);
+  const isNarrowToolbar = availableWidth <= 1180;
+  const showDesktopTitle = !isVerticalDock && availableWidth >= 1024 && !isNotebookMode && !isPdfStudyMode && typeof onChangeTitle === 'function';
+  const showInlineSizeDots = !isWriteMode && availableWidth > 1180 && (tool === 'pen' || tool === 'highlighter' || isShapeTool);
   const showInsertButton = !isPhone;
+  const isPanActive = tool === 'select' && !lassoMode && !multiSelectMode;
+  const isLassoActive = tool === 'select' && lassoMode;
   const slots = presetSlots && presetSlots.length > 0 ? presetSlots.slice(0, MAX_PRESET_SLOTS) : DEFAULT_PRESET_SLOTS;
 
   const anchorColorPickerTo = (el: HTMLButtonElement) => {
@@ -944,111 +954,242 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                   </button>
                 )}
 
-                {/* Precision Architectural Nib Dock — ALL 5 pens side-by-side on tablet/desktop */}
+                {/* Precision Architectural Nib Dock — mobile single-row order (T-15 / K-01), full 5 nibs on tablet/desktop */}
                 <div className="ivory-nib-dock" role="group" aria-label="Çizim araçları">
                   {isPhone ? (
-                    <button
-                      type="button"
-                      ref={node => { penButtonRefs.current[penKind] = node; }}
-                      data-bar-btn
-                      className="ivory-nib-btn"
-                      aria-pressed={tool === 'pen'}
-                      aria-expanded={openMenu === 'pen'}
-                      aria-haspopup="menu"
-                      data-active={tool === 'pen' ? 'true' : undefined}
-                      onClick={() => handlePenDockClick(penKind)}
-                      aria-label={`Kalem (${PEN_KIND_CALIBRATION[penKind].label})`}
-                      title={`Kalem (${PEN_KIND_CALIBRATION[penKind].label}) — tüm kalemler ve ayarlar için tekrar tıkla`}
-                    >
-                      <PenKindNib kind={penKind} inkColor={selectedPenColor} className="ivory-nib-svg" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isPanActive}
+                        data-active={isPanActive ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSetSelectionMode('single'); }}
+                        aria-label="El / Kaydır"
+                        title="El / Kaydır (V)"
+                      >
+                        <Hand className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isLassoActive}
+                        data-active={isLassoActive ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSetSelectionMode(isLassoActive ? 'single' : 'lasso'); }}
+                        aria-label="Seç / Kement"
+                        title="Seç / Kement"
+                      >
+                        <Lasso className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        ref={node => { penButtonRefs.current[penKind] = node; }}
+                        data-bar-btn
+                        className="ivory-nib-btn"
+                        aria-pressed={tool === 'pen'}
+                        aria-expanded={openMenu === 'pen'}
+                        aria-haspopup="menu"
+                        data-active={tool === 'pen' ? 'true' : undefined}
+                        onClick={() => handlePenDockClick(penKind)}
+                        aria-label={`Kalem (${PEN_KIND_CALIBRATION[penKind].label})`}
+                        title={`Kalem (${PEN_KIND_CALIBRATION[penKind].label}) — ayarlar için tekrar dokun`}
+                      >
+                        <PenKindNib kind={penKind} inkColor={selectedPenColor} className="ivory-nib-svg" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-nib-btn"
+                        aria-pressed={tool === 'highlighter'}
+                        data-active={tool === 'highlighter' ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSelectTool('highlighter'); }}
+                        aria-label="Fosforlu kalem"
+                        title="Fosforlu kalem (H)"
+                      >
+                        <HighlighterNib inkColor={selectedPenColor} className="ivory-nib-svg" />
+                      </button>
+
+                      <button
+                        type="button"
+                        ref={eraserButtonRef}
+                        data-bar-btn
+                        className="ivory-nib-btn"
+                        aria-pressed={tool === 'eraser'}
+                        aria-expanded={tool === 'eraser' && openMenu === 'eraser'}
+                        aria-haspopup="menu"
+                        data-active={tool === 'eraser' ? 'true' : undefined}
+                        onClick={handleEraserDockClick}
+                        aria-label="Silgi"
+                        title="Silgi (E) — mod ve boyut için tekrar dokun"
+                      >
+                        <EraserBlock className="ivory-nib-svg" />
+                      </button>
+
+                      <button
+                        type="button"
+                        ref={shapesButtonRef}
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isShapeTool}
+                        data-active={isShapeTool || openMenu === 'shapes' ? 'true' : undefined}
+                        aria-expanded={openMenu === 'shapes'}
+                        aria-haspopup="menu"
+                        onClick={() => onSetOpenMenu(openMenu === 'shapes' ? null : 'shapes')}
+                        aria-label="Şekiller ve cetvel"
+                        title="Şekiller & Cetvel"
+                      >
+                        <ShapesRulerIcon className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={tool === 'text'}
+                        data-active={tool === 'text' ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSelectTool('text'); }}
+                        aria-label="Metin kutusu"
+                        title="Metin kutusu (T)"
+                      >
+                        <Type className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={tool === 'sticky'}
+                        data-active={tool === 'sticky' ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSelectTool('sticky'); }}
+                        aria-label="Yapışkan not"
+                        title="Yapışkan not"
+                      >
+                        <StickyNote className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        ref={insertButtonRef}
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        data-active={openMenu === 'insert' ? 'true' : undefined}
+                        aria-expanded={openMenu === 'insert'}
+                        aria-haspopup="menu"
+                        onClick={() => {
+                          setShowStickersInMenu(false);
+                          onSetOpenMenu(openMenu === 'insert' ? null : 'insert');
+                        }}
+                        aria-label="Ekle"
+                        title="Ekle (Görsel, PDF, Çıkartma, Not)"
+                      >
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </>
                   ) : (
-                    PEN_KIND_LIST.map(kind => {
-                      const info = PEN_KIND_CALIBRATION[kind];
-                      const isActive = tool === 'pen' && penKind === kind;
-                      return (
-                        <button
-                          key={kind}
-                          type="button"
-                          ref={node => { penButtonRefs.current[kind] = node; }}
-                          data-bar-btn
-                          className="ivory-nib-btn"
-                          aria-pressed={isActive}
-                          aria-expanded={isActive && openMenu === 'pen'}
-                          aria-haspopup="menu"
-                          data-active={isActive ? 'true' : undefined}
-                          onClick={() => handlePenDockClick(kind)}
-                          aria-label={info.label}
-                          title={`${info.label} — ayarlar için tekrar tıkla`}
-                        >
-                          <PenKindNib kind={kind} inkColor={selectedPenColor} className="ivory-nib-svg" />
-                        </button>
-                      );
-                    })
-                  )}
+                    <>
+                      {PEN_KIND_LIST.map(kind => {
+                        const info = PEN_KIND_CALIBRATION[kind];
+                        const isActive = tool === 'pen' && penKind === kind;
+                        return (
+                          <button
+                            key={kind}
+                            type="button"
+                            ref={node => { penButtonRefs.current[kind] = node; }}
+                            data-bar-btn
+                            className="ivory-nib-btn"
+                            aria-pressed={isActive}
+                            aria-expanded={isActive && openMenu === 'pen'}
+                            aria-haspopup="menu"
+                            data-active={isActive ? 'true' : undefined}
+                            onClick={() => handlePenDockClick(kind)}
+                            aria-label={info.label}
+                            title={`${info.label} — ayarlar için tekrar tıkla`}
+                          >
+                            <PenKindNib kind={kind} inkColor={selectedPenColor} className="ivory-nib-svg" />
+                          </button>
+                        );
+                      })}
 
-                  {/* Highlighter */}
-                  <button
-                    type="button"
-                    data-bar-btn
-                    className="ivory-nib-btn"
-                    aria-pressed={tool === 'highlighter'}
-                    data-active={tool === 'highlighter' ? 'true' : undefined}
-                    onClick={() => { onSetOpenMenu(null); onSelectTool('highlighter'); }}
-                    aria-label="Fosforlu kalem"
-                    title="Fosforlu kalem (H)"
-                  >
-                    <HighlighterNib inkColor={selectedPenColor} className="ivory-nib-svg" />
-                  </button>
+                      {/* Highlighter */}
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-nib-btn"
+                        aria-pressed={tool === 'highlighter'}
+                        data-active={tool === 'highlighter' ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSelectTool('highlighter'); }}
+                        aria-label="Fosforlu kalem"
+                        title="Fosforlu kalem (H)"
+                      >
+                        <HighlighterNib inkColor={selectedPenColor} className="ivory-nib-svg" />
+                      </button>
 
-                  {/* Eraser (click when active opens eraser mode & size popover) */}
-                  <button
-                    type="button"
-                    ref={eraserButtonRef}
-                    data-bar-btn
-                    className="ivory-nib-btn"
-                    aria-pressed={tool === 'eraser'}
-                    aria-expanded={tool === 'eraser' && openMenu === 'eraser'}
-                    aria-haspopup="menu"
-                    data-active={tool === 'eraser' ? 'true' : undefined}
-                    onClick={handleEraserDockClick}
-                    aria-label="Silgi"
-                    title="Silgi (E) — mod ve boyut için tekrar tıkla"
-                  >
-                    <EraserBlock className="ivory-nib-svg" />
-                  </button>
+                      {/* Eraser (click when active opens eraser mode & size popover) */}
+                      <button
+                        type="button"
+                        ref={eraserButtonRef}
+                        data-bar-btn
+                        className="ivory-nib-btn"
+                        aria-pressed={tool === 'eraser'}
+                        aria-expanded={tool === 'eraser' && openMenu === 'eraser'}
+                        aria-haspopup="menu"
+                        data-active={tool === 'eraser' ? 'true' : undefined}
+                        onClick={handleEraserDockClick}
+                        aria-label="Silgi"
+                        title="Silgi (E) — mod ve boyut için tekrar tıkla"
+                      >
+                        <EraserBlock className="ivory-nib-svg" />
+                      </button>
 
-                  {/* Select / Move */}
-                  <button
-                    type="button"
-                    data-bar-btn
-                    className="ivory-rail-action"
-                    aria-pressed={tool === 'select'}
-                    data-active={tool === 'select' ? 'true' : undefined}
-                    onClick={() => { onSetOpenMenu(null); onSelectTool('select'); }}
-                    aria-label="Seç ve taşı"
-                    title="Seç ve taşı (V)"
-                  >
-                    <MousePointer2 className="w-4 h-4" aria-hidden="true" />
-                  </button>
+                      {/* Select / Pan */}
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isPanActive}
+                        data-active={isPanActive ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSetSelectionMode('single'); }}
+                        aria-label="Seç ve taşı"
+                        title="Seç ve taşı / El (V)"
+                      >
+                        <MousePointer2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
 
-                  {/* 7. Shapes & Ruler (Hidden on narrow phone, accessible in More menu) */}
-                  {!isPhone && (
-                    <button
-                      type="button"
-                      ref={shapesButtonRef}
-                      data-bar-btn
-                      className="ivory-rail-action"
-                      aria-pressed={isShapeTool}
-                      data-active={isShapeTool || openMenu === 'shapes' ? 'true' : undefined}
-                      aria-expanded={openMenu === 'shapes'}
-                      aria-haspopup="menu"
-                      onClick={() => onSetOpenMenu(openMenu === 'shapes' ? null : 'shapes')}
-                      aria-label="Şekiller ve cetvel"
-                      title="Şekiller & Cetvel (R, O, L, A)"
-                    >
-                      <ShapesRulerIcon className="w-4 h-4" />
-                    </button>
+                      {/* Lasso selection */}
+                      <button
+                        type="button"
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isLassoActive}
+                        data-active={isLassoActive ? 'true' : undefined}
+                        onClick={() => { onSetOpenMenu(null); onSetSelectionMode(isLassoActive ? 'single' : 'lasso'); }}
+                        aria-label="Kement seçim"
+                        title="Kement seçim (serbest çizerek seç)"
+                      >
+                        <Lasso className="w-4 h-4" aria-hidden="true" />
+                      </button>
+
+                      {/* Shapes & Ruler */}
+                      <button
+                        type="button"
+                        ref={shapesButtonRef}
+                        data-bar-btn
+                        className="ivory-rail-action"
+                        aria-pressed={isShapeTool}
+                        data-active={isShapeTool || openMenu === 'shapes' ? 'true' : undefined}
+                        aria-expanded={openMenu === 'shapes'}
+                        aria-haspopup="menu"
+                        onClick={() => onSetOpenMenu(openMenu === 'shapes' ? null : 'shapes')}
+                        aria-label="Şekiller ve cetvel"
+                        title="Şekiller & Cetvel (R, O, L, A)"
+                      >
+                        <ShapesRulerIcon className="w-4 h-4" />
+                      </button>
+                    </>
                   )}
                 </div>
 
@@ -1803,23 +1944,13 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           aria-label="Diğer işlemler"
           style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, zIndex: 9999 }}
         >
-          {/* Phone-only secondary tools */}
-          {isPhone && (
+          {/* Phone-only workspace nav shortcut */}
+          {isPhone && onToggleNav && (
             <>
-              <button type="button" role="menuitem" onClick={() => onSetOpenMenu('insert')}>
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Ekle (Metin, Görsel, Not)</span>
+              <button type="button" role="menuitem" onClick={() => { onToggleNav(); onSetOpenMenu(null); }}>
+                <Menu className="w-4 h-4" aria-hidden="true" />
+                <span>Çalışma Alanı Menüsü</span>
               </button>
-              <button type="button" role="menuitem" onClick={() => onSetOpenMenu('shapes')}>
-                <ShapesRulerIcon className="w-4 h-4" />
-                <span>Şekiller &amp; Cetvel</span>
-              </button>
-              {onToggleNav && (
-                <button type="button" role="menuitem" onClick={() => { onToggleNav(); onSetOpenMenu(null); }}>
-                  <Menu className="w-4 h-4" aria-hidden="true" />
-                  <span>Çalışma Alanı Menüsü</span>
-                </button>
-              )}
               <div className="canvas-menu-sep" role="separator" />
             </>
           )}
@@ -1841,6 +1972,18 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             </>
           )}
 
+          <button type="button" role="menuitemcheckbox" aria-checked={isLassoActive} data-active={isLassoActive ? 'true' : undefined} onClick={() => { onSetSelectionMode(isLassoActive ? 'single' : 'lasso'); onSetOpenMenu(null); }}>
+            <Lasso className="w-4 h-4" aria-hidden="true" />
+            <span>Kement Seçim</span>
+          </button>
+          <button type="button" role="menuitemcheckbox" aria-checked={tool === 'select' && multiSelectMode} data-active={tool === 'select' && multiSelectMode ? 'true' : undefined} onClick={() => { onSetSelectionMode(tool === 'select' && multiSelectMode ? 'single' : 'multi'); onSetOpenMenu(null); }}>
+            <MousePointer2 className="w-4 h-4" aria-hidden="true" />
+            <span>Çoklu Seçim</span>
+          </button>
+          <button type="button" role="menuitemcheckbox" aria-checked={rulerEnabled} data-active={rulerEnabled ? 'true' : undefined} onClick={() => { onToggleRuler(); onSetOpenMenu(null); }}>
+            <Ruler className="w-4 h-4" aria-hidden="true" />
+            <span>15° Cetvel</span>
+          </button>
           <button type="button" role="menuitemcheckbox" aria-checked={stylusOnlyDraw} data-active={stylusOnlyDraw ? 'true' : undefined} onClick={() => onToggleStylusOnlyDraw(!stylusOnlyDraw)}>
             <Hand className="w-4 h-4" aria-hidden="true" />
             <span>Yalnızca Kalem (Avuç Reddi)</span>
@@ -1920,6 +2063,16 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             <SendToBack className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Arkaya Gönder</span>
           </button>
+          <button type="button" className="canvas-tool-btn is-compact" onClick={() => onRotateSelection(90)} aria-label="Seçimi 90 derece döndür" title="90° döndür">
+            <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Döndür</span>
+          </button>
+          {selectedIds.length >= 2 && (
+            <button type="button" className="canvas-tool-btn is-compact" onClick={() => onAlignSelection('x')} aria-label="Seçilenleri yatay hizala" title="Yatay hizala">
+              <AlignCenterHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Hizala</span>
+            </button>
+          )}
           {hasSelectedText && (
             <>
               <button type="button" className="canvas-tool-btn is-compact" onClick={() => onResizeSelectedText(-2)} aria-label="Yazıyı küçült" title="Yazıyı küçült">A−</button>

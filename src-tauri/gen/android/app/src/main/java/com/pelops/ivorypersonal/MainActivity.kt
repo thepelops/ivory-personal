@@ -44,6 +44,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var safeBottomCss = 0f
   @Volatile private var safeLeftCss = 0f
   @Volatile private var safeRightCss = 0f
+  @Volatile private var editorGestureGuardActive = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -247,23 +248,45 @@ class MainActivity : TauriActivity() {
       injectSafeAreaInsetsToWebView()
       WindowInsetsCompat.CONSUMED
     }
-    webView.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
-      val w = right - left
-      val h = bottom - top
-      if (w > 0 && h > 0) {
-        val density = v.resources.displayMetrics.density
-        val guardPx = (56f * density).toInt().coerceAtMost(h / 3)
-        ViewCompat.setSystemGestureExclusionRects(
-          v,
-          listOf(
-            Rect(0, (h - guardPx).coerceAtLeast(0), w, h),
-            Rect(0, (h - guardPx * 2).coerceAtLeast(0), (48f * density).toInt(), h),
-            Rect((w - (48f * density).toInt()).coerceAtLeast(0), (h - guardPx * 2).coerceAtLeast(0), w, h)
-          )
-        )
-      }
+    webView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+      updateSystemGestureExclusionRects(v)
     }
     ViewCompat.requestApplyInsets(webView)
+  }
+
+  /**
+   * Configures system gesture exclusion rects while respecting Android's 200dp per-edge
+   * vertical limit. When the text editor is active, shifts the 196dp exclusion band to the
+   * middle editing area on both edges so selection/cursor dragging avoids accidental back swipes.
+   */
+  private fun updateSystemGestureExclusionRects(view: View?) {
+    val v = view ?: return
+    val w = v.width
+    val h = v.height
+    if (w <= 0 || h <= 0) return
+    val density = v.resources.displayMetrics.density.coerceAtLeast(1f)
+    val rects = if (editorGestureGuardActive) {
+      val sideWidthPx = (32f * density).toInt().coerceAtMost((w / 4).coerceAtLeast(1))
+      val bandHeightPx = (196f * density).toInt().coerceAtMost(h)
+      val bandTop = ((h - bandHeightPx) / 2).coerceIn(0, (h - bandHeightPx).coerceAtLeast(0))
+      val bandBottom = (bandTop + bandHeightPx).coerceAtMost(h)
+      val bottomGuardPx = (56f * density).toInt().coerceAtMost(h / 3)
+      listOf(
+        Rect(0, bandTop, sideWidthPx, bandBottom),
+        Rect((w - sideWidthPx).coerceAtLeast(0), bandTop, w, bandBottom),
+        Rect(sideWidthPx, (h - bottomGuardPx).coerceAtLeast(0), (w - sideWidthPx).coerceAtLeast(sideWidthPx), h)
+      )
+    } else {
+      val guardPx = (56f * density).toInt().coerceAtMost(h / 3)
+      val sideWidthPx = (48f * density).toInt().coerceAtMost((w / 4).coerceAtLeast(1))
+      val sideBandPx = (guardPx * 2).coerceAtMost((196f * density).toInt()).coerceAtMost(h)
+      listOf(
+        Rect(0, (h - guardPx).coerceAtLeast(0), w, h),
+        Rect(0, (h - sideBandPx).coerceAtLeast(0), sideWidthPx, h),
+        Rect((w - sideWidthPx).coerceAtLeast(0), (h - sideBandPx).coerceAtLeast(0), w, h)
+      )
+    }
+    ViewCompat.setSystemGestureExclusionRects(v, rects)
   }
 
   private fun injectSafeAreaInsetsToWebView() {
@@ -418,6 +441,17 @@ class MainActivity : TauriActivity() {
       runOnUiThread {
         try {
           applySystemBarAppearance(isLight)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun setEditorGestureGuard(active: Boolean) {
+      editorGestureGuardActive = active
+      runOnUiThread {
+        try {
+          updateSystemGestureExclusionRects(bridgeWebView)
         } catch (_: Throwable) {
         }
       }

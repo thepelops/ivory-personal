@@ -58,8 +58,8 @@ const PAPERS: ReadonlyArray<{ id: NotebookPaperKind; name: string }> = [
 ];
 
 const LAYOUTS: ReadonlyArray<{ id: NotebookSpreadKind; title: string; detail: string }> = [
-  { id: 'single', title: 'Tek Sayfa', detail: 'Üstten spiral' },
-  { id: 'spread', title: 'Çift Sayfa', detail: 'İplik dikişli' },
+  { id: 'single', title: 'Tek sayfa', detail: 'Odaklı düzen' },
+  { id: 'spread', title: 'Çift sayfa', detail: 'Yan yana açık' },
 ];
 
 const PAPER_COLOR_OPTIONS: ReadonlyArray<PaperPreset> = [
@@ -431,13 +431,13 @@ export function CreateNotebookDialog({
 }: CreateNotebookDialogProps) {
   const formId = useId();
   const titleId = useId();
-  const folderPanelId = useId();
+  const appearancePanelId = useId();
   const patternBaseId = useId().replace(/:/g, '');
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const isEdit = mode === 'edit';
 
   const [isNarrowScreen, setIsNarrowScreen] = useState<boolean>(() => isNarrowViewport());
-  const [folderOpen, setFolderOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [title, setTitle] = useState(initial?.title ?? (isEdit ? '' : 'Yeni defter'));
   const [cover, setCover] = useState(initial?.cover ?? defaultCoverColor);
   const [paper, setPaper] = useState<NotebookPaperKind>(initial?.paper ?? 'ruled');
@@ -607,10 +607,34 @@ export function CreateNotebookDialog({
           </div>
 
           <div className="cnb-colophon">
-            <span>{layout === 'single' ? 'Tek sayfa · Spiral' : 'Çift sayfa · İplik dikişli'}</span>
+            <span>{layout === 'single' ? 'Tek sayfa' : 'Çift sayfa'}</span>
             <span>{isNarrowScreen && layout === 'spread' ? 'Dar ekranda otomatik tek sayfa gösterilir' : `${paperName} · ${activePaperPreset.name}`}</span>
           </div>
         </aside>
+
+        {/* Mobil (<= 767px) kompakt 64px yatay mini kapak + canlı başlık şeridi */}
+        <div
+          className="cnb-mobile-strip"
+          aria-hidden="true"
+          style={
+            {
+              '--cnb-cover': cover,
+              '--cnb-paper': paperColor,
+              '--cnb-rule': activePaperPreset.rule,
+            } as CSSProperties
+          }
+        >
+          <span className="cnb-mobile-mini-cover">
+            <span className="cnb-mobile-mini-spine" />
+            <span className="cnb-mobile-mini-page" />
+          </span>
+          <span className="cnb-mobile-strip-copy">
+            <strong>{displayTitle}</strong>
+            <small>
+              {`${layout === 'single' ? 'Tek sayfa' : 'Çift sayfa'} · ${paperName} · ${activePaperPreset.name}`}
+            </small>
+          </span>
+        </div>
 
         <div className="cnb-editor-pane">
           <div className="cnb-doc-header">
@@ -634,47 +658,6 @@ export function CreateNotebookDialog({
           </div>
 
           <div className="cnb-prop-list">
-            {!isEdit && (
-              <div className="cnb-prop-row">
-                <span className="cnb-prop-label">Yapı</span>
-                <div className="cnb-layout-group" role="radiogroup" aria-label="Sayfa yapısı">
-                  {LAYOUTS.map(item => {
-                    const selected = layout === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        tabIndex={selected ? 0 : -1}
-                        className={`cnb-layout-opt${selected ? ' is-selected' : ''}`}
-                        onClick={() => setLayout(item.id)}
-                        onKeyDown={e =>
-                          handleRadioGroupKeyDown(
-                            e,
-                            LAYOUTS.map(x => x.id),
-                            layout,
-                            setLayout,
-                          )
-                        }
-                      >
-                        <LayoutOptionIcon kind={item.id} />
-                        <span className="cnb-layout-copy">
-                          <strong>{item.title}</strong>
-                          <small>{item.detail}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {isNarrowScreen && layout === 'spread' && (
-                  <p className="cnb-layout-note" role="note">
-                    Dar ekranda otomatik tek sayfa gösterilir. Geniş ekranda çift sayfa olarak açılır.
-                  </p>
-                )}
-              </div>
-            )}
-
             <div className="cnb-prop-row">
               <span className="cnb-prop-label">Kâğıt</span>
               <div className="cnb-paper-group" role="radiogroup" aria-label="Kâğıt türü">
@@ -707,48 +690,8 @@ export function CreateNotebookDialog({
             </div>
 
             <div className="cnb-prop-row">
-              <span className="cnb-prop-label">Ton</span>
-              <div className="cnb-tone-group" role="radiogroup" aria-label="Kâğıt rengi">
-                {PAPER_COLOR_OPTIONS.map(item => {
-                  const selected = paperColor.toLowerCase() === item.color.toLowerCase();
-                  return (
-                    <button
-                      key={item.color}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      tabIndex={selected ? 0 : -1}
-                      className={`cnb-tone-opt${selected ? ' is-selected' : ''}`}
-                      onClick={() => setPaperColor(item.color)}
-                      onKeyDown={e =>
-                        handleRadioGroupKeyDown(
-                          e,
-                          PAPER_COLOR_OPTIONS.map(x => x.color),
-                          activePaperPreset.color,
-                          setPaperColor,
-                        )
-                      }
-                    >
-                      <span
-                        className={`cnb-tone-sheet${item.isDark ? ' is-dark' : ''}`}
-                        style={
-                          {
-                            '--cnb-swatch-bg': item.color,
-                            '--cnb-swatch-rule': item.rule,
-                          } as CSSProperties
-                        }
-                        aria-hidden="true"
-                      />
-                      <span className="cnb-tone-name">{item.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="cnb-prop-row">
               <div className="cnb-prop-head">
-                <span className="cnb-prop-label">Kapak</span>
+                <span className="cnb-prop-label">Kapak rengi</span>
                 <span className="cnb-cover-name is-mobile" aria-live="polite">
                   {activeCoverLabel}
                 </span>
@@ -789,38 +732,128 @@ export function CreateNotebookDialog({
               </div>
             </div>
 
-            {folders.length > 0 && lockedFolderId === undefined && (
-              <div className="cnb-prop-row is-folder">
-                <span className="cnb-prop-label">Klasör</span>
-                <div className={`cnb-folder-wrap${folderOpen ? ' is-open' : ''}`}>
-                  <button
-                    type="button"
-                    className="cnb-folder-toggle"
-                    aria-expanded={folderOpen}
-                    aria-controls={folderPanelId}
-                    onClick={() => setFolderOpen(open => !open)}
-                  >
-                    <span className="cnb-folder-toggle-copy">
-                      <span className="cnb-folder-toggle-key">Klasör:</span>{' '}
-                      <span className="cnb-folder-toggle-val">{activeFolderLabel}</span>
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={`cnb-folder-chevron${folderOpen ? ' is-open' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div id={folderPanelId} className="cnb-folder-panel">
-                    <FolderPicker
-                      folders={folders}
-                      value={folderId}
-                      onChange={setFolderId}
-                      label="Klasör"
-                    />
+            <div className={`cnb-accordion${appearanceOpen ? ' is-open' : ''}`}>
+              <button
+                type="button"
+                className="cnb-accordion-toggle"
+                aria-expanded={appearanceOpen}
+                aria-controls={appearancePanelId}
+                onClick={() => setAppearanceOpen(open => !open)}
+              >
+                <span className="cnb-accordion-copy">
+                  <span className="cnb-accordion-title">Görünüm ayarları</span>
+                  <span className="cnb-accordion-summary">
+                    {!isEdit ? `${layout === 'single' ? 'Tek sayfa' : 'Çift sayfa'} · ` : ''}
+                    {activePaperPreset.name}
+                    {folders.length > 0 && lockedFolderId === undefined ? ` · ${activeFolderLabel}` : ''}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={`cnb-accordion-chevron${appearanceOpen ? ' is-open' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {appearanceOpen && (
+                <div id={appearancePanelId} className="cnb-accordion-panel">
+                  {!isEdit && (
+                    <div className="cnb-prop-row">
+                      <span className="cnb-prop-label">Sayfa düzeni</span>
+                      <div className="cnb-layout-group" role="radiogroup" aria-label="Sayfa düzeni">
+                        {LAYOUTS.map(item => {
+                          const selected = layout === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              tabIndex={selected ? 0 : -1}
+                              className={`cnb-layout-opt${selected ? ' is-selected' : ''}`}
+                              onClick={() => setLayout(item.id)}
+                              onKeyDown={e =>
+                                handleRadioGroupKeyDown(
+                                  e,
+                                  LAYOUTS.map(x => x.id),
+                                  layout,
+                                  setLayout,
+                                )
+                              }
+                            >
+                              <LayoutOptionIcon kind={item.id} />
+                              <span className="cnb-layout-copy">
+                                <strong>{item.title}</strong>
+                                <small>{item.detail}</small>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {isNarrowScreen && layout === 'spread' && (
+                        <p className="cnb-layout-note" role="note">
+                          Dar ekranda otomatik tek sayfa gösterilir. Geniş ekranda çift sayfa olarak açılır.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="cnb-prop-row">
+                    <span className="cnb-prop-label">Kâğıt tonu</span>
+                    <div className="cnb-tone-group" role="radiogroup" aria-label="Kâğıt tonu">
+                      {PAPER_COLOR_OPTIONS.map(item => {
+                        const selected = paperColor.toLowerCase() === item.color.toLowerCase();
+                        return (
+                          <button
+                            key={item.color}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            tabIndex={selected ? 0 : -1}
+                            className={`cnb-tone-opt${selected ? ' is-selected' : ''}`}
+                            onClick={() => setPaperColor(item.color)}
+                            onKeyDown={e =>
+                              handleRadioGroupKeyDown(
+                                e,
+                                PAPER_COLOR_OPTIONS.map(x => x.color),
+                                activePaperPreset.color,
+                                setPaperColor,
+                              )
+                            }
+                          >
+                            <span
+                              className={`cnb-tone-sheet${item.isDark ? ' is-dark' : ''}`}
+                              style={
+                                {
+                                  '--cnb-swatch-bg': item.color,
+                                  '--cnb-swatch-rule': item.rule,
+                                } as CSSProperties
+                              }
+                              aria-hidden="true"
+                            />
+                            <span className="cnb-tone-name">{item.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  {folders.length > 0 && lockedFolderId === undefined && (
+                    <div className="cnb-prop-row is-folder">
+                      <span className="cnb-prop-label">Klasör</span>
+                      <div className="cnb-folder-wrap">
+                        <FolderPicker
+                          folders={folders}
+                          value={folderId}
+                          onChange={setFolderId}
+                          label="Klasör"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </form>

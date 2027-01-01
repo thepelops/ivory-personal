@@ -38,7 +38,12 @@ import {
   Quote,
   FileCode2,
   MoreHorizontal,
+  Download,
+  Maximize2,
+  Minimize2,
+  Trash2,
 } from 'lucide-react';
+import { exportNoteAsMarkdown } from '../../utils/storage';
 import confetti from 'canvas-confetti';
 import { soundEngine } from '../../utils/soundEngine';
 import { SlashCommandMenu } from './SlashCommandMenu';
@@ -69,6 +74,8 @@ interface NoteEditorProps {
   isAdmin?: boolean;
   onOpenSettings?: () => void;
   onOpenDevAdmin?: () => void;
+  onDeleteNote?: (id: string) => void;
+  onToggleFocus?: () => void;
 }
 
 const DEFAULT_AUTOSAVE_MINUTES = 5;
@@ -237,6 +244,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   isInspectorOpen,
   onCreateNoteWithTitle,
   hideCanvasHeaderChrome = false,
+  onDeleteNote,
+  onToggleFocus,
 }) => {
   const [content, setContent] = useState(note.content);
   const [title, setTitle] = useState(note.title);
@@ -297,8 +306,52 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isFocusActive, setIsFocusActive] = useState(false);
+  const formatBarRef = useRef<HTMLDivElement | null>(null);
+  const [formatCanScrollRight, setFormatCanScrollRight] = useState(false);
   const [activeMarks, setActiveMarks] = useState<ActiveMarks>(EMPTY_ACTIVE_MARKS);
   const currentFontSize = note.fontSize || 17;
+
+  const updateFormatScrollHint = useCallback(() => {
+    const el = formatBarRef.current;
+    if (!el) return;
+    setFormatCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    if (mode === 'canvas') return;
+    updateFormatScrollHint();
+    const el = formatBarRef.current;
+    if (!el) return;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateFormatScrollHint) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', updateFormatScrollHint);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateFormatScrollHint);
+    };
+  }, [mode, updateFormatScrollHint]);
+
+  // Android: tell MainActivity when a text note editor is active so edge gesture exclusion
+  // centers on the active editing zone within Android's 200dp per-edge limit.
+  useEffect(() => {
+    const bridge = (window as unknown as {
+      __IVORY_ANDROID__?: { setEditorGestureGuard?: (active: boolean) => void };
+    }).__IVORY_ANDROID__;
+    const active = mode !== 'canvas';
+    try {
+      bridge?.setEditorGestureGuard?.(active);
+    } catch {
+      // Ignore bridge errors on web/older APK builds
+    }
+    return () => {
+      try {
+        bridge?.setEditorGestureGuard?.(false);
+      } catch {
+        // Ignore bridge errors
+      }
+    };
+  }, [mode]);
 
   const closeAllToolbarMenus = useCallback(() => {
     setModeMenuOpen(false);
@@ -1944,6 +1997,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     soundEngine.playActionChime('high');
   };
 
+  const handleExportMarkdown = () => {
+    flushChanges();
+    exportNoteAsMarkdown({
+      ...noteRef.current,
+      title: latestTitleRef.current,
+      content: latestContentRef.current,
+    });
+    soundEngine.playActionChime('high');
+  };
+
+  const canToggleFocus = Boolean(onToggleFocus) || (typeof document !== 'undefined' && Boolean(document.querySelector('.personal-top-focus-btn')));
+
+  const handleToggleFocusAction = () => {
+    if (onToggleFocus) {
+      onToggleFocus();
+      return;
+    }
+    const focusBtn = document.querySelector<HTMLButtonElement>('.personal-top-focus-btn');
+    focusBtn?.click();
+  };
+
   const applyFormatting = (format: 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'code' | 'link') => {
     let textarea = textareaRef.current;
     if (!textarea) {
@@ -2251,6 +2325,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   title={`Yazı tipi: ${activeFontOption.label} (${currentFontSize}px)`}
                 >
                   <Type className="studio-editor-font-icon" />
+                  <span className="studio-editor-font-aa" aria-hidden="true">Aa</span>
                   <span className="studio-editor-font-name" style={{ fontFamily: activeFontOption.family }}>
                     {activeFontOption.label}
                   </span>
@@ -2501,91 +2576,99 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <span className="studio-toolbar-divider studio-toolbar-divider--format" aria-hidden="true" />
 
             {/* Group 4: Inline Formatting Strip */}
-            <div className="studio-editor-format-bar" role="group" aria-label="Metin biçimlendirme">
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('bold')}
-                className={`studio-editor-format-btn font-bold ${activeMarks.bold ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.bold}
-                title="Kalın (Ctrl+B)"
-                aria-label="Kalın (Ctrl+B)"
+            <div className={`studio-editor-format-scroll-wrap ${formatCanScrollRight ? 'has-scroll-right' : ''}`}>
+              <div
+                ref={formatBarRef}
+                onScroll={updateFormatScrollHint}
+                className="studio-editor-format-bar"
+                role="group"
+                aria-label="Metin biçimlendirme"
               >
-                <Bold className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('italic')}
-                className={`studio-editor-format-btn italic ${activeMarks.italic ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.italic}
-                title="İtalik (Ctrl+I)"
-                aria-label="İtalik (Ctrl+I)"
-              >
-                <Italic className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('underline')}
-                className={`studio-editor-format-btn underline ${activeMarks.underline ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.underline}
-                title="Altı Çizili (Ctrl+U)"
-                aria-label="Altı Çizili (Ctrl+U)"
-              >
-                <Underline className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('strike')}
-                className={`studio-editor-format-btn line-through ${activeMarks.strike ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.strike}
-                title="Üstü Çizili (Ctrl+Shift+S)"
-                aria-label="Üstü Çizili (Ctrl+Shift+S)"
-              >
-                <Strikethrough className="w-3.5 h-3.5" />
-              </button>
-              <span className="studio-editor-format-divider" aria-hidden="true" />
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('highlight')}
-                className={`studio-editor-format-btn ${activeMarks.highlight ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.highlight}
-                title="Fosforlu Vurgu (Ctrl+Shift+H)"
-                aria-label="Fosforlu Vurgu (Ctrl+Shift+H)"
-              >
-                <Highlighter className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('code')}
-                className={`studio-editor-format-btn font-mono ${activeMarks.code ? 'is-active' : ''}`}
-                aria-pressed={activeMarks.code}
-                title="Satır İçi Kod (Ctrl+E)"
-                aria-label="Satır İçi Kod (Ctrl+E)"
-              >
-                <Code className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyToolbarFormat('link')}
-                className="studio-editor-format-btn"
-                title="Bağlantı (Ctrl+K)"
-                aria-label="Bağlantı (Ctrl+K)"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('bold')}
+                  className={`studio-editor-format-btn font-bold ${activeMarks.bold ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.bold}
+                  title="Kalın (Ctrl+B)"
+                  aria-label="Kalın (Ctrl+B)"
+                >
+                  <Bold className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('italic')}
+                  className={`studio-editor-format-btn italic ${activeMarks.italic ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.italic}
+                  title="İtalik (Ctrl+I)"
+                  aria-label="İtalik (Ctrl+I)"
+                >
+                  <Italic className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('underline')}
+                  className={`studio-editor-format-btn underline ${activeMarks.underline ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.underline}
+                  title="Altı Çizili (Ctrl+U)"
+                  aria-label="Altı Çizili (Ctrl+U)"
+                >
+                  <Underline className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('strike')}
+                  className={`studio-editor-format-btn line-through ${activeMarks.strike ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.strike}
+                  title="Üstü Çizili (Ctrl+Shift+S)"
+                  aria-label="Üstü Çizili (Ctrl+Shift+S)"
+                >
+                  <Strikethrough className="w-3.5 h-3.5" />
+                </button>
+                <span className="studio-editor-format-divider" aria-hidden="true" />
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('highlight')}
+                  className={`studio-editor-format-btn ${activeMarks.highlight ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.highlight}
+                  title="Fosforlu Vurgu (Ctrl+Shift+H)"
+                  aria-label="Fosforlu Vurgu (Ctrl+Shift+H)"
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('code')}
+                  className={`studio-editor-format-btn font-mono ${activeMarks.code ? 'is-active' : ''}`}
+                  aria-pressed={activeMarks.code}
+                  title="Satır İçi Kod (Ctrl+E)"
+                  aria-label="Satır İçi Kod (Ctrl+E)"
+                >
+                  <Code className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => applyToolbarFormat('link')}
+                  className="studio-editor-format-btn"
+                  title="Bağlantı (Ctrl+K)"
+                  aria-label="Bağlantı (Ctrl+K)"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2595,7 +2678,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <button
               type="button"
               onClick={handleToggleFavorite}
-              className={`studio-editor-action-btn ${note.isFavorite ? 'is-active' : ''}`}
+              className={`studio-editor-action-btn studio-editor-mobile-hide ${note.isFavorite ? 'is-active' : ''}`}
               aria-pressed={note.isFavorite}
               aria-label={note.isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
               title={note.isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
@@ -2624,7 +2707,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </button>
             )}
 
-            {/* Compact viewport overflow popover (<=767px) */}
+            {/* Compact viewport overflow popover (<=767px / <=720px container) */}
             <div className="studio-editor-overflow-wrap" ref={overflowMenuRef}>
               <button
                 type="button"
@@ -2632,6 +2715,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onClick={() => {
                   const next = !overflowMenuOpen;
                   closeAllToolbarMenus();
+                  if (next) {
+                    const focusBtn = document.querySelector<HTMLButtonElement>('.personal-top-focus-btn');
+                    setIsFocusActive(focusBtn?.getAttribute('aria-pressed') === 'true');
+                  }
                   setOverflowMenuOpen(next);
                 }}
                 aria-expanded={overflowMenuOpen}
@@ -2646,6 +2733,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <button
                     type="button"
                     role="menuitemcheckbox"
+                    aria-checked={note.isFavorite}
+                    className={`studio-editor-overflow-option studio-editor-overflow-mobile-only ${note.isFavorite ? 'is-active' : ''}`}
+                    onClick={() => {
+                      handleToggleFavorite();
+                      setOverflowMenuOpen(false);
+                    }}
+                  >
+                    <Star className={`w-3.5 h-3.5 shrink-0 ${note.isFavorite ? 'fill-current' : ''}`} />
+                    <span>{note.isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}</span>
+                    {note.isFavorite && <Check className="w-3.5 h-3.5 ml-auto shrink-0" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
                     aria-checked={note.isPinned}
                     className={`studio-editor-overflow-option ${note.isPinned ? 'is-active' : ''}`}
                     onClick={() => {
@@ -2656,6 +2757,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     <Pin className="w-3.5 h-3.5 shrink-0" />
                     <span>{note.isPinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}</span>
                     {note.isPinned && <Check className="w-3.5 h-3.5 ml-auto shrink-0" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`studio-editor-overflow-option studio-editor-overflow-mobile-only ${isInspectorOpen ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setOverflowMenuOpen(false);
+                      onOpenInspector();
+                    }}
+                  >
+                    <Info className="w-3.5 h-3.5 shrink-0" />
+                    <span>Not Özeti</span>
                   </button>
                   {onOpenGraph && (
                     <button
@@ -2671,6 +2784,46 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       <span>Bağlantılar / Zihin Ağı</span>
                     </button>
                   )}
+                  {canToggleFocus && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`studio-editor-overflow-option studio-editor-overflow-mobile-only ${isFocusActive ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setOverflowMenuOpen(false);
+                        handleToggleFocusAction();
+                      }}
+                    >
+                      {isFocusActive ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{isFocusActive ? 'Odak görünümünü kapat' : 'Odak'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="studio-editor-overflow-option studio-editor-overflow-mobile-only"
+                    onClick={() => {
+                      setOverflowMenuOpen(false);
+                      handleExportMarkdown();
+                    }}
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Dışa Aktar</span>
+                  </button>
+                  {onDeleteNote && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="studio-editor-overflow-option studio-editor-overflow-mobile-only is-danger"
+                      onClick={() => {
+                        setOverflowMenuOpen(false);
+                        onDeleteNote(note.id);
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Sil</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2678,7 +2831,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <button
               type="button"
               onClick={onOpenInspector}
-              className={`studio-editor-action-btn ${isInspectorOpen ? 'is-active' : ''}`}
+              className={`studio-editor-action-btn studio-editor-mobile-hide ${isInspectorOpen ? 'is-active' : ''}`}
               aria-pressed={isInspectorOpen}
               aria-label="Not özetini aç"
               title="Not özeti ve bağlantılar"

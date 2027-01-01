@@ -48,30 +48,32 @@ export const FinelinerNib: React.FC<NibIconProps> = ({ inkColor, className }) =>
   return (
     <svg viewBox="0 0 24 40" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={collarId} x1="8" y1="0" x2="16" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6f7582" />
-          <stop offset="35%" stopColor="#e2e6ee" />
-          <stop offset="72%" stopColor="#9aa1ad" />
-          <stop offset="100%" stopColor="#585e69" />
+        <linearGradient id={collarId} x1="8.6" y1="0" x2="15.4" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--text-muted)" stopOpacity="0.82" />
+          <stop offset="34%" stopColor="var(--text-strong)" stopOpacity="0.92" />
+          <stop offset="72%" stopColor="var(--text-secondary)" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="var(--text-muted)" stopOpacity="0.72" />
         </linearGradient>
-        <linearGradient id={bodyId} x1="7.5" y1="0" x2="16.5" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2c2f37" />
-          <stop offset="30%" stopColor="#4c515c" />
-          <stop offset="72%" stopColor="#32363e" />
-          <stop offset="100%" stopColor="#23252c" />
+        <linearGradient id={bodyId} x1="8.4" y1="0" x2="15.6" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--bg-elevated)" />
+          <stop offset="32%" stopColor="var(--text-muted)" stopOpacity="0.46" />
+          <stop offset="72%" stopColor="var(--bg-card)" />
+          <stop offset="100%" stopColor="var(--bg-main)" />
         </linearGradient>
       </defs>
-      {/* Precision needle tip */}
-      <path d="M11.35 2.4H12.65L13 6.8H11L11.35 2.4Z" fill={ink.fill} stroke={ink.rim} strokeWidth="0.7" />
-      {/* Metal micro sleeve */}
-      <rect x="10.4" y="6.8" width="3.2" height="3.2" fill={`url(#${collarId})`} stroke="#7a808d" strokeWidth="0.65" />
-      {/* Brushed silver stepped collar */}
-      <path d="M9.4 10H14.6L15.6 15.6H8.4L9.4 10Z" fill={`url(#${collarId})`} stroke="#7a808d" strokeWidth="0.75" />
-      {/* Fine ink indicator band */}
-      <rect x="8.1" y="15.6" width="7.8" height="2.8" fill={ink.fill} stroke={ink.rim} strokeWidth="0.7" />
-      {/* Matte cylindrical barrel */}
-      <path d="M7.8 18.4H16.2V40H7.8V18.4Z" fill={`url(#${bodyId})`} stroke="#7d8492" strokeWidth="0.8" />
-      <path d="M9.9 19V39.5" stroke="#eceff4" strokeWidth="0.75" opacity="0.32" />
+      {/* Extended precision drafting needle tip */}
+      <path d="M11.6 1.6H12.4L12.65 9.2H11.35L11.6 1.6Z" fill={ink.fill} stroke={ink.rim} strokeWidth="0.65" />
+      <rect x="10.7" y="9.2" width="2.6" height="2.4" rx="0.3" fill={`url(#${collarId})`} stroke="var(--border-strong)" strokeWidth="0.65" />
+      {/* Multi-step thin technical metal collar */}
+      <path d="M9.8 11.6H14.2L14.5 14.2H9.5L9.8 11.6Z" fill={`url(#${collarId})`} stroke="var(--border-strong)" strokeWidth="0.7" />
+      <path d="M8.9 14.2H15.1L15.4 17H8.6L8.9 14.2Z" fill={`url(#${collarId})`} stroke="var(--border-strong)" strokeWidth="0.7" />
+      {/* Technical drafting ink ring */}
+      <rect x="8.4" y="17" width="7.2" height="2.5" fill={ink.fill} stroke={ink.rim} strokeWidth="0.65" />
+      {/* Straight slim technical barrel */}
+      <path d="M8.4 19.5H15.6V40H8.4V19.5Z" fill={`url(#${bodyId})`} stroke="var(--border-strong)" strokeWidth="0.8" />
+      {/* Drafting calibration hash marks */}
+      <path d="M10 22.8H14M10.4 25.1H13.6" stroke="currentColor" strokeWidth="0.6" opacity="0.36" />
+      <path d="M10.1 20.2V39.4" stroke="var(--text-strong)" strokeWidth="0.7" opacity="0.22" />
     </svg>
   );
 };
@@ -186,31 +188,36 @@ export const BallpointNib: React.FC<NibIconProps> = ({ inkColor, className }) =>
   return (
     <svg viewBox="0 0 24 40" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={metalId} x1="8.5" y1="0" x2="15.5" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#777e8c" />
-          <stop offset="35%" stopColor="#eef0f5" />
-          <stop offset="72%" stopColor="#9fa6b4" />
-          <stop offset="100%" stopColor="#5e6470" />
+        <linearGradient id={metalId} x1="7.8" y1="0" x2="15.4" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--text-muted)" stopOpacity="0.85" />
+          <stop offset="36%" stopColor="var(--text-strong)" stopOpacity="0.94" />
+          <stop offset="72%" stopColor="var(--text-secondary)" stopOpacity="0.86" />
+          <stop offset="100%" stopColor="var(--text-muted)" stopOpacity="0.75" />
         </linearGradient>
-        <linearGradient id={barrelId} x1="7.6" y1="0" x2="16.4" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2c2f37" />
-          <stop offset="32%" stopColor="#4c515d" />
-          <stop offset="72%" stopColor="#333740" />
-          <stop offset="100%" stopColor="#23252c" />
+        <linearGradient id={barrelId} x1="6.8" y1="0" x2="16.2" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--bg-elevated)" />
+          <stop offset="30%" stopColor="var(--text-muted)" stopOpacity="0.5" />
+          <stop offset="74%" stopColor="var(--bg-card)" />
+          <stop offset="100%" stopColor="var(--bg-main)" />
         </linearGradient>
       </defs>
-      {/* Micro-ball tip */}
-      <circle cx="12" cy="3.1" r="1.25" fill={ink.fill} stroke={ink.rim} strokeWidth="0.65" />
-      {/* Conical silver nose */}
-      <path d="M11.35 4.2H12.65L14.7 12.2H9.3L11.35 4.2Z" fill={`url(#${metalId})`} stroke="#777d8a" strokeWidth="0.75" />
-      {/* Tapered shoulder */}
-      <path d="M9.3 12.2H14.7L16.1 17.6H7.9L9.3 12.2Z" fill={`url(#${barrelId})`} stroke="#7d8492" strokeWidth="0.75" />
-      {/* Ink collar ring */}
-      <rect x="7.9" y="17.6" width="8.2" height="2.6" fill={ink.fill} stroke={ink.rim} strokeWidth="0.65" />
-      {/* Barrel */}
-      <path d="M7.6 20.2H16.4V40H7.6V20.2Z" fill={`url(#${barrelId})`} stroke="#7d8492" strokeWidth="0.8" />
-      {/* Fine machined grip lines */}
-      <path d="M8.8 24H15.2M8.8 26.5H15.2M8.8 29H15.2" stroke="#b3b9c7" strokeWidth="0.65" opacity="0.55" />
+      {/* Rounded ballpoint sphere tip */}
+      <circle cx="11.5" cy="3.1" r="1.45" fill={ink.fill} stroke={ink.rim} strokeWidth="0.7" />
+      <circle cx="11.05" cy="2.65" r="0.45" fill="var(--text-strong)" opacity="0.55" />
+      {/* Smooth conical metallic nose */}
+      <path d="M10.45 4.35H12.55L15.1 13.4H7.9L10.45 4.35Z" fill={`url(#${metalId})`} stroke="var(--border-strong)" strokeWidth="0.75" />
+      {/* Tapered barrel shoulder */}
+      <path d="M7.9 13.4H15.1L16.1 18.2H6.9L7.9 13.4Z" fill={`url(#${barrelId})`} stroke="var(--border-strong)" strokeWidth="0.75" />
+      {/* Lower ink grip ring */}
+      <rect x="6.9" y="18.2" width="9.2" height="2.7" rx="0.5" fill={ink.fill} stroke={ink.rim} strokeWidth="0.65" />
+      {/* Main ballpoint barrel */}
+      <path d="M6.9 20.9H16.1V40H6.9V20.9Z" fill={`url(#${barrelId})`} stroke="var(--border-strong)" strokeWidth="0.8" />
+      {/* Tactile lower grip bands */}
+      <path d="M7.9 23.8H15.1M7.9 26.2H15.1M7.9 28.6H15.1" stroke="currentColor" strokeWidth="0.75" opacity="0.38" />
+      {/* Signature side pocket clip */}
+      <path d="M16.1 21.8H18.2C18.9 21.8 19.3 22.25 19.3 23V33.6C19.3 34.4 18.75 35 18 35H17.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.82" />
+      <circle cx="17.35" cy="34.95" r="0.9" fill="currentColor" opacity="0.75" />
+      <path d="M9.1 21.6V39.4" stroke="var(--text-strong)" strokeWidth="0.7" opacity="0.2" />
     </svg>
   );
 };
@@ -253,27 +260,57 @@ export const HighlighterNib: React.FC<NibIconProps> = ({ inkColor = '#F59E0B', c
 export const EraserBlock: React.FC<NibIconProps> = ({ className }) => {
   const uid = useId();
   const sleeveId = `${uid}-sleeve`;
+  const rubId = `${uid}-rub`;
   return (
     <svg viewBox="0 0 24 40" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={sleeveId} x1="6" y1="0" x2="18" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#23252b" />
-          <stop offset="32%" stopColor="#3a3e47" />
-          <stop offset="72%" stopColor="#2a2c32" />
-          <stop offset="100%" stopColor="#1c1e22" />
+        <linearGradient id={rubId} x1="6.4" y1="6" x2="17.6" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--text-primary)" stopOpacity="0.92" />
+          <stop offset="52%" stopColor="var(--bad)" stopOpacity="0.78" />
+          <stop offset="100%" stopColor="var(--bad-strong)" stopOpacity="0.56" />
+        </linearGradient>
+        <linearGradient id={sleeveId} x1="5.6" y1="0" x2="18.4" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--bg-elevated)" />
+          <stop offset="32%" stopColor="var(--text-muted)" stopOpacity="0.52" />
+          <stop offset="72%" stopColor="var(--bg-card)" />
+          <stop offset="100%" stopColor="var(--bg-main)" />
         </linearGradient>
       </defs>
-      {/* Clean soft light-grey angled beveled eraser block */}
-      <path d="M7.3 8.2L16.7 6.4L17.3 16.4H6.7L7.3 8.2Z" fill="#dfe2e8" stroke="#8e939e" strokeWidth="0.75" />
-      <path d="M7.6 8.5L16.4 6.8L16.5 9.2L7.5 10.6Z" fill="#f2f4f7" />
-      <path d="M14.2 7.2L16.4 6.8L16.9 16H14.5L14.2 7.2Z" fill="#aeb4bf" />
-      {/* Matte dark sleeve lip */}
-      <rect x="6.2" y="16.4" width="11.6" height="2.4" fill="#8e939e" stroke="#6c727e" strokeWidth="0.65" />
-      {/* Matte dark monochrome sleeve */}
-      <path d="M6.2 18.8H17.8V40H6.2V18.8Z" fill={`url(#${sleeveId})`} stroke="#707682" strokeWidth="0.75" />
-      {/* Subtle architectural stripe */}
-      <rect x="6.6" y="23.2" width="10.8" height="2" fill="#e2e4e9" opacity="0.22" />
-      <path d="M8.8 19.4V39.5" stroke="#e2e4e9" strokeWidth="0.7" opacity="0.22" />
+      {/* Two-tone soft-corner realistic eraser tip */}
+      <path
+        d="M6.4 10.6C6.4 8.2 7.8 6.8 10.2 6.6L14.2 6.2C16.3 6 17.6 7.4 17.6 9.5V17.4H6.4V10.6Z"
+        fill={`url(#${rubId})`}
+        stroke="var(--border-strong)"
+        strokeWidth="0.8"
+      />
+      {/* Soft cream top-bevel highlight */}
+      <path
+        d="M7.1 10.4C7.1 8.8 8.1 7.6 9.8 7.4L14.1 7C15.1 6.9 15.8 7.2 16.3 7.7L7.1 11.4V10.4Z"
+        fill="var(--text-strong)"
+        opacity="0.34"
+      />
+      {/* Secondary darker rubber edge facet */}
+      <path
+        d="M14.1 6.3L16.3 6.8C17.1 7.3 17.6 8.2 17.6 9.5V17.4H14.1V6.3Z"
+        fill="currentColor"
+        opacity="0.14"
+      />
+      {/* Chamfered dark sleeve cuff band */}
+      <path
+        d="M5.6 17.2L7.4 15.6H16.6L18.4 17.2V20.6H5.6V17.2Z"
+        fill="var(--text-secondary)"
+        fillOpacity="0.32"
+        stroke="var(--border-strong)"
+        strokeWidth="0.75"
+        strokeLinejoin="round"
+      />
+      {/* Protective sleeve body */}
+      <path d="M5.6 20.6H18.4V40H5.6V20.6Z" fill={`url(#${sleeveId})`} stroke="var(--border-strong)" strokeWidth="0.8" />
+      {/* Accent paper-sleeve band */}
+      <path d="M6.2 25.2H17.8V28.4H6.2V25.2Z" fill="var(--accent-primary)" opacity="0.28" />
+      <path d="M6.2 25.2H17.8M6.2 28.4H17.8" stroke="currentColor" strokeWidth="0.6" opacity="0.4" />
+      {/* Vertical sleeve ridge highlight */}
+      <path d="M8.6 21.2V39.4" stroke="var(--text-strong)" strokeWidth="0.7" opacity="0.2" />
     </svg>
   );
 };

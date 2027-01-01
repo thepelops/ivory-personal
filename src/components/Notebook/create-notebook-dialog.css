@@ -836,37 +836,159 @@
   }
 }
 
-/* Mobil (<=680px) — "Sessiz Atölye" Dikey Editoryal Kartela Akışı */
-@media (max-width: 680px) {
+/* Görünüm ayarları (2. katman akordeon) */
+.cnb-mobile-strip {
+  display: none;
+}
+
+.cnb-accordion {
+  margin-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+
+.personal-dialog.create-notebook-dialog .cnb-accordion-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast, 150ms) ease,
+    border-color var(--dur-fast, 150ms) ease;
+}
+
+.personal-dialog.create-notebook-dialog .cnb-accordion-toggle:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.personal-dialog.create-notebook-dialog .cnb-accordion-toggle:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.cnb-accordion-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cnb-accordion-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cnb-accordion-summary {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cnb-accordion-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform var(--dur-fast, 150ms) var(--ease-editorial, ease);
+}
+
+.cnb-accordion-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.cnb-accordion-panel {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mobil (<=767px) — Kompakt 64px Yatay Şerit + 2 Katmanlı Form */
+@media (max-width: 767px) {
   .cnb-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .cnb-stage {
-    padding: 16px 16px 12px;
-    gap: 10px;
-    border-right: 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+    display: none;
   }
 
-  .cnb-stage-canvas {
-    min-height: 156px;
+  .cnb-mobile-strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    min-height: 64px;
+    padding: 0 18px;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
-  .cnb-spread-book {
-    width: 210px;
+  .cnb-mobile-mini-cover {
+    position: relative;
+    width: 34px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 3px 6px 6px 3px;
+    background: var(--cnb-cover);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-subtle);
+    overflow: hidden;
   }
 
-  .cnb-spread-pages {
-    height: 144px;
+  .cnb-mobile-mini-spine {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 6px;
+    background: color-mix(in srgb, var(--cnb-cover), var(--bg-main) 34%);
+    border-right: 1px solid var(--border-subtle);
   }
 
-  .cnb-spiral-book {
-    width: 136px;
+  .cnb-mobile-mini-page {
+    position: absolute;
+    right: 2px;
+    top: 3px;
+    bottom: 3px;
+    width: 6px;
+    border-radius: 0 3px 3px 0;
+    background: var(--cnb-paper);
+    border-left: 1px solid var(--cnb-rule);
   }
 
-  .cnb-spiral-sheet {
-    height: 170px;
+  .cnb-mobile-strip-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .cnb-mobile-strip-copy strong {
+    font-family: 'Newsreader', var(--heading), Georgia, serif;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cnb-mobile-strip-copy small {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .cnb-editor-pane {
