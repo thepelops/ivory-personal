@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import { soundEngine } from '../../utils/soundEngine';
 import { IvoryLogo } from '../IvoryLogo';
@@ -141,6 +142,25 @@ function msUntilNextMidnight(): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
   return Math.max(1000, next.getTime() - now.getTime());
 }
+
+function addDaysIso(baseIso: string, days: number): string {
+  const [y, m, d] = baseIso.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function getNextWeekendIso(baseIso: string): string {
+  const [y, m, d] = baseIso.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const day = dt.getDay(); // 0 = Sun, 6 = Sat
+  const offset = day === 6 ? 7 : day === 0 ? 6 : 6 - day;
+  return addDaysIso(baseIso, offset);
+}
+
+const COLUMN_ORDER: TaskStatus[] = ['todo', 'inprogress', 'completed'];
 
 function formatShortDate(iso: string): string {
   const parts = iso.split('-');
@@ -272,9 +292,50 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
   const [hideCompleted, setHideCompleted] = useState(false);
 
   const [dialog, setDialog] = useState<TaskDialogState | null>(null);
+  const [dialogDetailsOpen, setDialogDetailsOpen] = useState(false);
+  const [dialogDatePickerOpen, setDialogDatePickerOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<TaskStatus>('todo');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [editingNoteTask, setEditingNoteTask] = useState<{ id: string; text: string; description: string } | null>(null);
+  const kanbanScrollRef = useRef<HTMLDivElement | null>(null);
+  const programmaticScrollRef = useRef(false);
+  const programmaticScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  const selectMobileTab = useCallback((status: TaskStatus, smooth = true) => {
+    setMobileTab(status);
+    const el = kanbanScrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 4) return;
+    const idx = COLUMN_ORDER.indexOf(status);
+    if (idx < 0) return;
+    const pageWidth = el.clientWidth;
+    programmaticScrollRef.current = true;
+    if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+    el.scrollTo({ left: idx * pageWidth, behavior: smooth ? 'smooth' : 'auto' });
+    programmaticScrollTimerRef.current = setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, smooth ? 380 : 60);
+  }, []);
+
+  const handleKanbanScroll = useCallback(() => {
+    if (programmaticScrollRef.current) return;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = kanbanScrollRef.current;
+      if (!el || el.clientWidth <= 0 || el.scrollWidth <= el.clientWidth + 4) return;
+      const idx = Math.max(0, Math.min(COLUMN_ORDER.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+      const next = COLUMN_ORDER[idx];
+      setMobileTab((prev) => (prev === next ? prev : next));
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticScrollTimerRef.current) clearTimeout(programmaticScrollTimerRef.current);
+      if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!mobileFiltersOpen) return;
@@ -337,11 +398,13 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
     if (!title) return;
     void onCreateTask({ title, status: 'todo' });
     setQuickTitle('');
-    setMobileTab('todo');
+    selectMobileTab('todo');
     soundEngine.playActionChime('high');
-  }, [onCreateTask, quickTitle]);
+  }, [onCreateTask, quickTitle, selectMobileTab]);
 
   const openCreateDialog = useCallback((defaultStatus: TaskStatus = 'todo') => {
+    setDialogDetailsOpen(false);
+    setDialogDatePickerOpen(false);
     setDialog({
       mode: 'create',
       title: quickTitle.trim(),
@@ -356,6 +419,8 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
   const openEditDialog = useCallback((task: UnifiedTaskItem) => {
     if (task.source === 'task' && task.taskRecord) {
       const rec = task.taskRecord;
+      setDialogDetailsOpen(Boolean(rec.description || rec.linkedNoteId || rec.status !== 'todo'));
+      setDialogDatePickerOpen(false);
       setDialog({
         mode: 'edit',
         taskId: rec.id,
@@ -387,7 +452,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
         ...(dialog.linkedNoteId ? { linkedNoteId: dialog.linkedNoteId } : {}),
       });
       setQuickTitle('');
-      setMobileTab(dialog.status);
+      selectMobileTab(dialog.status);
       if (dialog.status === 'completed') triggerCompleteFeedback();
       else soundEngine.playActionChime('high');
     } else if (dialog.mode === 'edit' && dialog.taskId && onUpdateTask) {
@@ -901,13 +966,13 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
         )}
         <div
           onPointerDown={!isEditingInline ? (e) => startPendingDrag(e, task, e.currentTarget, false) : undefined}
-          className={`p-3.5 sm:p-4 border rounded-[var(--radius-sm)] group transition-all duration-200 ${
+          className={`p-3.5 sm:p-4 border rounded-[var(--radius-lg)] group transition-all duration-200 ${
             isBeingDragged
               ? 'opacity-35 border-dashed border-[var(--accent-primary)]'
-              : `hover:border-[var(--accent-border)] ${isDone ? 'opacity-[0.72] hover:opacity-100' : ''} ${!isEditingInline ? 'cursor-grab active:cursor-grabbing' : ''}`
+              : `hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-subtle)] ${isDone ? 'opacity-[0.72] hover:opacity-100' : ''} ${!isEditingInline ? 'cursor-grab active:cursor-grabbing' : ''}`
           }`}
           style={{
-            backgroundColor: 'var(--bg-main)',
+            backgroundColor: 'var(--bg-card)',
             borderColor: isBeingDragged ? 'var(--accent-primary)' : isPulsing ? 'var(--accent-border)' : 'var(--border-subtle)',
           }}
         >
@@ -989,7 +1054,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       {priorityMeta && (
                         <span
-                          className="px-2 py-0.5 text-[12px] font-semibold border rounded-[var(--radius-xs)]"
+                          className="px-2.5 py-0.5 text-[11.5px] font-semibold border rounded-[var(--radius-pill)]"
                           style={{
                             backgroundColor: priorityMeta.bg,
                             borderColor: priorityMeta.border,
@@ -1001,7 +1066,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                       )}
                       {task.dueDate && (
                         <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[12px] font-medium border rounded-[var(--radius-xs)] tabular-nums"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium border rounded-[var(--radius-pill)] tabular-nums"
                           style={{
                             backgroundColor: isOverdue ? 'var(--bad-soft)' : 'var(--bg-elevated)',
                             borderColor: isOverdue ? 'var(--bad-border)' : 'var(--border-subtle)',
@@ -1081,7 +1146,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     <button
                       type="button"
                       onClick={() => moveTaskStatus(task, 'inprogress')}
-                      className="min-h-[44px] px-3 py-1.5 text-xs md:min-h-0 md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] inline-flex items-center gap-1 rounded-[var(--radius-xs)] cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 text-xs md:min-h-[28px] md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1 rounded-[var(--radius-md)] cursor-pointer transition-colors"
                       title="Üzerinde Çalışılana Taşı"
                     >
                       <span>Sürüyor</span>
@@ -1093,7 +1158,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                       <button
                         type="button"
                         onClick={() => moveTaskStatus(task, 'todo')}
-                        className="min-h-[44px] px-2.5 py-1.5 text-xs md:min-h-0 md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 rounded-[var(--radius-xs)] cursor-pointer"
+                        className="min-h-[40px] px-2.5 py-1.5 text-xs md:min-h-[28px] md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 rounded-[var(--radius-md)] cursor-pointer transition-colors"
                         title="Yapılacaklara Geri Taşı"
                       >
                         <ArrowLeft className="w-3 h-3" />
@@ -1102,7 +1167,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                       <button
                         type="button"
                         onClick={() => moveTaskStatus(task, 'completed')}
-                        className="min-h-[44px] px-2.5 py-1.5 text-xs md:min-h-0 md:px-2.5 md:py-1 md:text-[12px] border md:hidden inline-flex items-center gap-1 rounded-[var(--radius-xs)] cursor-pointer"
+                        className="min-h-[40px] px-2.5 py-1.5 text-xs md:min-h-[28px] md:px-2.5 md:py-1 md:text-[12px] border md:hidden inline-flex items-center gap-1 rounded-[var(--radius-md)] cursor-pointer transition-colors"
                         style={{
                           borderColor: 'var(--accent-border)',
                           backgroundColor: 'var(--accent-soft)',
@@ -1119,7 +1184,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     <button
                       type="button"
                       onClick={() => moveTaskStatus(task, 'inprogress')}
-                      className="min-h-[44px] px-3 py-1.5 text-xs md:min-h-0 md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-primary)] inline-flex items-center gap-1 rounded-[var(--radius-xs)] cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 text-xs md:min-h-[28px] md:px-2.5 md:py-1 md:text-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1 rounded-[var(--radius-md)] cursor-pointer transition-colors"
                       title="Üzerinde Çalışılana Al"
                     >
                       <ArrowLeft className="w-3 h-3" />
@@ -1249,20 +1314,22 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 Doğrudan görev ekle veya notlarındaki kontrol listelerini tek panodan yönet.
               </p>
             </div>
-            <div
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12px] font-semibold border rounded-[var(--radius-pill)] sm:rounded-[var(--radius-sm)] shrink-0 tabular-nums"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--accent-border)',
-                color: 'var(--accent-primary)',
-              }}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {completedTotal} / {items.length}
-                <span className="hidden sm:inline"> Tamamlandı</span>
-              </span>
-            </div>
+            {items.length > 0 && (
+              <div
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12px] font-semibold border rounded-[var(--radius-pill)] shrink-0 tabular-nums"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'var(--accent-border)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {completedTotal} / {items.length}
+                  <span className="hidden sm:inline"> Tamamlandı</span>
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Tek satır hızlı görev ekleme: Mobilde tek yumuşak kapsül, masaüstünde tam şerit */}
@@ -1325,12 +1392,12 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     maxLength={MAX_TASK_TITLE_LENGTH}
                     placeholder="Yeni görev yaz ve Enter’a bas…"
                     aria-label="Hızlı görev ekle"
-                    className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 text-[14px] border rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
+                    className="flex-1 min-w-0 min-h-[42px] px-3.5 py-2 text-[14px] border rounded-[var(--radius-md)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
                   />
                   <button
                     type="submit"
                     disabled={!quickTitle.trim()}
-                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
+                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed"
                     style={
                       quickTitle.trim()
                         ? {
@@ -1352,7 +1419,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 <button
                   type="button"
                   onClick={() => openCreateDialog('todo')}
-                  className="min-h-[42px] px-3.5 py-2 text-[13px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] shrink-0 cursor-pointer"
+                  className="min-h-[42px] px-3.5 py-2 text-[13px] font-medium border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] shrink-0 cursor-pointer transition-colors"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Detaylı ekle</span>
@@ -1372,7 +1439,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setActiveFilter(opt.key)}
-                    className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                     style={{
                       backgroundColor: isActive ? 'var(--accent-button)' : 'var(--bg-card)',
                       borderColor: isActive ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -1382,7 +1449,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     <span>{opt.label}</span>
                     {opt.key === 'overdue' && overdueTotal > 0 && (
                       <span
-                        className="px-1.5 py-0 rounded-[var(--radius-xs)] text-[11px] font-semibold tabular-nums"
+                        className="px-1.5 py-0 rounded-[var(--radius-pill)] text-[11px] font-semibold tabular-nums"
                         style={{
                           backgroundColor: isActive ? 'color-mix(in srgb, var(--on-accent) 20%, transparent)' : 'var(--bad-soft)',
                           color: isActive ? 'var(--on-accent)' : 'var(--bad-strong)',
@@ -1399,7 +1466,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                 type="button"
                 aria-pressed={hideCompleted}
                 onClick={() => setHideCompleted((prev) => !prev)}
-                className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-sm)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="min-h-[36px] sm:min-h-[34px] px-3 py-1 text-[12px] font-medium border rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: hideCompleted ? 'var(--accent-soft)' : 'var(--bg-card)',
                   borderColor: hideCompleted ? 'var(--accent-border)' : 'var(--border-subtle)',
@@ -1420,7 +1487,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Görevlerde ara…"
                   aria-label="Görevlerde ara"
-                  className="w-full min-h-[34px] pl-8 pr-8 py-1 text-[13px] border rounded-[var(--radius-sm)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
+                  className="w-full min-h-[34px] pl-8 pr-8 py-1 text-[13px] border rounded-[var(--radius-md)] bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] placeholder:text-[var(--text-muted)]"
                 />
                 {searchQuery && (
                   <button
@@ -1441,7 +1508,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     setActiveFilter('all');
                     setHideCompleted(false);
                   }}
-                  className="min-h-[34px] px-2.5 text-[12px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-[var(--radius-sm)] shrink-0 cursor-pointer"
+                  className="min-h-[34px] px-2.5 text-[12px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-[var(--radius-md)] shrink-0 cursor-pointer"
                 >
                   Temizle
                 </button>
@@ -1476,8 +1543,8 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                           type="button"
                           role="tab"
                           aria-selected={active}
-                          onClick={() => setMobileTab(col.key)}
-                          className="flex-auto min-w-0 min-h-[40px] px-1.5 py-1.5 text-[11.5px] font-semibold rounded-[var(--radius-md)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                          onClick={() => selectMobileTab(col.key)}
+                          className="relative flex-auto min-w-0 min-h-[40px] px-1.5 py-1.5 text-[11.5px] font-semibold rounded-[var(--radius-md)] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                             color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -1614,20 +1681,23 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
             );
           })()}
 
-          {/* 3 Eşit Sütun (Masaüstünde yan yana, mobilde seçili sekme) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5 items-stretch">
+          {/* 3 Eşit Sütun (Masaüstünde yan yana, mobilde yatay swipe + scroll-snap) */}
+          <div
+            ref={kanbanScrollRef}
+            onScroll={handleKanbanScroll}
+            className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth gap-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:gap-4 lg:gap-5 md:overflow-visible md:snap-none md:pb-0 md:items-stretch"
+          >
             {columns.map((col) => {
               const isDropTarget = Boolean(
                 draggingTask && dropTarget?.column === col.key && !dropTarget.overTaskId && draggingTask.task.status !== col.key,
               );
-              const isVisibleOnMobile = mobileTab === col.key;
               return (
                 <div
                   key={col.key}
                   data-kanban-column={col.key}
-                  className={`${isVisibleOnMobile ? 'flex' : 'hidden'} md:flex flex-col h-full min-w-0 p-3.5 sm:p-5 border-0 md:border md:border-t-2 md:border-t-[var(--accent-primary)] rounded-[var(--radius-lg)] md:rounded-[var(--radius-sm)]`}
+                  className="flex flex-col w-full shrink-0 snap-center snap-always md:w-auto md:shrink md:snap-align-none min-h-[260px] md:h-full min-w-0 p-3.5 sm:p-5 border border-[var(--border-subtle)] md:border-t-2 md:border-t-[var(--accent-primary)] rounded-[var(--radius-lg)]"
                   style={{
-                    backgroundColor: 'var(--bg-card)',
+                    backgroundColor: 'var(--bg-sidebar)',
                     borderColor: isDropTarget ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     boxShadow: isDropTarget ? 'inset 0 0 0 1px var(--accent-primary)' : undefined,
                   }}
@@ -1638,7 +1708,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-2 h-2 rounded-[var(--radius-xs)] shrink-0"
+                        className="w-2 h-2 rounded-[var(--radius-pill)] shrink-0"
                         style={{ backgroundColor: col.dotColor }}
                       />
                       <h3 className="text-[12.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] truncate">
@@ -1646,9 +1716,9 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                       </h3>
                     </div>
                     <span
-                      className="text-[12px] font-mono px-2 py-0.5 font-semibold border rounded-[var(--radius-xs)] tabular-nums shrink-0"
+                      className="text-[12px] font-mono px-2 py-0.5 font-semibold border rounded-[var(--radius-pill)] tabular-nums shrink-0"
                       style={{
-                        backgroundColor: 'var(--bg-main)',
+                        backgroundColor: 'var(--bg-card)',
                         borderColor: 'var(--border-subtle)',
                         color: 'var(--text-secondary)',
                       }}
@@ -1659,7 +1729,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
 
                   {isDropTarget && (
                     <div
-                      className="mb-2.5 py-2 px-3 border border-dashed rounded-[var(--radius-sm)] text-center text-[12px] font-medium shrink-0"
+                      className="mb-2.5 py-2 px-3 border border-dashed rounded-[var(--radius-md)] text-center text-[12px] font-medium shrink-0"
                       style={{
                         borderColor: 'var(--accent-primary)',
                         backgroundColor: 'var(--accent-soft)',
@@ -1678,7 +1748,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
                     ))}
 
                     {col.items.length === 0 && !isDropTarget && (
-                      <div className="flex-1 min-h-[160px] md:min-h-[180px] py-8 px-4 text-center border-0 md:border md:border-dashed md:border-[var(--border-subtle)] bg-transparent md:bg-[var(--bg-main)] flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-md)] md:rounded-[var(--radius-sm)]">
+                      <div className="flex-1 min-h-[160px] md:min-h-[180px] py-8 px-4 text-center border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-lg)]">
                         {col.emptyIcon}
                         <p className="text-[13px] text-[var(--text-muted)] font-medium">{col.emptyTitle}</p>
                         {col.emptySub && (
@@ -1699,7 +1769,7 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 border rounded-[var(--radius-sm)] flex items-center gap-3 max-w-[min(420px,92vw)]"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 border rounded-[var(--radius-md)] flex items-center gap-3 max-w-[min(420px,92vw)]"
           style={{
             backgroundColor: 'var(--bg-card)',
             borderColor: 'var(--border-strong)',
@@ -1738,155 +1808,265 @@ export const TasksKanban: React.FC<TasksKanbanProps> = ({
         </div>
       )}
 
-      {/* Detaylı görev ekleme / düzenleme dialogu */}
-      {dialog && (
-        <PersonalDialog
-          title={dialog.mode === 'create' ? 'Yeni görev' : 'Görevi düzenle'}
-          subtitle={dialog.mode === 'create' ? 'Doğrudan görev panosuna yeni kayıt ekle.' : 'Görev ayrıntılarını güncelle.'}
-          size="md"
-          onClose={() => setDialog(null)}
-        >
-          <form onSubmit={handleDialogSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="task-dialog-title" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                Başlık
-              </label>
-              <input
-                id="task-dialog-title"
-                type="text"
-                value={dialog.title}
-                onChange={(e) => setDialog((prev) => prev ? { ...prev, title: e.target.value } : null)}
-                maxLength={MAX_TASK_TITLE_LENGTH}
-                required
-                autoFocus
-                placeholder="Ne yapılacak?"
-                className="w-full min-h-[44px] px-3 py-2 text-[14px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="task-dialog-desc" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                Açıklama <span className="font-normal text-[var(--text-muted)]">(isteğe bağlı)</span>
-              </label>
-              <textarea
-                id="task-dialog-desc"
-                value={dialog.description}
-                onChange={(e) => setDialog((prev) => prev ? { ...prev, description: e.target.value } : null)}
-                maxLength={MAX_TASK_DESCRIPTION_LENGTH}
-                rows={3}
-                placeholder="Kısa not veya adımlar…"
-                className="w-full px-3 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] resize-y"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* Detaylı görev ekleme / düzenleme dialogu (2 katmanlı alt sheet uyumlu) */}
+      {dialog && (() => {
+        const tomorrowIso = addDaysIso(todayIso, 1);
+        const weekendIso = getNextWeekendIso(todayIso);
+        const quickDates: { label: string; value: string }[] = [
+          { label: 'Bugün', value: todayIso },
+          { label: 'Yarın', value: tomorrowIso },
+          { label: 'Hafta sonu', value: weekendIso },
+        ];
+        const isCustomDate = Boolean(dialog.dueDate) && !quickDates.some((q) => q.value === dialog.dueDate);
+        const extraDetailCount =
+          (dialog.description.trim() ? 1 : 0) +
+          (dialog.linkedNoteId ? 1 : 0) +
+          (dialog.status !== 'todo' ? 1 : 0);
+        return (
+          <PersonalDialog
+            title={dialog.mode === 'create' ? 'Yeni görev' : 'Görevi düzenle'}
+            subtitle={dialog.mode === 'create' ? 'Ad, tarih ve öncelikle hızlıca ekle.' : 'Görev ayrıntılarını güncelle.'}
+            size="md"
+            onClose={() => setDialog(null)}
+          >
+            <form onSubmit={handleDialogSubmit} className="space-y-4">
+              {/* Katman 1: Ad + hızlı Tarih ve Öncelik çipleri */}
               <div className="space-y-1.5">
-                <label htmlFor="task-dialog-status" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Durum
+                <label htmlFor="task-dialog-title" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Görev adı
                 </label>
-                <PersonalSelect
-                  id="task-dialog-status"
-                  ariaLabel="Durum"
-                  value={dialog.status}
-                  onChange={(value) => setDialog((prev) => prev ? { ...prev, status: value as TaskStatus } : null)}
-                  className="w-full min-h-[44px]"
-                  options={[
-                    { value: 'todo', label: 'Yapılacaklar' },
-                    { value: 'inprogress', label: 'Üzerinde Çalışılan' },
-                    { value: 'completed', label: 'Tamamlandı' },
-                  ]}
+                <input
+                  id="task-dialog-title"
+                  type="text"
+                  value={dialog.title}
+                  onChange={(e) => setDialog((prev) => prev ? { ...prev, title: e.target.value } : null)}
+                  maxLength={MAX_TASK_TITLE_LENGTH}
+                  required
+                  autoFocus
+                  placeholder="Ne yapılacak?"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-[14px] border rounded-[var(--radius-md)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="task-dialog-priority" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Öncelik
-                </label>
-                <PersonalSelect
-                  id="task-dialog-priority"
-                  ariaLabel="Öncelik"
-                  value={dialog.priority}
-                  onChange={(value) => setDialog((prev) => prev ? { ...prev, priority: value as '' | TaskPriority } : null)}
-                  className="w-full min-h-[44px]"
-                  options={[
-                    { value: '', label: 'Belirtilmedi' },
-                    { value: 'low', label: 'Düşük' },
-                    { value: 'medium', label: 'Orta' },
-                    { value: 'high', label: 'Yüksek' },
-                  ]}
-                />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[var(--text-secondary)]">Tarih</span>
+                  {dialog.dueDate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDialog((prev) => prev ? { ...prev, dueDate: '' } : null);
+                        setDialogDatePickerOpen(false);
+                      }}
+                      className="text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      Temizle
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Hızlı tarih seçimi">
+                  {quickDates.map((item) => {
+                    const active = dialog.dueDate === item.value;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setDialog((prev) => prev ? { ...prev, dueDate: prev.dueDate === item.value ? '' : item.value } : null);
+                          setDialogDatePickerOpen(false);
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 text-[12.5px] font-medium border rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-card)',
+                          borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    aria-expanded={dialogDatePickerOpen || isCustomDate}
+                    onClick={() => setDialogDatePickerOpen((prev) => !prev)}
+                    className="min-h-[36px] px-3 py-1.5 text-[12.5px] font-medium border rounded-[var(--radius-pill)] inline-flex items-center gap-1.5 cursor-pointer transition-colors tabular-nums"
+                    style={{
+                      backgroundColor: isCustomDate ? 'var(--accent-soft)' : 'var(--bg-card)',
+                      borderColor: isCustomDate || dialogDatePickerOpen ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      color: isCustomDate ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isCustomDate ? formatShortDate(dialog.dueDate) : 'Tarih seç'}</span>
+                  </button>
+                </div>
+
+                {(dialogDatePickerOpen || isCustomDate) && (
+                  <div className="relative pt-1">
+                    <input
+                      id="task-dialog-due"
+                      type="date"
+                      value={dialog.dueDate}
+                      onChange={(e) => setDialog((prev) => prev ? { ...prev, dueDate: e.target.value } : null)}
+                      aria-label="Son tarih"
+                      className="w-full min-h-[42px] pl-3.5 pr-9 py-2 text-[13.5px] border rounded-[var(--radius-md)] bg-[var(--bg-input)] text-[var(--accent-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] tabular-nums [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-9 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                    />
+                    <Calendar
+                      size={15}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 pt-0.5 text-[var(--accent-primary)]"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="task-dialog-due" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Son tarih
-                </label>
-                <div className="relative">
-                  <input
-                    id="task-dialog-due"
-                    type="date"
-                    value={dialog.dueDate}
-                    onChange={(e) => setDialog((prev) => prev ? { ...prev, dueDate: e.target.value } : null)}
-                    className="w-full min-h-[44px] pl-3 pr-9 py-2 text-[13.5px] border rounded-[var(--radius-sm)] bg-[var(--bg-input)] text-[var(--accent-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] tabular-nums [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-y-0 [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:w-9 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                  />
-                  <Calendar
-                    size={15}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--accent-primary)]"
-                  />
+              <div className="space-y-2">
+                <span className="block text-[12px] font-semibold text-[var(--text-secondary)]">Öncelik</span>
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Öncelik seçimi">
+                  {(['low', 'medium', 'high'] as TaskPriority[]).map((level) => {
+                    const meta = PRIORITY_META[level];
+                    const active = dialog.priority === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setDialog((prev) => prev ? { ...prev, priority: prev.priority === level ? '' : level } : null)}
+                        className="min-h-[36px] px-3.5 py-1.5 text-[12.5px] font-semibold border rounded-[var(--radius-pill)] cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: active ? meta.bg : 'var(--bg-card)',
+                          borderColor: active ? meta.border : 'var(--border-subtle)',
+                          color: active ? meta.color : 'var(--text-secondary)',
+                        }}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="task-dialog-note" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
-                İlişkili not <span className="font-normal text-[var(--text-muted)]">(isteğe bağlı)</span>
-              </label>
-              <PersonalSelect
-                id="task-dialog-note"
-                ariaLabel="İlişkili not"
-                value={dialog.linkedNoteId}
-                onChange={(value) => setDialog((prev) => prev ? { ...prev, linkedNoteId: value } : null)}
-                className="w-full min-h-[44px]"
-                options={[
-                  { value: '', label: 'Bağlantı yok' },
-                  ...linkableNotes.map((n) => ({
-                    value: n.id,
-                    label: n.title || 'Başlıksız not',
-                  })),
-                ]}
-              />
-            </div>
+              {/* Katman 2: Kapalı "Ayrıntı ekle" bölümü */}
+              <div className="border-t border-[var(--border-subtle)] pt-3">
+                <button
+                  type="button"
+                  aria-expanded={dialogDetailsOpen}
+                  onClick={() => setDialogDetailsOpen((prev) => !prev)}
+                  className="w-full min-h-[38px] px-2.5 py-1.5 -mx-1 rounded-[var(--radius-md)] flex items-center justify-between gap-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                    <span>Ayrıntı ekle</span>
+                    {extraDetailCount > 0 && (
+                      <span
+                        className="px-1.5 py-0.5 text-[11px] font-semibold rounded-[var(--radius-pill)] tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-primary)',
+                        }}
+                      >
+                        {extraDetailCount}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-150 ${dialogDetailsOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
 
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)]">
-              <button
-                type="button"
-                onClick={() => setDialog(null)}
-                className="min-h-[44px] px-4 py-2 text-[13.5px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-sm)] cursor-pointer"
-              >
-                Vazgeç
-              </button>
-              <button
-                type="submit"
-                disabled={!dialog.title.trim()}
-                className="min-h-[44px] px-5 py-2 text-[13.5px] font-semibold rounded-[var(--radius-sm)] disabled:opacity-45 cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--accent-button)',
-                  color: 'var(--on-accent)',
-                }}
-              >
-                {dialog.mode === 'create' ? 'Görevi ekle' : 'Kaydet'}
-              </button>
-            </div>
-          </form>
-        </PersonalDialog>
-      )}
+                {dialogDetailsOpen && (
+                  <div className="mt-3 space-y-3.5">
+                    <div className="space-y-1.5">
+                      <label htmlFor="task-dialog-desc" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
+                        Açıklama <span className="font-normal text-[var(--text-muted)]">(isteğe bağlı)</span>
+                      </label>
+                      <textarea
+                        id="task-dialog-desc"
+                        value={dialog.description}
+                        onChange={(e) => setDialog((prev) => prev ? { ...prev, description: e.target.value } : null)}
+                        maxLength={MAX_TASK_DESCRIPTION_LENGTH}
+                        rows={3}
+                        placeholder="Kısa not veya adımlar…"
+                        className="w-full px-3.5 py-2 text-[13.5px] border rounded-[var(--radius-md)] bg-[var(--bg-input)] text-[var(--text-primary)] border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-primary)] resize-y"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label htmlFor="task-dialog-status" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
+                          Durum
+                        </label>
+                        <PersonalSelect
+                          id="task-dialog-status"
+                          ariaLabel="Durum"
+                          value={dialog.status}
+                          onChange={(value) => setDialog((prev) => prev ? { ...prev, status: value as TaskStatus } : null)}
+                          className="w-full min-h-[42px]"
+                          options={[
+                            { value: 'todo', label: 'Yapılacaklar' },
+                            { value: 'inprogress', label: 'Üzerinde Çalışılan' },
+                            { value: 'completed', label: 'Tamamlandı' },
+                          ]}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="task-dialog-note" className="block text-[12px] font-semibold text-[var(--text-secondary)]">
+                          İlişkili not <span className="font-normal text-[var(--text-muted)]">(isteğe bağlı)</span>
+                        </label>
+                        <PersonalSelect
+                          id="task-dialog-note"
+                          ariaLabel="İlişkili not"
+                          value={dialog.linkedNoteId}
+                          onChange={(value) => setDialog((prev) => prev ? { ...prev, linkedNoteId: value } : null)}
+                          className="w-full min-h-[42px]"
+                          options={[
+                            { value: '', label: 'Bağlantı yok' },
+                            ...linkableNotes.map((n) => ({
+                              value: n.id,
+                              label: n.title || 'Başlıksız not',
+                            })),
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setDialog(null)}
+                  className="min-h-[44px] px-4 py-2 text-[13.5px] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] rounded-[var(--radius-md)] cursor-pointer transition-colors"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={!dialog.title.trim()}
+                  className="min-h-[44px] px-5 py-2 text-[13.5px] font-semibold rounded-[var(--radius-md)] disabled:opacity-45 cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: 'var(--accent-button)',
+                    color: 'var(--on-accent)',
+                  }}
+                >
+                  {dialog.mode === 'create' ? 'Görevi ekle' : 'Kaydet'}
+                </button>
+              </div>
+            </form>
+          </PersonalDialog>
+        );
+      })()}
 
       {/* Sürüklenen kartın imleç/parmak takip eden önizlemesi */}
       {draggingTask && (
         <div
           aria-hidden="true"
-          className="fixed z-50 pointer-events-none p-3.5 rounded-[var(--radius-sm)] flex items-start gap-2.5"
+          className="fixed z-50 pointer-events-none p-3.5 rounded-[var(--radius-lg)] flex items-start gap-2.5"
           style={{
             left: `${Math.min(Math.max(draggingTask.x - draggingTask.offsetX, 8), Math.max(window.innerWidth - draggingTask.width - 8, 8))}px`,
             top: `${Math.min(Math.max(draggingTask.y - draggingTask.offsetY, 8), Math.max(window.innerHeight - 90, 8))}px`,

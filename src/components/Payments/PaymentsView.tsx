@@ -1081,7 +1081,7 @@ export const PaymentsView = memo(function PaymentsView({
       <header className="payments-header">
         <div className="payments-header-copy">
           <h1>Ödemeler</h1>
-          <p>Abonelikler, faturalar, taksitler ve yıllık harcama özeti</p>
+          <p className="payments-header-subtitle">Abonelikler, faturalar, taksitler ve yıllık harcama özeti</p>
         </div>
         <div className="payments-header-actions">
           <div className="payments-export-wrap" ref={exportMenuRef}>
@@ -1636,8 +1636,8 @@ export const PaymentsView = memo(function PaymentsView({
       {activeTab === 'calendar' && (
         <>
           <div className="payments-yearly-head">
-            <div className="personal-section-heading" style={{ flex: 1, borderBottom: 0, paddingBottom: 0 }}>
-              <h2>{selectedYear} Yıllık Harcama Özeti</h2>
+            <div className="personal-section-heading" style={{ flex: '1 1 200px', minWidth: 0, borderBottom: 0, paddingBottom: 0 }}>
+              <h2 className="tabular-nums">{selectedYear} Yıllık Harcama Özeti</h2>
             </div>
             <div className="payments-switcher" role="group" aria-label="Yıl seçici">
               <button

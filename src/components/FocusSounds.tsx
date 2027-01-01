@@ -2,14 +2,15 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import { createPortal } from 'react-dom';
 import {
   AudioLines,
-  ChevronDown,
   CloudRain,
   Flame,
   Headphones,
   Leaf,
   LoaderCircle,
+  Minus,
   Pause,
   Play,
+  Plus,
   Square,
   Volume1,
   Volume2,
@@ -152,15 +153,6 @@ const SCOPED_STYLES = `
   .fs-slider:focus-visible::-moz-range-thumb {
     transform: scale(1.18);
     background: var(--text-strong);
-  }
-  .fs-credits-summary {
-    list-style: none;
-  }
-  .fs-credits-summary::-webkit-details-marker {
-    display: none;
-  }
-  details[open] .fs-credits-chevron {
-    transform: rotate(180deg);
   }
   @media (prefers-reduced-motion: reduce) {
     .fs-eq-bar,
@@ -404,7 +396,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   aria-selected={tab === 'ambient'}
                   aria-controls={ambientPanelId}
                   onClick={() => setTab('ambient')}
-                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-[var(--radius-md)] text-xs font-medium transition-colors cursor-pointer"
                   style={{
                     background: tab === 'ambient' ? 'var(--accent-soft)' : 'transparent',
                     color: tab === 'ambient' ? 'var(--accent-primary)' : 'var(--text-muted)',
@@ -426,7 +418,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   aria-selected={tab === 'rhythm'}
                   aria-controls={rhythmPanelId}
                   onClick={() => setTab('rhythm')}
-                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  className="relative flex items-center justify-center gap-1.5 py-2 rounded-[var(--radius-md)] text-xs font-medium transition-colors cursor-pointer"
                   style={{
                     background: tab === 'rhythm' ? 'var(--accent-soft)' : 'transparent',
                     color: tab === 'rhythm' ? 'var(--accent-primary)' : 'var(--text-muted)',
@@ -543,10 +535,10 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         >
                           <div className="flex items-center justify-between w-full mb-3">
                             <span
-                              className="flex items-center justify-center rounded-lg"
+                              className="flex items-center justify-center rounded-[var(--radius-md)]"
                               style={{
-                                width: 30,
-                                height: 30,
+                                width: 32,
+                                height: 32,
                                 background: isPlayingThis ? 'var(--accent-button)' : 'var(--bg-card)',
                                 color: isPlayingThis ? 'var(--on-accent)' : isSelected ? 'var(--accent-primary)' : 'var(--text-muted)',
                                 border: isPlayingThis ? '1px solid var(--accent-button)' : '1px solid var(--border-subtle)',
@@ -647,18 +639,18 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         <div className="flex items-baseline gap-1.5">
                           <span
                             className="tabular-nums"
-                            style={{ fontSize: '26px', fontWeight: 600, color: 'var(--text-strong)', lineHeight: 1, letterSpacing: '-0.03em' }}
+                            style={{ fontSize: '34px', fontWeight: 700, color: 'var(--text-strong)', lineHeight: 1, letterSpacing: '-0.03em' }}
                           >
                             {bpm}
                           </span>
-                          <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
                             BPM
                           </span>
                         </div>
                         <div
                           role="status"
-                          className="mt-1 truncate"
-                          style={{ fontSize: '11px', color: metronomePlaying ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                          className="mt-1.5 truncate"
+                          style={{ fontSize: '11.5px', color: metronomePlaying ? 'var(--text-secondary)' : 'var(--text-muted)' }}
                         >
                           {state.metronomeLoading
                             ? 'Ritim hazırlanıyor…'
@@ -669,28 +661,60 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={toggleMetronome}
-                      aria-label={state.metronomePlaying || state.metronomeLoading ? 'Metronomu durdur' : 'Metronomu başlat'}
-                      aria-pressed={state.metronomePlaying || state.metronomeLoading}
-                      className="flex items-center justify-center shrink-0 rounded-full transition-transform active:scale-95 cursor-pointer"
-                      style={{
-                        width: 42,
-                        height: 42,
-                        background: state.metronomePlaying ? 'var(--accent-button)' : 'var(--bg-hover)',
-                        color: state.metronomePlaying ? 'var(--on-accent)' : 'var(--text-primary)',
-                        border: state.metronomePlaying ? '1px solid var(--accent-button)' : '1px solid var(--border-strong)',
-                      }}
-                    >
-                      {state.metronomeLoading ? (
-                        <LoaderCircle size={16} className="fs-spin" />
-                      ) : state.metronomePlaying ? (
-                        <Pause size={16} fill="currentColor" />
-                      ) : (
-                        <Play size={16} fill="currentColor" style={{ marginLeft: 2 }} />
-                      )}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label="Tempoyu azalt"
+                        onClick={() => update({ metronomeBpm: Math.max(40, bpm - 1) })}
+                        className="flex items-center justify-center rounded-[var(--radius-md)] transition-colors cursor-pointer"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          background: 'var(--bg-card)',
+                          color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Tempoyu artır"
+                        onClick={() => update({ metronomeBpm: Math.min(140, bpm + 1) })}
+                        className="flex items-center justify-center rounded-[var(--radius-md)] transition-colors cursor-pointer"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          background: 'var(--bg-card)',
+                          color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleMetronome}
+                        aria-label={state.metronomePlaying || state.metronomeLoading ? 'Metronomu durdur' : 'Metronomu başlat'}
+                        aria-pressed={state.metronomePlaying || state.metronomeLoading}
+                        className="flex items-center justify-center shrink-0 rounded-[var(--radius-md)] transition-transform active:scale-95 cursor-pointer"
+                        style={{
+                          width: 42,
+                          height: 42,
+                          background: state.metronomePlaying ? 'var(--accent-button)' : 'var(--bg-hover)',
+                          color: state.metronomePlaying ? 'var(--on-accent)' : 'var(--text-primary)',
+                          border: state.metronomePlaying ? '1px solid var(--accent-button)' : '1px solid var(--border-strong)',
+                        }}
+                      >
+                        {state.metronomeLoading ? (
+                          <LoaderCircle size={16} className="fs-spin" />
+                        ) : state.metronomePlaying ? (
+                          <Pause size={16} fill="currentColor" />
+                        ) : (
+                          <Play size={16} fill="currentColor" style={{ marginLeft: 2 }} />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Quick BPM Presets + Slider */}
@@ -707,7 +731,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                             type="button"
                             aria-pressed={isCurrent}
                             onClick={() => update({ metronomeBpm: preset })}
-                            className="py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer"
+                            className="py-2 rounded-[var(--radius-md)] text-xs font-semibold tabular-nums transition-colors cursor-pointer"
                             style={{
                               background: isCurrent ? 'var(--accent-button)' : 'var(--bg-card)',
                               color: isCurrent ? 'var(--on-accent)' : 'var(--text-secondary)',
@@ -721,7 +745,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     </div>
 
                     <div className="flex items-center gap-2.5">
-                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>40</span>
+                      <span className="tabular-nums" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>40</span>
                       <input
                         aria-label="Metronom temposu"
                         type="range"
@@ -732,7 +756,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                         className="fs-slider flex-1"
                         style={{ '--fs-fill': `${bpmFillPct}%` } as CSSProperties}
                       />
-                      <span className="tabular-nums" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>140</span>
+                      <span className="tabular-nums" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>140</span>
                     </div>
                   </div>
 
@@ -741,7 +765,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                     <div
                       role="group"
                       aria-label="Metronom tonu"
-                      className="grid grid-cols-3 p-1 rounded-[var(--radius-md)]"
+                      className="grid grid-cols-3 gap-1 p-1 rounded-[var(--radius-md)]"
                       style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                     >
                       {METRONOME_TONES.map(tone => {
@@ -752,7 +776,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                             type="button"
                             aria-pressed={isCurrent}
                             onClick={() => update({ metronomeTone: safeMetronomeTone(tone.id) })}
-                            className="py-2 px-1 rounded-lg text-xs font-medium transition-colors cursor-pointer truncate"
+                            className="py-2 px-1 rounded-[var(--radius-md)] text-xs font-medium transition-colors cursor-pointer truncate"
                             style={{
                               background: isCurrent ? 'var(--accent-soft)' : 'transparent',
                               color: isCurrent ? 'var(--accent-primary)' : 'var(--text-muted)',
@@ -810,7 +834,7 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   <button
                     type="button"
                     onClick={() => void focusAudio.resume()}
-                    className="shrink-0 px-2.5 py-1 rounded-lg font-medium cursor-pointer"
+                    className="shrink-0 px-2.5 py-1 rounded-[var(--radius-md)] font-medium cursor-pointer"
                     style={{ background: 'var(--accent-button)', color: 'var(--on-accent)', fontSize: '11px', border: 'none' }}
                   >
                     Sesi sürdür
@@ -844,12 +868,12 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   <button
                     type="button"
                     onClick={focusAudio.stopAll}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer shrink-0"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-md)] font-medium transition-colors cursor-pointer shrink-0"
                     style={{
                       background: 'var(--bg-elevated)',
                       border: '1px solid var(--border-strong)',
                       color: 'var(--text-primary)',
-                      fontSize: '11px',
+                      fontSize: '11.5px',
                     }}
                   >
                     <Square size={10} fill="currentColor" />
@@ -857,61 +881,6 @@ export function FocusSounds({ settings, onUpdateSettings }: Props) {
                   </button>
                 </div>
               )}
-
-              {/* Discreet License / Credits Footer */}
-              <details
-                className="mt-3 pt-2.5"
-                style={{ borderTop: anyActiveOrLoading ? 'none' : '1px solid var(--border-subtle)' }}
-              >
-                <summary
-                  className="fs-credits-summary flex items-center justify-center gap-1 cursor-pointer select-none py-1"
-                  style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}
-                >
-                  <span>Ses kaynakları</span>
-                  <ChevronDown size={11} className="fs-credits-chevron transition-transform" />
-                </summary>
-                <div
-                  className="flex flex-col gap-1.5 mt-2 p-2.5 rounded-[var(--radius-md)]"
-                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', fontSize: '10.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}
-                >
-                  <p className="m-0" style={{ color: 'var(--text-secondary)' }}>
-                    Ortam kayıtları Freesound’dan (CC0). Metronom örnekleri biner88/metronome projesinden (BSD-3-Clause).
-                  </p>
-                  {AMBIENT_TRACKS.map(track => (
-                    <a
-                      key={track.id}
-                      href={track.source}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline-offset-2 hover:underline"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {TRACK_META[track.id].title} · {track.author}
-                    </a>
-                  ))}
-                  {METRONOME_TONES.map(track => (
-                    <a
-                      key={track.id}
-                      href={track.source}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline-offset-2 hover:underline"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      Metronom / {track.label} · {track.author}
-                    </a>
-                  ))}
-                  <a
-                    href="/audio/metronome/LICENSE.txt"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline-offset-2 hover:underline"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Metronom örneklerinin lisansı
-                  </a>
-                </div>
-              </details>
             </div>
           </div>,
           document.body,

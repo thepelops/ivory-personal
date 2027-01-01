@@ -102,7 +102,8 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
   onConnectManualIp,
 }) => {
   const nativeAvailable = isNative();
-  const [advancedOpen, setAdvancedOpen] = useState(() => !nativeAvailable);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [manualIpOpen, setManualIpOpen] = useState(false);
   const [codeTab, setCodeTab] = useState<'send' | 'receive'>('send');
   const [pin, setPin] = useState(() => String(Math.floor(100000 + Math.random() * 900000)));
   const [localDeviceName, setLocalDeviceName] = useState(() => propDeviceName || getDefaultLanDeviceName());
@@ -372,6 +373,7 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
       subtitle="Aynı Wi-Fi’daki cihazlarını eşle ve şifreli olarak eşitle."
       ariaLabel="Cihazları Eşitle"
       size="sm"
+      fullscreenMobile
       bodyClassName="is-flush"
       onClose={onClose}
     >
@@ -658,31 +660,49 @@ export const LanSyncModal: React.FC<LanSyncModalProps> = ({
 
               {nativeAvailable && onConnectManualIp && (
                 <div className="lan-sync-block">
-                  <span className="lan-sync-field-label">Manuel IP ile Eşle / Eşitle</span>
-                  <div className="lan-sync-inline-row">
-                    <input
-                      type="text"
-                      aria-label="Manuel IP ve Port"
-                      placeholder="192.168.1.42:53318"
-                      value={manualAddress}
-                      onChange={e => setManualAddress(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleManualConnect();
-                        }
-                      }}
-                      className="lan-sync-input is-mono"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || !manualAddress.trim()}
-                      onClick={() => void handleManualConnect()}
-                      className="lan-sync-btn-secondary"
-                    >
-                      <span>Bağlan</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={manualIpOpen}
+                    onClick={() => setManualIpOpen(prev => !prev)}
+                    className="lan-sync-accordion-trigger"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--bg-elevated)',
+                    }}
+                  >
+                    <span className="lan-sync-field-label" style={{ margin: 0 }}>
+                      Manuel IP ile Eşle / Eşitle
+                    </span>
+                    {manualIpOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                  {manualIpOpen && (
+                    <div className="lan-sync-inline-row" style={{ marginTop: 8 }}>
+                      <input
+                        type="text"
+                        aria-label="Manuel IP ve Port"
+                        placeholder="192.168.1.42:53318"
+                        value={manualAddress}
+                        onChange={e => setManualAddress(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleManualConnect();
+                          }
+                        }}
+                        className="lan-sync-input is-mono tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || !manualAddress.trim()}
+                        onClick={() => void handleManualConnect()}
+                        className="lan-sync-btn-secondary"
+                      >
+                        <span>Bağlan</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

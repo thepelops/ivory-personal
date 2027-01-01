@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronRight, Copy, Download, FileText, FileUp, FolderOpen, Headphones, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Upload, Wifi, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, CheckSquare, ChevronRight, Copy, CreditCard, Download, FileText, FileUp, FolderOpen, Headphones, Maximize2, Menu, Minimize2, Minus, MoreHorizontal, Network, PenTool, Plus, Save, Search, Settings, Square, Upload, Wifi, X } from 'lucide-react';
 import type { AppSettings, AppViewType, Folder, Note } from '../types/note';
 import { DEFAULT_PAYMENT_PREFERENCES, type CurrencyCode, type FxRatesCache, type PaymentEntry, type PaymentPlan, type PaymentPreferences } from '../types/payment';
 import { ensureFont } from '../utils/fonts';
@@ -2359,19 +2359,35 @@ export function PersonalApp() {
             )}
 
             <div className="personal-today-bar" role="group" aria-label="Bugün">
-              <strong>Bugün</strong>
-              <span className="personal-today-sep" aria-hidden="true">·</span>
-              <button type="button" className={homeOpenTaskCount.overdue > 0 ? 'is-alert' : ''} onClick={() => protect(selectView('kanban'))}>
-                {homeOpenTaskCount.due > 0
-                  ? `${homeOpenTaskCount.due.toLocaleString('tr-TR')} görev bugün veya gecikmiş`
-                  : homeOpenTaskCount.total > 0
-                    ? `${homeOpenTaskCount.total.toLocaleString('tr-TR')} açık görev`
-                    : 'Bekleyen görev yok'}
-              </button>
-              <span className="personal-today-sep" aria-hidden="true">·</span>
-              <button type="button" className={hasUrgentPaymentAlert ? 'is-alert' : ''} onClick={() => protect(selectView('payments'))}>
-                {homeAlertPlans.length > 0 ? `${homeAlertPlans.length.toLocaleString('tr-TR')} yaklaşan ödeme${homeAlertAmountLabel ? ` · ${homeAlertAmountLabel}` : ''}` : 'Yaklaşan ödeme yok'}
-              </button>
+              <strong className="personal-today-label">Bugün</strong>
+              <div className="personal-today-chips">
+                <button
+                  type="button"
+                  className={`personal-today-chip${homeOpenTaskCount.overdue > 0 ? ' is-alert' : ''}`}
+                  onClick={() => protect(selectView('kanban'))}
+                >
+                  <CheckSquare size={13} aria-hidden="true" />
+                  <span>
+                    {homeOpenTaskCount.due > 0
+                      ? `${homeOpenTaskCount.due.toLocaleString('tr-TR')} görev bugün/gecikmiş`
+                      : homeOpenTaskCount.total > 0
+                        ? `${homeOpenTaskCount.total.toLocaleString('tr-TR')} açık görev`
+                        : 'Bekleyen görev yok'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`personal-today-chip${hasUrgentPaymentAlert ? ' is-alert' : ''}`}
+                  onClick={() => protect(selectView('payments'))}
+                >
+                  <CreditCard size={13} aria-hidden="true" />
+                  <span>
+                    {homeAlertPlans.length > 0
+                      ? `${homeAlertPlans.length.toLocaleString('tr-TR')} yaklaşan ödeme${homeAlertAmountLabel ? ` · ${homeAlertAmountLabel}` : ''}`
+                      : 'Yaklaşan ödeme yok'}
+                  </span>
+                </button>
+              </div>
               <button type="button" className="personal-today-focus" onClick={() => { if (lastItem) { setFocused(true); protect(select(lastItem.id)); } else if (homeOpenTaskCount.total > 0) { protect(selectView('kanban')); } else { requestCreateWithFolder('document'); } }}>Odak Başlat</button>
             </div>
 

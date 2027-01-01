@@ -58,8 +58,33 @@ export function useWorkspace() {
   const queuedSaves = useRef(new Map<string, { note: Note; prepare?: (note: Note) => Promise<Note>; promise?: Promise<Revision | undefined> }>());
   const operation = useRef<Promise<unknown>>(Promise.resolve());
   const count = useRef(0);
+  const scanEpochRef = useRef(0);
+  const initialScanRef = useRef<{
+    epoch: number;
+    cancelTimer: () => void;
+    start: () => Promise<boolean>;
+    promise: Promise<boolean> | null;
+    settled: boolean;
+  } | null>(null);
 
-  const refresh = useCallback(async (current: WorkspaceEngine) => {
+  const cancelInitialScan = useCallback(() => {
+    scanEpochRef.current += 1;
+    initialScanRef.current?.cancelTimer();
+    initialScanRef.current = null;
+  }, []);
+
+  useEffect(() => () => {
+    cancelInitialScan();
+  }, [cancelInitialScan]);
+
+  const ensureInitialScanSettled = useCallback(async (): Promise<boolean> => {
+    const scan = initialScanRef.current;
+    if (!scan || scan.settled || scan.epoch !== scanEpochRef.current) return false;
+    scan.cancelTimer();
+    return scan.start();
+  }, []);
+
+  const refresh = useCallback(async (current: WorkspaceEngine, options?: { fastBoot?: boolean }) => {
     const snapshot = await current.snapshot();
     const nextNotes: Note[] = [], nextFolders: Folder[] = [];
     const nextPaymentPlans: PaymentPlan[] = [], nextPaymentEntries: PaymentEntry[] = [];
@@ -104,13 +129,168 @@ export function useWorkspace() {
       }
     }
     setStates(new Map(snapshot)); setNotes(nextNotes); setFolders(nextFolders); setPaymentPlans(nextPaymentPlans); setPaymentEntries(nextPaymentEntries); setTasks(nextTasks);
-    setPending(current.folderName ? await current.pendingCount() : 0);
-    setIsInternalVault(current.attachedDirectory instanceof InternalVaultDirectory);
+    if (options?.fastBoot) {
+      const cachedPending = await current.cachedPendingCount();
+      setPending(cachedPending ?? 0);
+      setIsInternalVault(isAndroidNative() && !restorePersistedAndroidDirectory());
+    } else {
+      setPending(current.folderName ? await current.pendingCount() : 0);
+      setIsInternalVault(current.attachedDirectory instanceof InternalVaultDirectory);
+    }
   }, []);
 
-  const activate = useCallback(async (current: WorkspaceEngine) => {
+  const runDeferredAndroidAttachAndScan = useCallback(async (opened: WorkspaceEngine, epoch: number): Promise<boolean> => {
+    const isCurrent = () => scanEpochRef.current === epoch;
+    if (!isCurrent()) return false;
+    let changed = false;
+    let warnings: string[] = [];
+    let attached = false;
+    const persistedDir = restorePersistedAndroidDirectory();
+    if (persistedDir) {
+      try {
+        await opened.attach(persistedDir);
+        if (!isCurrent()) return false;
+        const versionBeforeScan = opened.local.version();
+        warnings = await opened.scan();
+        changed = opened.local.version() !== versionBeforeScan;
+        attached = true;
+      } catch {
+        // Revoked or unreadable SAF folder: clear preference and fall back cleanly.
+        clearPersistedAndroidDirectory();
+        await opened.detach().catch(() => undefined);
+      }
+    }
+    if (!attached && isAndroidNative()) {
+      try {
+        await opened.attach(new InternalVaultDirectory(opened.manifest.workspaceId));
+        if (!isCurrent()) return false;
+        const versionBeforeScan = opened.local.version();
+        warnings = await opened.scan();
+        changed = opened.local.version() !== versionBeforeScan;
+        if (changed && isCurrent()) {
+          await refresh(opened);
+        }
+        if (!isCurrent()) return changed;
+        await opened.publish().catch(() => undefined);
+        if (!isCurrent()) return changed;
+        setPending(opened.folderName ? await opened.pendingCount() : 0);
+        setIsInternalVault(opened.attachedDirectory instanceof InternalVaultDirectory);
+        if (warnings.length) {
+          setError(`${warnings.length} bozuk veya eksik sürüm dosyası bekletiliyor; geçerli kayıtlar korundu.`);
+        }
+        return changed;
+      } catch {
+        // Keep local IndexedDB workspace active without error banners.
+        return changed;
+      }
+    }
+    if (!isCurrent()) return changed;
+    if (changed) {
+      await refresh(opened);
+    }
+    if (!isCurrent()) return changed;
+    setPending(opened.folderName ? await opened.pendingCount() : 0);
+    setIsInternalVault(opened.attachedDirectory instanceof InternalVaultDirectory);
+    if (warnings.length) {
+      setError(`${warnings.length} bozuk veya eksik sürüm dosyası bekletiliyor; geçerli kayıtlar korundu.`);
+    }
+    return changed;
+  }, [refresh]);
+
+  const scheduleInitialScan = useCallback((opened: WorkspaceEngine, epoch: number) => {
+    let rafId: number | null = null;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const cancelTimer = () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (idleId !== null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(idleId);
+        idleId = null;
+      }
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    const scanState = {
+      epoch,
+      cancelTimer,
+      promise: null as Promise<boolean> | null,
+      settled: false,
+      start: (): Promise<boolean> => {
+        if (scanState.promise) return scanState.promise;
+        if (scanState.settled || scanEpochRef.current !== epoch) {
+          scanState.settled = true;
+          return Promise.resolve(false);
+        }
+        scanState.promise = (async () => {
+          try {
+            return await runDeferredAndroidAttachAndScan(opened, epoch);
+          } catch {
+            return false;
+          } finally {
+            scanState.settled = true;
+            cancelTimer();
+            if (initialScanRef.current === scanState) {
+              initialScanRef.current = null;
+            }
+          }
+        })();
+        return scanState.promise;
+      },
+    };
+
+    initialScanRef.current = scanState;
+
+    const trigger = () => {
+      if (scanEpochRef.current !== epoch || scanState.settled) return;
+      void scanState.start();
+    };
+
+    const scheduleIdle = () => {
+      if (scanEpochRef.current !== epoch || scanState.settled) return;
+      if (typeof requestIdleCallback === 'function') {
+        idleId = requestIdleCallback(() => {
+          idleId = null;
+          trigger();
+        }, { timeout: 250 });
+      } else {
+        timeoutId = window.setTimeout(() => {
+          timeoutId = null;
+          trigger();
+        }, 0);
+      }
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        scheduleIdle();
+      });
+    } else {
+      scheduleIdle();
+    }
+  }, [runDeferredAndroidAttachAndScan]);
+
+  const activate = useCallback(async (current: WorkspaceEngine, options?: { deferAndroidScan?: boolean }) => {
+    cancelInitialScan();
+    const epoch = scanEpochRef.current;
     await operation.current; bases.current.clear(); hydratedNotes.current.clear(); logoUrlCache.current.clear(); queuedSaves.current.clear();
     bgSyncBackoff.current = { lastError: '', failures: 0, nextRetryAt: 0 };
+    if (options?.deferAndroidScan) {
+      await refresh(current, { fastBoot: true });
+      if (scanEpochRef.current !== epoch) return;
+      setEngine(current); setError('');
+      if (isAndroidNative() || hasAndroidBridge()) {
+        scheduleInitialScan(current, epoch);
+      }
+      return;
+    }
     if (isAndroidNative() && !current.attachedDirectory) {
       try {
         await current.attach(new InternalVaultDirectory(current.manifest.workspaceId));
@@ -121,40 +301,15 @@ export function useWorkspace() {
       }
     }
     await refresh(current); await current.local.remember(current.manifest); setEngine(current); setError('');
-  }, [refresh]);
+  }, [cancelInitialScan, refresh, scheduleInitialScan]);
 
   useEffect(() => {
     let active = true;
-    const attachAndroidDefaultStorage = async (opened: WorkspaceEngine) => {
-      const persistedDir = restorePersistedAndroidDirectory();
-      if (persistedDir) {
-        try {
-          await opened.attach(persistedDir);
-          await opened.scan();
-          return;
-        } catch {
-          // Revoked or unreadable SAF folder: clear preference and fall back cleanly.
-          clearPersistedAndroidDirectory();
-          await opened.detach().catch(() => undefined);
-        }
-      }
-      if (isAndroidNative()) {
-        try {
-          await opened.attach(new InternalVaultDirectory(opened.manifest.workspaceId));
-          await opened.scan();
-          await opened.publish().catch(() => undefined);
-        } catch {
-          // Keep local IndexedDB workspace active without error banners.
-        }
-      }
-    };
-
     void readPreference<Manifest>('last-workspace').then(async manifest => {
       if (!active) return;
       if (manifest) {
         const opened = await WorkspaceEngine.open(manifest);
-        await attachAndroidDefaultStorage(opened);
-        if (active) await activate(opened);
+        if (active) await activate(opened, { deferAndroidScan: true });
         return;
       }
       if (isAndroidNative()) {
@@ -212,6 +367,7 @@ export function useWorkspace() {
       const latestNote = currentEntry.note;
       const latestPrepare = currentEntry.prepare;
       try {
+        const hadRefresh = await ensureInitialScanSettled();
         const prepared = latestPrepare ? await latestPrepare(latestNote) : latestNote;
         const { note: packed } = await packNote(engine, prepared);
         const r = await engine.commit(
@@ -223,7 +379,9 @@ export function useWorkspace() {
         );
         bases.current.set(latestNote.id, [r.revisionId]);
         hydratedNotes.current.set(`${engine.manifest.workspaceId}:${r.revisionId}`, prepared);
-        if (latestPrepare) setNotes(items => items.map(n => n.id === latestNote.id ? prepared : n));
+        if (latestPrepare || hadRefresh) {
+          setNotes(items => items.some(n => n.id === latestNote.id) ? items.map(n => n.id === latestNote.id ? prepared : n) : [...items, prepared]);
+        }
         failed.current.delete(latestNote.id); setHasFailedDraft(failed.current.size > 0);
         setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
         setPending(engine.folderName ? await engine.pendingCount() : 0);
@@ -237,19 +395,21 @@ export function useWorkspace() {
 
     entry.promise = promise;
     return promise;
-  }, [engine, enqueue]);
+  }, [engine, enqueue, ensureInitialScanSettled]);
 
   const saveFolder = useCallback(async (folder: Folder) => {
     if (!engine) return;
     await enqueue(async () => {
+      await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'folder', value: folder }, bases.current.get(folder.id));
       bases.current.set(folder.id, [r.revisionId]); await refresh(engine); setStatus('Cihaza kaydedildi');
     });
-  }, [engine, enqueue, refresh]);
+  }, [engine, enqueue, ensureInitialScanSettled, refresh]);
 
   const removeFolderPermanently = useCallback(async (folderId: string) => {
     if (!engine) return;
     await flushEditor();
+    await ensureInitialScanSettled();
     await operation.current;
     const snapshot = await engine.snapshot();
     const folderState = snapshot.get(folderId);
@@ -277,16 +437,20 @@ export function useWorkspace() {
     if (!engine) return;
     setPaymentPlans(items => items.some(p => p.id === plan.id) ? items.map(p => p.id === plan.id ? plan : p) : [...items, plan]);
     await enqueue(async () => {
+      const hadRefresh = await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'payment-plan', value: plan }, bases.current.get(plan.id));
       bases.current.set(plan.id, [r.revisionId]);
+      if (hadRefresh) {
+        setPaymentPlans(items => items.some(p => p.id === plan.id) ? items.map(p => p.id === plan.id ? plan : p) : [...items, plan]);
+      }
       setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
       setPending(engine.folderName ? await engine.pendingCount() : 0);
     });
-  }, [engine, enqueue]);
+  }, [engine, enqueue, ensureInitialScanSettled]);
 
   const removePaymentPlanPermanently = useCallback(async (id: string) => {
     if (!engine) return;
-    await flushEditor(); await operation.current;
+    await flushEditor(); await ensureInitialScanSettled(); await operation.current;
     const state = (await engine.snapshot()).get(id);
     const head = state?.heads[0];
     if (!head || head.deleted || head.payload.kind !== 'payment-plan') return;
@@ -294,22 +458,26 @@ export function useWorkspace() {
     await engine.commit(head.payload, undefined, true);
     bases.current.delete(id);
     await refresh(engine);
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   const savePaymentEntry = useCallback(async (entry: PaymentEntry) => {
     if (!engine) return;
     setPaymentEntries(items => items.some(e => e.id === entry.id) ? items.map(e => e.id === entry.id ? entry : e) : [...items, entry]);
     await enqueue(async () => {
+      const hadRefresh = await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'payment-entry', value: entry }, bases.current.get(entry.id));
       bases.current.set(entry.id, [r.revisionId]);
+      if (hadRefresh) {
+        setPaymentEntries(items => items.some(e => e.id === entry.id) ? items.map(e => e.id === entry.id ? entry : e) : [...items, entry]);
+      }
       setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
       setPending(engine.folderName ? await engine.pendingCount() : 0);
     });
-  }, [engine, enqueue]);
+  }, [engine, enqueue, ensureInitialScanSettled]);
 
   const removePaymentEntryPermanently = useCallback(async (id: string) => {
     if (!engine) return;
-    await flushEditor(); await operation.current;
+    await flushEditor(); await ensureInitialScanSettled(); await operation.current;
     const state = (await engine.snapshot()).get(id);
     const head = state?.heads[0];
     if (!head || head.deleted || head.payload.kind !== 'payment-entry') return;
@@ -317,7 +485,7 @@ export function useWorkspace() {
     await engine.commit(head.payload, undefined, true);
     bases.current.delete(id);
     await refresh(engine);
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   const saveTask = useCallback(async (task: TaskRecord) => {
     if (!engine) return;
@@ -331,13 +499,25 @@ export function useWorkspace() {
       return next;
     });
     await enqueue(async () => {
+      const hadRefresh = await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'task', value: task }, bases.current.get(task.id), Boolean(task.deleted));
       if (task.deleted) bases.current.delete(task.id);
       else bases.current.set(task.id, [r.revisionId]);
+      if (hadRefresh) {
+        setTasks(items => {
+          const next = task.deleted
+            ? items.filter(t => t.id !== task.id)
+            : items.some(t => t.id === task.id)
+              ? items.map(t => t.id === task.id ? task : t)
+              : [...items, task];
+          tasksRef.current = next;
+          return next;
+        });
+      }
       setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
       setPending(engine.folderName ? await engine.pendingCount() : 0);
     });
-  }, [engine, enqueue]);
+  }, [engine, enqueue, ensureInitialScanSettled]);
 
   const createTask = useCallback(async (input: CreateTaskInput): Promise<TaskRecord | undefined> => {
     if (!engine) return undefined;
@@ -384,7 +564,7 @@ export function useWorkspace() {
 
   const deleteTask = useCallback(async (id: string) => {
     if (!engine) return;
-    await flushEditor(); await operation.current;
+    await flushEditor(); await ensureInitialScanSettled(); await operation.current;
     const state = (await engine.snapshot()).get(id);
     const head = state?.heads[0];
     if (!head || head.deleted || head.payload.kind !== 'task') return;
@@ -395,7 +575,7 @@ export function useWorkspace() {
     setTasks(items => items.filter(t => t.id !== id));
     await refresh(engine);
     setStatus('Cihaza kaydedildi');
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   const putLogoAsset = useCallback(async (bytes: Uint8Array, ext: string): Promise<string> => {
     if (!engine) throw new Error('Çalışma alanı hazır değil.');
@@ -434,6 +614,7 @@ export function useWorkspace() {
     const match = /^assets\/([a-f0-9]{64})\.[a-z0-9]{1,8}$/.exec(assetPath);
     if (!match || !LOGO_ASSET_PATH_RE.test(assetPath) || bytes.length === 0) return false;
     try {
+      await ensureInitialScanSettled();
       const copy = new Uint8Array(bytes);
       const digest = await sha256(copy);
       if (digest !== match[1]) return false;
@@ -445,13 +626,15 @@ export function useWorkspace() {
     } catch {
       return false;
     }
-  }, [engine]);
+  }, [engine, ensureInitialScanSettled]);
 
   const sync = useCallback(async (background = false) => {
     if (!engine) return;
+    if (background && initialScanRef.current && !initialScanRef.current.settled) return;
     if (background && !engine.folderName) return;
     if (background && Date.now() < bgSyncBackoff.current.nextRetryAt) return;
     if (!background) await flushEditor();
+    await ensureInitialScanSettled();
     await operation.current;
     if (failed.current.size) {
       if (background) return;
@@ -495,11 +678,12 @@ export function useWorkspace() {
         setError(msg);
       }
     }
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   const detachDirectory = useCallback(async () => {
     if (!engine) return;
     await flushEditor();
+    await ensureInitialScanSettled();
     await operation.current;
     await engine.detach();
     if (hasAndroidBridge()) {
@@ -514,7 +698,7 @@ export function useWorkspace() {
     bgSyncBackoff.current = { lastError: '', failures: 0, nextRetryAt: 0 };
     setError('');
     await refresh(engine);
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   useEffect(() => {
     let active = true;
@@ -568,7 +752,7 @@ export function useWorkspace() {
 
   const resolve = async (id: string, selected: Revision, reviewedHeads: string[]) => {
     if (!engine) return;
-    await flushEditor(); await operation.current;
+    await flushEditor(); await ensureInitialScanSettled(); await operation.current;
     const r = await engine.commit(selected.payload, reviewedHeads, selected.deleted, reviewedHeads);
     if (r.deleted) bases.current.delete(id);
     else bases.current.set(id, [r.revisionId]);
@@ -577,7 +761,7 @@ export function useWorkspace() {
   const removeManyPermanently = async (ids: string[]) => {
     if (!engine || !ids.length) return;
     const idSet = new Set(ids);
-    await flushEditor(); await operation.current;
+    await flushEditor(); await ensureInitialScanSettled(); await operation.current;
     const snapshot = await engine.snapshot();
     for (const [entityId, state] of snapshot) {
       const head = state.heads[0];
@@ -591,7 +775,7 @@ export function useWorkspace() {
     await refresh(engine);
   };
   const removePermanently = async (id: string) => removeManyPermanently([id]);
-  const drain = async () => { await flushEditor(); await operation.current; if (failed.current.size) throw new Error('Kaydedilemeyen taslak korunuyor. Önce kaydı yeniden deneyin.'); };
+  const drain = async () => { await flushEditor(); await ensureInitialScanSettled(); await operation.current; if (failed.current.size) throw new Error('Kaydedilemeyen taslak korunuyor. Önce kaydı yeniden deneyin.'); };
   const retry = async () => { for (const draft of [...failed.current.values()]) await save(draft.note, draft.prepare); if (!failed.current.size) setError(''); };
   return {
     engine, loading, notes, folders, paymentPlans, paymentEntries, tasks, states, status, pending, isSaving, isInternalVault, error, hasFailedDraft,

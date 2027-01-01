@@ -375,7 +375,7 @@ export function PaymentPlanDialog({
       subtitle={
         isEditing
           ? 'Plan bilgilerini ve yenileme tarihini güncelle.'
-          : 'Üç alanla hızlıca ekle; ek ayarlar için Detaylar bölümünü aç.'
+          : 'Üç sade satırla hızlıca ekle; diğer seçenekler Detaylar içinde.'
       }
       size="md"
       onClose={onClose}
@@ -397,8 +397,8 @@ export function PaymentPlanDialog({
           </div>
         )}
 
-        {/* 1. Core Field: Ad / Site */}
-        <FormField label="Ad / Site" htmlFor="plan-name-input" required>
+        {/* 1. Core Field: Ne ödüyorsun? */}
+        <FormField label="Ne ödüyorsun?" htmlFor="plan-name-input" required>
           <div className="payment-input-wrap">
             <PaymentLogo
               name={name || 'Ö'}
@@ -415,47 +415,20 @@ export function PaymentPlanDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={120}
-              placeholder="ör. Netflix, Spotify, Kira, netflix.com"
+              placeholder="ör. Netflix, Spotify, Kira"
               autoFocus
             />
-            {resolvedDomain && inTauri && (
-              <button
-                type="button"
-                className="payment-icon-btn"
-                title="Logoyu getir / yenile"
-                aria-label="Logoyu getir"
-                disabled={logoBusy}
-                onClick={() => {
-                  setCustomLogoLocked(false);
-                  void fetchLogoForDomain(resolvedDomain, true);
-                }}
-              >
-                {logoBusy ? <Loader2 size={15} className="payment-spin" /> : <RefreshCw size={15} />}
-              </button>
-            )}
           </div>
-          {(resolvedDomain || logoBusy || logoFeedback) && (
-            <div className="payment-brand-hint">
-              {resolvedDomain && (
-                <span className="payment-domain-pill">
-                  <Globe size={11} aria-hidden="true" />
-                  {resolvedDomain}
-                </span>
-              )}
-              {logoBusy && <span>Logo alınıyor...</span>}
-              {!logoBusy && logoFeedback && <span>{logoFeedback}</span>}
-            </div>
-          )}
         </FormField>
 
-        {/* 2. Core Field: Tutar + Para Birimi */}
-        <FormField label="Tutar" htmlFor="plan-amount-input" required>
+        {/* 2. Core Field: Ne kadar? */}
+        <FormField label="Ne kadar?" htmlFor="plan-amount-input" required>
           <div className="payment-form-row">
             <input
               id="plan-amount-input"
               type="text"
               inputMode="decimal"
-              className="payment-input"
+              className="payment-input tabular-nums"
               value={amountText}
               onChange={(e) => setAmountText(e.target.value)}
               placeholder="0,00"
@@ -473,11 +446,11 @@ export function PaymentPlanDialog({
           </div>
         </FormField>
 
-        {/* 3. Core Field: Tarih + Sıklık */}
+        {/* 3. Core Field: Ne zaman? */}
         <div className="payment-form-grid-2">
-          <FormField label="Tarih" htmlFor="plan-due-date" required>
+          <FormField label="Ne zaman?" htmlFor="plan-due-date" required>
             <div className="payment-date-field">
-              <span className="payment-date-display" aria-hidden="true">
+              <span className="payment-date-display tabular-nums" aria-hidden="true">
                 {nextDueDate ? formatIsoDateTr(nextDueDate) : 'GG.AA.YYYY'}
               </span>
               <Calendar size={15} className="payment-date-icon" aria-hidden="true" />
@@ -491,7 +464,7 @@ export function PaymentPlanDialog({
               />
             </div>
           </FormField>
-          <FormField label="Sıklık">
+          <FormField label="Tekrar">
             <SegmentedControl<PaymentCadence>
               value={cadence}
               onChange={setCadence}
@@ -620,7 +593,7 @@ export function PaymentPlanDialog({
               </label>
             </div>
 
-            <FormField label="Özel site adresi ve logo" htmlFor="plan-site-domain">
+            <FormField label="Site adresi ve logo" htmlFor="plan-site-domain">
               <input
                 id="plan-site-domain"
                 type="text"
@@ -629,6 +602,23 @@ export function PaymentPlanDialog({
                 onChange={(e) => setSiteDomainOverride(e.target.value)}
                 placeholder="ör. netflix.com"
               />
+              {(resolvedDomain || logoBusy || logoFeedback) && (
+                <div className="payment-brand-hint">
+                  {resolvedDomain && (
+                    <span className="payment-domain-pill">
+                      <Globe size={11} aria-hidden="true" />
+                      {resolvedDomain}
+                    </span>
+                  )}
+                  {logoBusy && (
+                    <span className="inline-flex items-center gap-1">
+                      <Loader2 size={12} className="payment-spin" aria-hidden="true" />
+                      Logo alınıyor...
+                    </span>
+                  )}
+                  {!logoBusy && logoFeedback && <span>{logoFeedback}</span>}
+                </div>
+              )}
               <div className="payment-logo-actions">
                 <button
                   type="button"

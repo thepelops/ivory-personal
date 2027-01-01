@@ -49,10 +49,10 @@ const SHORT_DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month:
 const SHORT_TIME_FMT = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const NUM_FMT = new Intl.NumberFormat('tr-TR');
 
-const CHART_HEIGHT = 220;
-const CHART_TOP_PAD = 20;
+const CHART_HEIGHT_DESKTOP = 220;
+const CHART_HEIGHT_MOBILE = 160;
+const CHART_TOP_PAD = 18;
 const CHART_BOTTOM_PAD = 6;
-const CHART_INNER_HEIGHT = CHART_HEIGHT - CHART_TOP_PAD - CHART_BOTTOM_PAD;
 
 function formatDuration(totalMinutes: number): string {
   const safe = Math.max(0, Math.floor(totalMinutes));
@@ -117,6 +117,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [chartModeOverride, setChartModeOverride] = useState<ChartMode | null>(null);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [plotWidth, setPlotWidth] = useState(440);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mql.matches);
+    sync();
+    mql.addEventListener('change', sync);
+    return () => mql.removeEventListener('change', sync);
+  }, []);
+
+  const chartHeight = isMobileViewport ? CHART_HEIGHT_MOBILE : CHART_HEIGHT_DESKTOP;
+  const chartInnerHeight = chartHeight - CHART_TOP_PAD - CHART_BOTTOM_PAD;
 
   const resolvedTodayIso = todayIso || getTodayIso();
   const todayLabel = useMemo(() => DATE_HEADER_FMT.format(new Date()), []);
@@ -256,8 +273,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return Math.ceil(rawMax / 4) * 4;
   }, [last7DaysCombined, isFocusMode]);
 
-  const y0 = CHART_TOP_PAD + CHART_INNER_HEIGHT;
-  const y50 = CHART_TOP_PAD + CHART_INNER_HEIGHT / 2;
+  const y0 = CHART_TOP_PAD + chartInnerHeight;
+  const y50 = CHART_TOP_PAD + chartInnerHeight / 2;
   const y100 = CHART_TOP_PAD;
   const slotWidth = plotWidth / Math.max(1, last7DaysCombined.length);
   const trackGap = Math.max(6, Math.min(12, Math.round(slotWidth * 0.16)));
@@ -276,11 +293,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         const secondaryVal = isFocusMode ? day.focusAudioMin : day.taskEvents + day.paymentEvents;
         const totalVal = isFocusMode ? day.totalMin : day.totalEvents;
 
-        let primaryH = primaryVal > 0 ? Math.max(4, (primaryVal / chartMax) * CHART_INNER_HEIGHT) : 0;
-        let secondaryH = secondaryVal > 0 ? Math.max(4, (secondaryVal / chartMax) * CHART_INNER_HEIGHT) : 0;
+        let primaryH = primaryVal > 0 ? Math.max(4, (primaryVal / chartMax) * chartInnerHeight) : 0;
+        let secondaryH = secondaryVal > 0 ? Math.max(4, (secondaryVal / chartMax) * chartInnerHeight) : 0;
         const stackedH = primaryH + secondaryH;
-        if (stackedH > CHART_INNER_HEIGHT) {
-          const scale = CHART_INNER_HEIGHT / stackedH;
+        if (stackedH > chartInnerHeight) {
+          const scale = chartInnerHeight / stackedH;
           primaryH *= scale;
           secondaryH *= scale;
         }
@@ -291,7 +308,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         return { day, idx, trackX, cx, barX, primaryH, secondaryH, totalVal, primaryY, secondaryY, totalY };
       }),
-    [last7DaysCombined, slotWidth, trackGap, barWidth, chartMax, y0, isFocusMode],
+    [last7DaysCombined, slotWidth, trackGap, barWidth, chartMax, chartInnerHeight, y0, isFocusMode],
   );
 
   const openTaskCount = useMemo(() => {
@@ -379,41 +396,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </header>
 
-        {/* KPI Özeti Bandı */}
-        <div className="border-b border-[var(--border-subtle)]">
-          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
-            <div className="py-4 sm:py-5 sm:pr-6 flex flex-col justify-between gap-2">
-              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center gap-1.5">
+        {/* KPI Özeti Bandı (Mobilde 2×2 kompakt kartlar, masaüstünde 4 sütun) */}
+        <div className="py-4 sm:py-5 border-b border-[var(--border-subtle)] space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="p-3.5 sm:p-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col justify-between gap-2 min-w-0">
+              <div className="text-[11.5px] sm:text-xs leading-4 text-[var(--text-muted)] inline-flex items-center gap-1.5">
                 <Flame size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
-                <span>Seri</span>
+                <span className="truncate">Seri</span>
               </div>
-              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+              <div className="text-[20px] sm:text-[26px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
                 {NUM_FMT.format(stats.streakDays)}{' '}
-                <span className="text-sm font-medium text-[var(--text-secondary)]">gün</span>
+                <span className="text-[12px] sm:text-sm font-medium text-[var(--text-secondary)]">gün</span>
               </div>
             </div>
-            <div className="py-4 sm:py-5 sm:px-6 flex flex-col justify-between gap-2">
-              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center">Odak süresi</div>
-              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+            <div className="p-3.5 sm:p-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col justify-between gap-2 min-w-0">
+              <div className="text-[11.5px] sm:text-xs leading-4 text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                <Timer size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                <span className="truncate">Odak süresi</span>
+              </div>
+              <div className="text-[20px] sm:text-[26px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
                 {formatDuration(focusMin)}
               </div>
             </div>
-            <div className="py-4 sm:py-5 sm:pl-6 flex flex-col justify-between gap-2">
-              <div className="text-xs leading-4 min-h-[18px] text-[var(--text-muted)] inline-flex items-center">Pomodoro oturumu</div>
-              <div className="text-2xl sm:text-[28px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+            <div className="p-3.5 sm:p-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col justify-between gap-2 min-w-0">
+              <div className="text-[11.5px] sm:text-xs leading-4 text-[var(--text-muted)] inline-flex items-center truncate">
+                Pomodoro
+              </div>
+              <div className="text-[20px] sm:text-[26px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
                 {NUM_FMT.format(stats.pomodoroSessions)}
               </div>
             </div>
+            <div className="p-3.5 sm:p-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col justify-between gap-2 min-w-0">
+              <div className="text-[11.5px] sm:text-xs leading-4 text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                <CheckSquare size={13} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                <span className="truncate">Açık görev</span>
+              </div>
+              <div className="text-[20px] sm:text-[26px] font-bold tabular-nums leading-none tracking-tight text-[var(--text-strong)]">
+                {NUM_FMT.format(openTaskCount)}
+              </div>
+            </div>
           </div>
+
           {focusMin === 0 && stats.streakDays === 0 && (
-            <p className="pb-4 text-xs text-[var(--text-muted)] !m-0">
-              Henüz odak kaydı yok. İlk oturumdan sonra seri ve süreler burada görünür.
-            </p>
+            <div
+              className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)]"
+              style={{ backgroundColor: 'var(--bg-elevated)' }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0 text-xs text-[var(--text-secondary)]">
+                <Timer size={14} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+                <span className="leading-snug">
+                  Henüz odak kaydı yok. İlk oturumdan sonra seri ve süreler burada görünür.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('pdfs')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)] hover:underline shrink-0 cursor-pointer"
+              >
+                <span>Odak başlat</span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </button>
+            </div>
           )}
         </div>
 
         {/* Ana 2 Sütunlu Alan */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.85fr)] items-stretch">
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.85fr)] lg:items-start">
           {/* Sol Sütun — Genişleyen Grafik Alanı */}
           <section
             className="py-6 lg:pr-8 flex flex-col gap-5 min-w-0"
@@ -492,7 +540,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-stretch gap-2.5 pt-1">
               <div
                 className="relative w-7 shrink-0 text-xs leading-none tabular-nums text-[var(--text-muted)] select-none"
-                style={{ height: `${CHART_HEIGHT}px` }}
+                style={{ height: `${chartHeight}px` }}
                 aria-hidden="true"
               >
                 <span className="absolute right-0 -translate-y-1/2" style={{ top: `${y100}px` }}>{chartMax}</span>
@@ -501,11 +549,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div className="flex-1 min-w-0">
-                <div ref={chartContainerRef} className="w-full" style={{ height: `${CHART_HEIGHT}px` }}>
+                <div ref={chartContainerRef} className="w-full" style={{ height: `${chartHeight}px` }}>
                   <svg
                     width={plotWidth}
-                    height={CHART_HEIGHT}
-                    viewBox={`0 0 ${plotWidth} ${CHART_HEIGHT}`}
+                    height={chartHeight}
+                    viewBox={`0 0 ${plotWidth} ${chartHeight}`}
                     className="w-full h-full block"
                     role="img"
                     aria-label={
@@ -534,7 +582,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             x={p.trackX}
                             y={CHART_TOP_PAD}
                             width={trackWidth}
-                            height={CHART_INNER_HEIGHT}
+                            height={chartInnerHeight}
                             rx={3}
                             style={{ fill: isSelected ? 'var(--accent-soft)' : 'transparent' }}
                           />

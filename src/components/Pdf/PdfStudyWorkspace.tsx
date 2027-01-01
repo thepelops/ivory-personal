@@ -1285,7 +1285,18 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
             </button>
 
             {timerOpen && (
-              <div className="pdf-timer-popover" role="dialog" aria-label="Odak ve ortam sesi stüdyosu">
+              <div
+                className="pdf-timer-popover"
+                role="dialog"
+                aria-label="Odak ve ortam sesi stüdyosu"
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border-strong)',
+                  borderTop: '2px solid var(--accent-primary)',
+                  borderRadius: 'var(--radius-lg)',
+                  boxShadow: 'var(--shadow-elevated)',
+                }}
+              >
                 <div className="pdf-timer-header">
                   <div className="pdf-timer-header-title">
                     <Timer className="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -1294,6 +1305,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   <button
                     type="button"
                     className="pdf-timer-close-btn"
+                    style={{ borderRadius: 'var(--radius-md)' }}
                     onClick={() => setTimerOpen(false)}
                     aria-label="Odak panelini kapat"
                   >
@@ -1301,10 +1313,16 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   </button>
                 </div>
 
-                <div className="pdf-timer-modes" role="tablist" aria-label="Sayaç modu">
+                <div
+                  className="pdf-timer-modes"
+                  role="tablist"
+                  aria-label="Sayaç modu"
+                  style={{ borderRadius: 'var(--radius-md)' }}
+                >
                   <button
                     type="button"
                     role="tab"
+                    style={{ borderRadius: 'var(--radius-md)' }}
                     aria-selected={timerMode === 'pomodoro'}
                     aria-pressed={timerMode === 'pomodoro'}
                     onClick={() => switchTimerMode('pomodoro')}
@@ -1314,6 +1332,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   <button
                     type="button"
                     role="tab"
+                    style={{ borderRadius: 'var(--radius-md)' }}
                     aria-selected={timerMode === 'stopwatch'}
                     aria-pressed={timerMode === 'stopwatch'}
                     onClick={() => switchTimerMode('stopwatch')}
@@ -1322,7 +1341,13 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                   </button>
                 </div>
 
-                <div className={`pdf-timer-display-card${timerRunning ? ' is-running' : ''}${timerCompleted ? ' is-completed' : ''}`}>
+                <div
+                  className={`pdf-timer-display-card${timerRunning ? ' is-running' : ''}${timerCompleted ? ' is-completed' : ''}`}
+                  style={{
+                    background: timerCompleted ? 'var(--good-soft)' : 'var(--bg-elevated)',
+                    borderRadius: 'var(--radius-lg)',
+                  }}
+                >
                   <span className="pdf-timer-status-label">
                     {timerCompleted
                       ? 'Süre tamamlandı'
@@ -1401,6 +1426,7 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                       <button
                         key={preset.minutes}
                         type="button"
+                        style={{ borderRadius: 'var(--radius-md)' }}
                         aria-pressed={pomodoroMinutes === preset.minutes}
                         aria-label={`${preset.minutes} dakika Pomodoro (${preset.label})`}
                         onClick={() => selectPomodoroPreset(preset.minutes)}
@@ -1413,13 +1439,19 @@ export const PdfStudyWorkspace: React.FC<PdfStudyWorkspaceProps> = ({
                 )}
 
                 <div className="pdf-timer-controls">
-                  <button type="button" className="is-primary" onClick={toggleTimerRunning}>
+                  <button
+                    type="button"
+                    className="is-primary"
+                    style={{ borderRadius: 'var(--radius-md)' }}
+                    onClick={toggleTimerRunning}
+                  >
                     {timerRunning ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
                     <span>{timerRunning ? 'Duraklat' : timerCompleted ? 'Tekrar Başlat' : 'Başlat'}</span>
                   </button>
                   <button
                     type="button"
                     className="is-reset"
+                    style={{ borderRadius: 'var(--radius-md)' }}
                     onClick={resetTimer}
                     aria-label="Sayacı sıfırla"
                     title="Sıfırla"

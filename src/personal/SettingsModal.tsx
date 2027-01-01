@@ -58,6 +58,7 @@ import {
   type UpdateProgressEvent,
 } from '../utils/appUpdater';
 import { PersonalSelect } from '../components/PersonalSelect';
+import { AMBIENT_TRACKS, METRONOME_TONES } from '../utils/focusAudio';
 import { PersonalDialog } from './PersonalDialogs';
 import { FormSection } from './ui/Primitives';
 import './settings-modal.css';
@@ -1262,6 +1263,51 @@ export function SettingsModal({
               </span>
             </li>
           </ul>
+        </FormSection>
+
+        <FormSection
+          title="Ses kaynakları ve lisanslar"
+          description="Ortam kayıtları (CC0) ve metronom örnekleri (BSD-3-Clause)."
+          collapsible
+          defaultOpen={false}
+        >
+          <div className="personal-settings-rows">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+                Ortam kayıtları Freesound’dan (CC0). Metronom örnekleri biner88/metronome projesinden (BSD-3-Clause).
+              </p>
+              {AMBIENT_TRACKS.map(track => (
+                <a
+                  key={track.id}
+                  href={track.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--text-secondary)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+                >
+                  {track.label} · {track.author}
+                </a>
+              ))}
+              {METRONOME_TONES.map(track => (
+                <a
+                  key={track.id}
+                  href={track.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--text-secondary)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+                >
+                  Metronom / {track.label} · {track.author}
+                </a>
+              ))}
+              <a
+                href="/audio/metronome/LICENSE.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: 'var(--text-secondary)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+              >
+                Metronom örneklerinin lisansı
+              </a>
+            </div>
+          </div>
         </FormSection>
       </>
     );

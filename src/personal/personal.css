@@ -805,9 +805,9 @@ html[data-ivory-personal] .select-all {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin-bottom: 8px;
 }
 
 .personal-home-stats {
@@ -869,6 +869,7 @@ html[data-ivory-personal] .select-all {
 .personal-quick-create button > svg:last-child {
   margin-left: auto;
   color: var(--text-muted);
+  opacity: 0.65;
   flex-shrink: 0;
 }
 
@@ -957,50 +958,91 @@ html[data-ivory-personal] .select-all {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 12px;
-  padding: 10px 2px;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12.5px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.personal-today-bar > button {
+.personal-today-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-right: 2px;
+}
+
+.personal-today-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.personal-today-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 5px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
   color: var(--text-secondary);
-  font-size: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  transition: color var(--dur-fast) ease;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 
-.personal-today-bar > button:hover {
+.personal-today-chip > svg {
+  color: var(--accent-primary);
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.personal-today-chip:hover {
   color: var(--text-primary);
+  border-color: var(--accent-border);
+  background: var(--bg-hover);
 }
 
-.personal-today-bar .is-alert {
+.personal-today-chip.is-alert {
+  color: var(--accent-warm);
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+}
+
+.personal-today-chip.is-alert > svg {
   color: var(--accent-warm);
 }
 
 .personal-today-sep {
-  color: var(--text-muted);
-  user-select: none;
+  display: none;
 }
 
 .personal-today-bar .personal-today-focus {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
   color: var(--accent-primary);
+  font-size: 12.5px;
   font-weight: 600;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 
 .personal-today-bar .personal-today-focus:hover {
   color: var(--text-strong);
+  border-color: var(--accent-primary);
 }
 
 .personal-section-heading {
@@ -1012,11 +1054,11 @@ html[data-ivory-personal] .select-all {
 }
 
 .personal-section-heading h2 {
-  font-size: 12px;
+  font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-primary);
   margin: 0;
 }
 
@@ -3896,7 +3938,8 @@ html[data-ivory-personal] .studio-document mark {
     width: 38px;
     height: 38px;
   }
-  .personal-today-bar > button {
+  .personal-today-bar > button,
+  .personal-today-chip {
     min-height: 38px;
   }
   .personal-nav nav { gap: 2px; }
@@ -3981,19 +4024,26 @@ html[data-ivory-personal] .studio-document mark {
   .personal-editor-open .personal-list { display: none; }
   .personal-home { padding: 16px 14px max(20px, var(--safe-bottom)); }
   .personal-today-bar {
-    gap: 6px 10px;
-    padding: 10px 2px 12px;
+    gap: 8px;
+    padding: 10px 0 12px;
+  }
+  .personal-today-chips {
+    width: 100%;
+    gap: 6px;
+  }
+  .personal-today-chip {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 12px;
   }
   .personal-today-bar .personal-today-focus {
     margin-left: 0;
     width: 100%;
     justify-content: center;
-    margin-top: 4px;
+    margin-top: 2px;
     padding: 0 14px;
-    min-height: 38px;
-    border: 1px solid var(--accent-border);
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
+    min-height: 40px;
+    border-radius: var(--radius-md);
   }
   /* P0-3: Hide crowded graph canvas & zoom HUD on mobile empty/zero-links overlay */
   .mnv-stage.is-empty-state .mnv-canvas,
@@ -4009,10 +4059,14 @@ html[data-ivory-personal] .studio-document mark {
     width: 100%;
     justify-content: flex-start;
   }
+  .personal-home-meta { margin-bottom: 6px; }
   .personal-home h1 { font-size: 34px; }
   .personal-home-intro { font-size: 12.5px; }
-  .personal-quick-create { margin: 18px 0 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-quick-create { margin: 18px 0 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .personal-quick-create button { min-height: 48px; padding: 10px 12px; font-size: 12px; gap: 8px; }
+  .personal-section-heading { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+  .personal-recent { gap: 6px; margin-top: 10px; }
+  .personal-recent > button { background: var(--bg-card); border-color: var(--border-subtle); }
   .personal-continue-card { padding: 12px 14px; gap: 12px; }
   .personal-home-storage { flex-wrap: wrap; gap: 12px; padding-top: 18px; margin-top: 20px; }
   .personal-home-storage > div { flex: 1; }

@@ -15,6 +15,17 @@ async function fastSha256(bytes: Uint8Array, cacheable = false): Promise<string>
   return digest;
 }
 
+function directoryIdentity(directory: WorkspaceDirectory): string | undefined {
+  const candidate = directory as WorkspaceDirectory & { treeUri?: unknown; workspaceId?: unknown };
+  if (typeof candidate.treeUri === 'string' && candidate.treeUri.length > 0) {
+    return `android-saf:${candidate.treeUri}`;
+  }
+  if (typeof candidate.workspaceId === 'string' && candidate.workspaceId.length > 0) {
+    return `internal-vault:${candidate.workspaceId}`;
+  }
+  return undefined;
+}
+
 export interface CommitOptions {
   coalesceWindowMs?: number;
 }
@@ -40,10 +51,12 @@ export class WorkspaceEngine {
   private serial<T>(work: () => Promise<T>): Promise<T> { const task = this.tail.then(work); this.tail = task.catch(() => undefined); return task; }
   get folderName() { return this.directory?.name; }
   get attachedDirectory() { return this.directory; }
+  private lastDirPrefKey() { return `last-synced-dir:${this.manifest.workspaceId}`; }
+  async cachedPendingCount() {
+    return this.local.cachedPendingCount();
+  }
   async pendingCount() {
-    let count = 0;
-    for (const file of await this.local.files()) if (file.pending) count++;
-    return count;
+    return this.local.pendingCount();
   }
   async revisions(): Promise<Revision[]> {
     const version = this.local.version();
@@ -51,8 +64,7 @@ export class WorkspaceEngine {
       return this.snapshotCache.revisions;
     }
     const result: Revision[] = [];
-    for (const file of await this.local.files()) {
-      if (!file.path.startsWith('records/')) continue;
+    for (const file of await this.local.filesWithPrefix('records/')) {
       const cacheKey = `${this.manifest.workspaceId}/${file.path}`;
       const cached = verifiedRevisionCache.get(cacheKey);
       let r: Revision | null;
@@ -124,17 +136,34 @@ export class WorkspaceEngine {
   async attach(directory: WorkspaceDirectory) {
     return this.serial(async () => {
       await this.checkDirectory(directory);
+      const dirKey = directoryIdentity(directory);
+      const sameInMemory = this.directory === directory;
+      const lastDir = dirKey ? await readPreference<string | null>(this.lastDirPrefKey()) : null;
       this.directory = directory;
       this.scannedPaths.clear();
+      // Skip rewriting pending flags when re-attaching the exact same persistent
+      // destination so already-synced files are not re-queued on every cold start.
+      if (sameInMemory || (dirKey && lastDir === dirKey)) {
+        return;
+      }
       // A newly selected destination must receive every local file, even if it was
       // previously published to another folder.
-      await this.local.put((await this.local.files()).map(f => ({ ...f, pending: true })));
+      const toMark = (await this.local.files())
+        .filter(f => !f.pending)
+        .map(f => ({ ...f, pending: true }));
+      if (toMark.length > 0) {
+        await this.local.put(toMark);
+      }
+      if (dirKey) {
+        await writePreference(this.lastDirPrefKey(), dirKey);
+      }
     });
   }
   async detach() {
     return this.serial(async () => {
       this.directory = undefined;
       this.scannedPaths.clear();
+      await writePreference(this.lastDirPrefKey(), null);
     });
   }
   private async checkDirectory(directory = this.directory) {
@@ -149,7 +178,7 @@ export class WorkspaceEngine {
     return this.serial(async () => {
       if (!this.directory) return;
       await this.checkDirectory();
-      const files = (await this.local.files()).filter(f => f.pending).sort((a, b) => a.path === 'workspace.json' ? -1 : b.path === 'workspace.json' ? 1 : a.path.localeCompare(b.path));
+      const files = (await this.local.pendingFiles()).sort((a, b) => a.path === 'workspace.json' ? -1 : b.path === 'workspace.json' ? 1 : a.path.localeCompare(b.path));
       for (const file of files) {
         const existing = await this.directory.read(file.path);
         const fileHash = await fastSha256(file.bytes, true);
