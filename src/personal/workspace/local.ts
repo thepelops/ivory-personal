@@ -148,6 +148,8 @@ export class LocalStore {
       const filesStore = tx.objectStore('files');
       const prefsStore = tx.objectStore('preferences');
       let result: LocalFile[] = [];
+      let seededFullMap: Map<string, LocalFile> | null = null;
+      let seededRecordsMap: Map<string, LocalFile> | null = null;
       const req = filesStore.index('workspace').getAll(this.workspaceId);
       req.onsuccess = () => {
         const all = (req.result || []) as LocalFile[];
@@ -164,11 +166,15 @@ export class LocalStore {
           }
         }
         result = pending;
+        seededFullMap = fullMap;
+        seededRecordsMap = recordsMap;
         prefsStore.put(paths, pendingKey);
-        workspaceFilesCache.set(this.workspaceId, fullMap);
-        workspaceRecordsCache.set(this.workspaceId, recordsMap);
       };
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => {
+        if (seededFullMap) workspaceFilesCache.set(this.workspaceId, seededFullMap);
+        if (seededRecordsMap) workspaceRecordsCache.set(this.workspaceId, seededRecordsMap);
+        resolve(result);
+      };
       tx.onabort = tx.onerror = () => reject(tx.error || req.error || new Error('Cihaza kaydedilemedi.'));
     });
   }

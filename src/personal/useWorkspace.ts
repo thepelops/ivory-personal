@@ -59,6 +59,7 @@ export function useWorkspace() {
   const operation = useRef<Promise<unknown>>(Promise.resolve());
   const count = useRef(0);
   const scanEpochRef = useRef(0);
+  const refreshSeqRef = useRef(0);
   const initialScanRef = useRef<{
     epoch: number;
     cancelTimer: () => void;
@@ -128,6 +129,7 @@ export function useWorkspace() {
         hydratedNotes.current.delete(key);
       }
     }
+    refreshSeqRef.current += 1;
     setStates(new Map(snapshot)); setNotes(nextNotes); setFolders(nextFolders); setPaymentPlans(nextPaymentPlans); setPaymentEntries(nextPaymentEntries); setTasks(nextTasks);
     if (options?.fastBoot) {
       const cachedPending = await current.cachedPendingCount();
@@ -349,6 +351,7 @@ export function useWorkspace() {
 
   const save = useCallback(async (note: Note, prepare?: (note: Note) => Promise<Note>) => {
     if (!engine) return;
+    const enqueueRefreshSeq = refreshSeqRef.current;
     if (!prepare) setNotes(items => items.some(n => n.id === note.id) ? items.map(n => n.id === note.id ? note : n) : [...items, note]);
 
     const existingQueue = queuedSaves.current.get(note.id);
@@ -367,7 +370,7 @@ export function useWorkspace() {
       const latestNote = currentEntry.note;
       const latestPrepare = currentEntry.prepare;
       try {
-        const hadRefresh = await ensureInitialScanSettled();
+        await ensureInitialScanSettled();
         const prepared = latestPrepare ? await latestPrepare(latestNote) : latestNote;
         const { note: packed } = await packNote(engine, prepared);
         const r = await engine.commit(
@@ -379,7 +382,7 @@ export function useWorkspace() {
         );
         bases.current.set(latestNote.id, [r.revisionId]);
         hydratedNotes.current.set(`${engine.manifest.workspaceId}:${r.revisionId}`, prepared);
-        if (latestPrepare || hadRefresh) {
+        if (latestPrepare || refreshSeqRef.current !== enqueueRefreshSeq) {
           setNotes(items => items.some(n => n.id === latestNote.id) ? items.map(n => n.id === latestNote.id ? prepared : n) : [...items, prepared]);
         }
         failed.current.delete(latestNote.id); setHasFailedDraft(failed.current.size > 0);
@@ -431,16 +434,17 @@ export function useWorkspace() {
     bases.current.delete(folderId);
     await refresh(engine);
     setStatus('Cihaza kaydedildi');
-  }, [engine, refresh]);
+  }, [engine, ensureInitialScanSettled, refresh]);
 
   const savePaymentPlan = useCallback(async (plan: PaymentPlan) => {
     if (!engine) return;
+    const enqueueRefreshSeq = refreshSeqRef.current;
     setPaymentPlans(items => items.some(p => p.id === plan.id) ? items.map(p => p.id === plan.id ? plan : p) : [...items, plan]);
     await enqueue(async () => {
-      const hadRefresh = await ensureInitialScanSettled();
+      await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'payment-plan', value: plan }, bases.current.get(plan.id));
       bases.current.set(plan.id, [r.revisionId]);
-      if (hadRefresh) {
+      if (refreshSeqRef.current !== enqueueRefreshSeq) {
         setPaymentPlans(items => items.some(p => p.id === plan.id) ? items.map(p => p.id === plan.id ? plan : p) : [...items, plan]);
       }
       setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
@@ -462,12 +466,13 @@ export function useWorkspace() {
 
   const savePaymentEntry = useCallback(async (entry: PaymentEntry) => {
     if (!engine) return;
+    const enqueueRefreshSeq = refreshSeqRef.current;
     setPaymentEntries(items => items.some(e => e.id === entry.id) ? items.map(e => e.id === entry.id ? entry : e) : [...items, entry]);
     await enqueue(async () => {
-      const hadRefresh = await ensureInitialScanSettled();
+      await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'payment-entry', value: entry }, bases.current.get(entry.id));
       bases.current.set(entry.id, [r.revisionId]);
-      if (hadRefresh) {
+      if (refreshSeqRef.current !== enqueueRefreshSeq) {
         setPaymentEntries(items => items.some(e => e.id === entry.id) ? items.map(e => e.id === entry.id ? entry : e) : [...items, entry]);
       }
       setStatus(failed.current.size ? 'Kayıt başarısız' : 'Cihaza kaydedildi');
@@ -489,6 +494,7 @@ export function useWorkspace() {
 
   const saveTask = useCallback(async (task: TaskRecord) => {
     if (!engine) return;
+    const enqueueRefreshSeq = refreshSeqRef.current;
     setTasks(items => {
       const next = task.deleted
         ? items.filter(t => t.id !== task.id)
@@ -499,11 +505,11 @@ export function useWorkspace() {
       return next;
     });
     await enqueue(async () => {
-      const hadRefresh = await ensureInitialScanSettled();
+      await ensureInitialScanSettled();
       const r = await engine.commit({ kind: 'task', value: task }, bases.current.get(task.id), Boolean(task.deleted));
       if (task.deleted) bases.current.delete(task.id);
       else bases.current.set(task.id, [r.revisionId]);
-      if (hadRefresh) {
+      if (refreshSeqRef.current !== enqueueRefreshSeq) {
         setTasks(items => {
           const next = task.deleted
             ? items.filter(t => t.id !== task.id)
@@ -579,8 +585,9 @@ export function useWorkspace() {
 
   const putLogoAsset = useCallback(async (bytes: Uint8Array, ext: string): Promise<string> => {
     if (!engine) throw new Error('Çalışma alanı hazır değil.');
+    await ensureInitialScanSettled();
     return engine.putAsset(bytes, ext);
-  }, [engine]);
+  }, [engine, ensureInitialScanSettled]);
 
   const readLogoAssetDataUrl = useCallback(async (assetPath: string, mime: string): Promise<string | null> => {
     if (!engine || !LOGO_ASSET_PATH_RE.test(assetPath) || !mime.startsWith('image/')) return null;

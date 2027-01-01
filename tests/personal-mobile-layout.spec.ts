@@ -127,19 +127,22 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
         await page.keyboard.press('Escape');
         await expect(palette).toBeHidden();
 
-        // 4. Note Editor (verifies <= 2-row toolbar, clean left back-only topbar, full-screen NoteInspector, and ⋯ menu)
+        // 4. Note Editor (T-07: <= 52px single-row toolbar, clean left back-only topbar, full-screen NoteInspector via ⋯ menu)
         await page.locator('.personal-quick-create').getByRole('button', { name: /Yeni Not/i }).click();
         await expect(page.locator('.studio-document-toolbar')).toBeVisible();
         await expect(page.locator('.personal-topbar .personal-mobile-nav')).toBeHidden();
         const toolbarBox = await page.locator('.studio-document-toolbar').boundingBox();
         expect(toolbarBox, 'editor toolbar box').not.toBeNull();
-        expect(toolbarBox!.height, `editor toolbar should stay 2 rows (got ${toolbarBox!.height}px)`).toBeLessThanOrEqual(100);
+        expect(toolbarBox!.height, `T-07: editor toolbar should stay single row <= 52px (got ${toolbarBox!.height}px)`).toBeLessThanOrEqual(52);
         await assertNoHorizontalOverflow(page, 'note-editor');
         await assertTopbarNoCollision(page, 'note-editor');
         await maybeShot(page, device, '04-note-editor');
 
-        // 4b. NoteInspector ("Not Özeti" / Ayrıntılar) opens full-screen above topbar
-        await page.locator('.studio-document-toolbar').getByRole('button', { name: /Bilgi|Not özeti|Ayrıntı|Özet/i }).click();
+        // 4b. T-07: NoteInspector ("Not Özeti") opened via toolbar ⋯ overflow menu above topbar
+        await page.locator('.studio-document-toolbar').getByRole('button', { name: 'Diğer not işlemleri' }).click();
+        const editorOverflow = page.getByRole('menu', { name: 'Diğer not işlemleri' });
+        await expect(editorOverflow).toBeVisible();
+        await editorOverflow.getByRole('menuitem', { name: /Not Özeti/i }).click();
         const inspector = page.getByRole('dialog', { name: 'Not özeti' });
         await expect(inspector).toBeVisible();
         await page.waitForTimeout(250);
@@ -263,11 +266,102 @@ test.describe('Mobile & Android Responsive Layout Simulation', () => {
           await expect(page.locator('.studio-document-toolbar')).toBeVisible();
           await page.waitForTimeout(200);
           await maybeShot(page, device, '12-light-editor');
-          await page.locator('.studio-document-toolbar').getByRole('button', { name: /Bilgi|Not özeti|Ayrıntı|Özet/i }).click();
+          await page.locator('.studio-document-toolbar').getByRole('button', { name: 'Diğer not işlemleri' }).click();
+          await page.getByRole('menu', { name: 'Diğer not işlemleri' }).getByRole('menuitem', { name: /Not Özeti/i }).click();
           await expect(page.getByRole('dialog', { name: 'Not özeti' })).toBeVisible();
           await page.waitForTimeout(200);
           await maybeShot(page, device, '13-light-inspector');
         }
+      });
+
+      test('T-09: drawer stays visible and opaque after returning from Odak Başlat', async ({ page }) => {
+        await initWorkspace(page, device);
+
+        // Ensure a recent note exists so Odak Başlat enters focused note view
+        await page.locator('.personal-quick-create').getByRole('button', { name: /Yeni Not/i }).click();
+        await expect(page.locator('.studio-document-toolbar')).toBeVisible();
+        await page.getByRole('button', { name: 'Listeye dön' }).click();
+        await openDrawer(page);
+        await page.locator('.personal-nav').getByRole('button', { name: 'Başlangıç', exact: true }).click();
+        await expect(page.locator('.personal-home')).toBeVisible();
+
+        await page.getByRole('button', { name: 'Odak Başlat' }).click();
+        await expect(page.locator('.studio-document-toolbar')).toBeVisible();
+        await page.getByRole('button', { name: 'Listeye dön' }).click();
+
+        await openDrawer(page);
+        const navStyle = await page.evaluate(() => {
+          const nav = document.querySelector('.personal-nav.is-open');
+          if (!nav) return null;
+          const s = getComputedStyle(nav);
+          return { visibility: s.visibility, opacity: s.opacity };
+        });
+        expect(navStyle, 'drawer computed style').not.toBeNull();
+        expect(navStyle!.visibility).not.toBe('hidden');
+        expect(navStyle!.opacity).toBe('1');
+      });
+
+      test('TB-16: creating folder from open drawer closes drawer and stacks dialog above it', async ({ page }) => {
+        await initWorkspace(page, device);
+        await openDrawer(page);
+        await page.locator('.personal-nav').getByRole('button', { name: 'Klasör oluştur' }).click();
+
+        const dialog = page.getByRole('dialog', { name: 'Yeni klasör' });
+        await expect(dialog).toBeVisible();
+        await expect(page.locator('.personal-nav.is-open')).toHaveCount(0);
+
+        const zStack = await page.evaluate(() => {
+          const nav = document.querySelector('.personal-nav');
+          const dlg = document.querySelector('.personal-dialog-backdrop, [role="dialog"]')?.closest('.personal-dialog-backdrop')
+            ?? document.querySelector('.personal-dialog-backdrop');
+          const parseZ = (el: Element | null) => (el ? parseInt(getComputedStyle(el).zIndex || '0', 10) : 0);
+          return { navZ: parseZ(nav), dialogZ: parseZ(dlg) };
+        });
+        expect(zStack.dialogZ, `TB-16: dialog z-index (${zStack.dialogZ}) must exceed drawer z-index (${zStack.navZ})`).toBeGreaterThan(zStack.navZ);
+      });
+
+      test('T-13: new notebook dialog does not auto-focus title input on mobile/touch', async ({ page }) => {
+        await initWorkspace(page, device);
+        await openDrawer(page);
+        await page.locator('.personal-nav').getByRole('button', { name: 'Defterler', exact: true }).click();
+        await page.getByRole('button', { name: /İlk Defter|Yeni Defter/i }).first().click();
+
+        const createBookDialog = page.getByRole('dialog');
+        await expect(createBookDialog).toBeVisible();
+        await page.waitForTimeout(200);
+        const isTitleFocused = await createBookDialog.evaluate((dlg) => {
+          const input = dlg.querySelector('input[type="text"], input:not([type="hidden"])');
+          return Boolean(input && document.activeElement === input);
+        });
+        expect(isTitleFocused, 'T-13: title input must not auto-focus on touch/mobile').toBe(false);
+      });
+
+      test('TB-07: notebook page with text hides "Yazmaya başla…" placeholder', async ({ page }) => {
+        await initWorkspace(page, device);
+        await openDrawer(page);
+        await page.locator('.personal-nav').getByRole('button', { name: 'Defterler', exact: true }).click();
+        await page.getByRole('button', { name: /İlk Defter|Yeni Defter/i }).first().click();
+
+        const createBookDialog = page.getByRole('dialog');
+        if (await createBookDialog.isVisible().catch(() => false)) {
+          await createBookDialog.getByRole('button', { name: /Oluştur|Kaydet/i }).last().click();
+        }
+        await expect(page.getByText('Çalışma açılıyor')).toBeHidden({ timeout: 10000 });
+
+        const editor = page.locator('.notebook-page-editor[data-page-number="1"]');
+        await expect(editor).toBeVisible({ timeout: 10000 });
+        await editor.click();
+        await page.keyboard.type('TB-07 test metni');
+        await page.waitForTimeout(250);
+
+        const placeholderInfo = await editor.evaluate((el) => ({
+          empty: el.getAttribute('data-empty'),
+          placeholder: el.getAttribute('data-placeholder') ?? '',
+          beforeContent: getComputedStyle(el, '::before').content,
+        }));
+        expect(placeholderInfo.placeholder).not.toContain('Yazmaya başla');
+        expect(placeholderInfo.empty).not.toBe('true');
+        expect(['none', '""', ''].includes(placeholderInfo.beforeContent), `unexpected ::before content: ${placeholderInfo.beforeContent}`).toBe(true);
       });
     });
   }

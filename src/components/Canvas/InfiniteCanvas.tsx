@@ -2568,7 +2568,35 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
     window.addEventListener('blur', blur); window.addEventListener('pagehide', blur); window.addEventListener('ivory:before-sync-pull', blur); document.addEventListener('visibilitychange', hidden);
     const outsideMove = (e: PointerEvent) => { if (!root.contains(e.target as Node)) actionsRef.current.move(e); };
     const outsideUp = (e: PointerEvent) => { if (!root.contains(e.target as Node)) actionsRef.current.finish(e); };
-    const outsideCancel = (e: PointerEvent) => { const g = gestureRef.current; if (!root.contains(e.target as Node) && g && (g.pointerId === e.pointerId || (g.kind === 'pinch' && touchesRef.current.has(e.pointerId)))) actionsRef.current.cancel(); };
+    const outsideCancel = (e: PointerEvent) => {
+      const g = gestureRef.current;
+      if (!root.contains(e.target as Node)) {
+        if (g && (g.pointerId === e.pointerId || (g.kind === 'pinch' && touchesRef.current.has(e.pointerId)))) {
+          actionsRef.current.cancel();
+        } else if (e.pointerType === 'touch') {
+          touchesRef.current.delete(e.pointerId);
+          if (touchesRef.current.size === 0 && pageTextLayerRef.current) delete pageTextLayerRef.current.dataset.pinchActive;
+        }
+      }
+    };
+    const clearStaleTouch = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const id = e.pointerId;
+      if (!gestureRef.current) {
+        if (touchesRef.current.delete(id) && touchesRef.current.size === 0 && pageTextLayerRef.current) {
+          delete pageTextLayerRef.current.dataset.pinchActive;
+        }
+        return;
+      }
+      queueMicrotask(() => {
+        if (capturedRef.current.has(id)) return;
+        if (touchesRef.current.delete(id) && touchesRef.current.size === 0 && pageTextLayerRef.current) {
+          delete pageTextLayerRef.current.dataset.pinchActive;
+        }
+      });
+    };
+    window.addEventListener('pointerup', clearStaleTouch, true);
+    window.addEventListener('pointercancel', clearStaleTouch, true);
     window.addEventListener('pointermove', outsideMove); window.addEventListener('pointerup', outsideUp); window.addEventListener('pointercancel', outsideCancel);
     const wheel = (e: WheelEvent) => {
       const targetEl = e.target as HTMLElement;
@@ -2599,7 +2627,7 @@ const CanvasWorkspace: React.FC<InfiniteCanvasProps> = ({
       }, 140);
     };
     root.addEventListener('wheel', wheel, { passive: false });
-    return () => { if (orientationTimer) clearTimeout(orientationTimer); if (scrollSyncRaf !== null) cancelAnimationFrame(scrollSyncRaf); if (wheelSyncTimer !== null) { clearTimeout(wheelSyncTimer); wheelSyncTimer = null; } observer.disconnect(); themeObserver?.disconnect(); window.removeEventListener('resize', resize); window.removeEventListener('orientationchange', orientation); window.removeEventListener('scroll', onScrollSync, true); window.removeEventListener('blur', blur); window.removeEventListener('pagehide', blur); window.removeEventListener('ivory:before-sync-pull', blur); document.removeEventListener('visibilitychange', hidden); root.removeEventListener('wheel', wheel); window.removeEventListener('pointermove', outsideMove); window.removeEventListener('pointerup', outsideUp); window.removeEventListener('pointercancel', outsideCancel); };
+    return () => { if (orientationTimer) clearTimeout(orientationTimer); if (scrollSyncRaf !== null) cancelAnimationFrame(scrollSyncRaf); if (wheelSyncTimer !== null) { clearTimeout(wheelSyncTimer); wheelSyncTimer = null; } observer.disconnect(); themeObserver?.disconnect(); window.removeEventListener('resize', resize); window.removeEventListener('orientationchange', orientation); window.removeEventListener('scroll', onScrollSync, true); window.removeEventListener('blur', blur); window.removeEventListener('pagehide', blur); window.removeEventListener('ivory:before-sync-pull', blur); document.removeEventListener('visibilitychange', hidden); root.removeEventListener('wheel', wheel); window.removeEventListener('pointerup', clearStaleTouch, true); window.removeEventListener('pointercancel', clearStaleTouch, true); window.removeEventListener('pointermove', outsideMove); window.removeEventListener('pointerup', outsideUp); window.removeEventListener('pointercancel', outsideCancel); };
   }, [requestDraw, syncContainerMetrics, syncContainerRect]);
   useEffect(() => { publishHistory(); }, [tool]);
   useEffect(() => {
